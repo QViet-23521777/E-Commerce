@@ -158,3 +158,17 @@ log/UIUX_SODO_LIENKET.md
 log/verify_accounts.mjs
 log/verify_categories.mjs
 log/WEBSITE_DEMO_PLAN.md
+
+# --- Claude Code, graphify, tài liệu kế hoạch (chỉ dùng cục bộ) ---
+**/CLAUDE.md
+**/.claude/
+**/graphify-out/
+**/docs/superpowers/
+**/docs/codebase-map/
+.pg-baseline/
+.pg-after/
+
+# --- file sinh ra khi build/cài đặt, cấu hình editor cá nhân ---
+**/node_modules/
+**/dist/
+.vscode/
