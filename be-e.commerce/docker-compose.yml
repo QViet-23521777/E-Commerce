@@ -110,7 +110,8 @@ services:
       - "3009:3009"
     env_file: ./services/supportServices/.env.docker
     depends_on:
-      - mongodb
+      postgres:
+        condition: service_healthy
     networks:
       - ecommerce-net
     restart: on-failure

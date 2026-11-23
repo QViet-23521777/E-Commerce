@@ -5,6 +5,7 @@ import {
   listCategories,
   updateCategory,
 } from "../services/category.services";
+import { isUniqueViolation } from "../db/pgErrors";
 
 const isAdmin = (c: Context) => {
   const role = c.req.header("x-user-role");
@@ -28,8 +29,8 @@ export const createCategoryController = async (c: Context) => {
     const data = await createCategory(body);
     if (!data) return c.json({ success: false, message: "label là bắt buộc" }, 400);
     return c.json({ success: true, data }, 201);
-  } catch (error: any) {
-    if (error?.code === 11000) {
+  } catch (error) {
+    if (isUniqueViolation(error)) {
       return c.json({ success: false, message: "Slug danh mục đã tồn tại" }, 409);
     }
     console.error("createCategory error:", error);
@@ -45,8 +46,8 @@ export const updateCategoryController = async (c: Context) => {
     const data = await updateCategory(id, body);
     if (!data) return c.json({ success: false, message: "Không tìm thấy danh mục" }, 404);
     return c.json({ success: true, data });
-  } catch (error: any) {
-    if (error?.code === 11000) {
+  } catch (error) {
+    if (isUniqueViolation(error)) {
       return c.json({ success: false, message: "Slug danh mục đã tồn tại" }, 409);
     }
     console.error("updateCategory error:", error);
