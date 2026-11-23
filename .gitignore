@@ -177,3 +177,5 @@ log/WEBSITE_DEMO_PLAN.md
 **/.env
 **/.env.local
 !**/.env.example
+**/.env.docker
+!**/.env.docker.example
