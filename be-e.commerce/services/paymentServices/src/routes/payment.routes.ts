@@ -3,10 +3,13 @@ import {
   advanceFulfillmentController,
   cancelOrderController,
   createMomoPaymentController,
+  createVnpayPaymentController,
   getPaymentStatusController,
   listMyOrdersController,
   listSellerOrdersController,
   momoIpnController,
+  vnpayIpnController,
+  vnpayReturnController,
   walletCheckoutController,
 } from "../controllers/payment.controller";
 import { extractUser } from "../middleware/extractUser";
@@ -23,6 +26,17 @@ paymentRoutes.post(
   createMomoPaymentController,
 );
 paymentRoutes.post("/momo/ipn", internalAuth, momoIpnController);
+
+paymentRoutes.post(
+  "/vnpay/create",
+  internalAuth,
+  extractUser,
+  validateCreateMomoPayment, // dùng lại validator vì cùng input shape
+  createVnpayPaymentController,
+);
+// IPN + return: no extractUser — authenticated by VNPay's HMAC signature.
+paymentRoutes.get("/vnpay/ipn", internalAuth, vnpayIpnController);
+paymentRoutes.get("/vnpay/return", internalAuth, vnpayReturnController);
 
 paymentRoutes.post(
   "/wallet/checkout",

@@ -648,6 +648,42 @@ export const openapiSpec = {
         responses: { "200": { description: "OK" } },
       },
     },
+    "/api/payments/vnpay/create": {
+      post: {
+        tags: ["Payments"],
+        summary: "Create VNPay payment URL (requires Bearer token)",
+        security: [{ BearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/CreateMomoPaymentRequest" },
+            },
+          },
+        },
+        responses: {
+          "201": { description: "Created — data.payUrl redirects to VNPay" },
+          "401": { description: "Unauthorized" },
+        },
+      },
+    },
+    "/api/payments/vnpay/ipn": {
+      get: {
+        tags: ["Payments"],
+        summary: "VNPay IPN (proxied, vnp_* query, HMAC-SHA512 verified)",
+        responses: { "200": { description: "{ RspCode, Message }" } },
+      },
+    },
+    "/api/payments/vnpay/return": {
+      get: {
+        tags: ["Payments"],
+        summary: "Verify VNPay return query (vnp_*) and return order status",
+        responses: {
+          "200": { description: "OK" },
+          "400": { description: "Invalid signature / amount / order" },
+        },
+      },
+    },
     "/api/payments/wallet/checkout": {
       post: {
         tags: ["Payments"],

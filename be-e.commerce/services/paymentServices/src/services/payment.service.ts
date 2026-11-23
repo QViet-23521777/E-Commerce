@@ -5,6 +5,11 @@ import {
   getMomoPartnerCode,
   verifyMomoIpnSignature,
 } from "./momo.service";
+import {
+  createVnpayPaymentUrl,
+  verifyVnpaySignature,
+  VNPAY_PARTNER_CODE,
+} from "./vnpay.service";
 import { creditWallet, debitWallet, earnPoints, pointsForAmount } from "./wallet.service";
 
 type CreatePaymentItemInput = {
@@ -245,12 +250,29 @@ const buildExtraData = (
   ).toString("base64");
 };
 
+// Response giữ nguyên các key cũ (partnerCode, requestId, transId, resultCode
+// dạng số) để client không phải đổi; dữ liệu thật nằm trong `gateway`.
+const LEGACY_PARTNER_CODE: Record<string, string> = {
+  vnpay: VNPAY_PARTNER_CODE,
+  wallet: "WALLET",
+};
+
+const toNumberOrNull = (value: unknown): number | null => {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+};
+
 const normalizePaymentResponse = (payment: any) => ({
   id: payment._id,
   orderId: payment.orderId,
-  requestId: payment.requestId,
+  requestId: payment.gateway?.meta?.requestId ?? payment.orderId,
   userId: payment.userId,
-  partnerCode: payment.partnerCode,
+  provider: payment.provider,
+  partnerCode:
+    LEGACY_PARTNER_CODE[payment.provider] ??
+    payment.gateway?.meta?.partnerCode ??
+    null,
   amount: payment.amount,
   status: payment.status,
   fulfillmentStatus: payment.fulfillmentStatus,
@@ -258,12 +280,12 @@ const normalizePaymentResponse = (payment: any) => ({
   shippingAddress: payment.shippingAddress,
   shippingMethod: payment.shippingMethod,
   trackingNo: payment.trackingNo,
-  payUrl: payment.payUrl,
-  deeplink: payment.deeplink,
-  qrCodeUrl: payment.qrCodeUrl,
-  resultCode: payment.resultCode,
-  message: payment.message,
-  transId: payment.transId,
+  payUrl: payment.gateway?.payUrl ?? null,
+  deeplink: payment.gateway?.deeplink ?? null,
+  qrCodeUrl: payment.gateway?.qrCodeUrl ?? null,
+  resultCode: toNumberOrNull(payment.gateway?.resultCode),
+  message: payment.gateway?.message ?? null,
+  transId: toNumberOrNull(payment.gateway?.transactionId),
   items: payment.items,
   createdAt: payment.createdAt,
   updatedAt: payment.updatedAt,
@@ -287,6 +309,57 @@ const normalizeSellerOrder = (payment: any, sellerId: string) => {
   );
   return { ...base, items: sellerItems, sellerSubtotal };
 };
+
+// Shared by every gateway's success callback: trừ tồn kho, ghi activity, cộng
+// điểm (idempotent qua pointsAwarded) rồi đánh dấu paid. Caller tự save().
+const applyPaymentSuccess = async (payment: any) => {
+  if (payment.items.length > 0) {
+    await buyInventoryByList(
+      payment.items.map((item: { productId: string; quantity: number }) => ({
+        inventoryId: item.productId,
+        quantity: item.quantity,
+      })),
+    );
+    await recordBuyActivities(payment.userId, payment.items);
+  }
+
+  // Award loyalty points for purchases (not wallet top-ups). Idempotent: a
+  // re-fired callback sees pointsAwarded already set and skips.
+  if (payment.items.length > 0 && !payment.pointsAwarded) {
+    const earned = pointsForAmount(payment.amount);
+    if (earned > 0) {
+      await earnPoints(payment.userId, earned, payment.orderId);
+      payment.pointsAwarded = earned;
+    }
+  }
+
+  payment.status = "paid";
+  payment.fulfillmentStatus = "to_confirm";
+  payment.paidAt = new Date();
+  payment.failedAt = null;
+};
+
+// Claim nguyên tử cho callback của cổng (IPN/return): chỉ callback đầu tiên
+// thấy callbackPayload còn null mới được xử lý, nên chỉ một lần trừ kho.
+// Trả về null nếu đơn đã được callback khác xử lý.
+const claimCallback = (paymentId: unknown, payload: unknown) =>
+  PaymentModel.findOneAndUpdate(
+    { _id: paymentId, status: "pending", "gateway.callbackPayload": null },
+    {
+      $set: {
+        "gateway.callbackPayload": payload,
+        "gateway.callbackAt": new Date(),
+      },
+    },
+    { new: true },
+  );
+
+// Nhả claim khi xử lý lỗi, để cổng gửi lại callback có thể xử lý tiếp.
+const releaseCallback = (paymentId: unknown) =>
+  PaymentModel.updateOne(
+    { _id: paymentId },
+    { $set: { "gateway.callbackPayload": null, "gateway.callbackAt": null } },
+  );
 
 // ==================== MOMO ====================
 
@@ -315,23 +388,20 @@ export const createMomoPaymentSession = async (
 
   // Tạo payment record, chưa trừ tồn kho — sẽ trừ khi IPN confirm paid
   console.log("[createMomoPaymentSession] creating payment record...");
+  const partnerCode = getMomoPartnerCode();
   const payment = await PaymentModel.create({
     userId,
     walletId: payload.walletId || null,
-    partnerCode: getMomoPartnerCode(),
-    requestId,
+    provider: "momo",
     orderId,
     amount,
-    requestType,
     orderInfo,
     status: "pending",
     fulfillmentStatus: "to_confirm",
     shippingAddress: payload.shippingAddress || null,
     shippingMethod: payload.shippingMethod || null,
-    redirectUrl,
-    ipnUrl,
-    extraData: "",
     items,
+    gateway: { returnUrl: redirectUrl },
   });
   console.log("[createMomoPaymentSession] payment record created", {
     paymentId: payment._id,
@@ -342,7 +412,13 @@ export const createMomoPaymentSession = async (
     userId,
     payload.extraData,
   );
-  payment.extraData = extraData;
+  payment.gateway.meta = {
+    partnerCode,
+    requestId,
+    requestType,
+    ipnUrl,
+    extraData,
+  };
 
   try {
     console.log("[createMomoPaymentSession] calling MoMo API...");
@@ -375,7 +451,8 @@ export const createMomoPaymentSession = async (
 
     console.log("[createMomoPaymentSession] MoMo response", momoResponse);
 
-    payment.createPayload = {
+    const gateway = payment.gateway;
+    gateway.createRequest = {
       requestId,
       orderId,
       amount,
@@ -387,31 +464,31 @@ export const createMomoPaymentSession = async (
       requestType,
       autoCapture,
     };
-    payment.createResponse = momoResponse;
-    payment.payUrl =
+    gateway.createResponse = momoResponse;
+    gateway.payUrl =
       typeof momoResponse.payUrl === "string" ? momoResponse.payUrl : null;
-    payment.deeplink =
+    gateway.deeplink =
       typeof momoResponse.deeplink === "string" ? momoResponse.deeplink : null;
-    payment.qrCodeUrl =
+    gateway.qrCodeUrl =
       typeof momoResponse.qrCodeUrl === "string"
         ? momoResponse.qrCodeUrl
         : null;
-    payment.resultCode =
+    gateway.resultCode =
       typeof momoResponse.resultCode === "number"
-        ? momoResponse.resultCode
+        ? String(momoResponse.resultCode)
         : null;
-    payment.message =
+    gateway.message =
       typeof momoResponse.message === "string" ? momoResponse.message : null;
 
-    if (payment.resultCode !== null && payment.resultCode !== 0) {
+    if (gateway.resultCode !== null && gateway.resultCode !== "0") {
       console.log("[createMomoPaymentSession] MoMo rejected", {
-        resultCode: payment.resultCode,
+        resultCode: gateway.resultCode,
       });
       payment.status = "failed";
       payment.failedAt = new Date();
     } else {
       console.log("[createMomoPaymentSession] MoMo accepted, waiting for IPN", {
-        payUrl: payment.payUrl,
+        payUrl: gateway.payUrl,
       });
     }
 
@@ -419,7 +496,7 @@ export const createMomoPaymentSession = async (
   } catch (error) {
     console.log("[createMomoPaymentSession] error", error);
     payment.status = "failed";
-    payment.message =
+    payment.gateway.message =
       error instanceof Error ? error.message : "Failed to create MoMo payment";
     payment.failedAt = new Date();
     await payment.save();
@@ -442,67 +519,186 @@ export const processMomoIpn = async (payload: any) => {
     throw new Error("Invalid MoMo IPN signature");
   }
 
-  const payment = await PaymentModel.findOne({ orderId: payload.orderId });
-  if (!payment) {
+  const existing = await PaymentModel.findOne({
+    orderId: payload.orderId,
+    provider: "momo",
+  });
+  if (!existing) {
     throw new Error("Payment not found");
   }
 
-  if (payload.partnerCode !== payment.partnerCode) {
+  if (payload.partnerCode !== existing.gateway?.meta?.partnerCode) {
     throw new Error("Partner code mismatch");
   }
 
-  if (Number(payload.amount) !== payment.amount) {
+  if (Number(payload.amount) !== existing.amount) {
     throw new Error("Payment amount mismatch");
   }
 
-  payment.ipnPayload = payload;
-  payment.resultCode = Number(payload.resultCode);
-  payment.message = String(payload.message || "");
-  payment.transId =
-    typeof payload.transId === "number"
-      ? payload.transId
-      : Number(payload.transId);
-
-  if (payment.resultCode === 0) {
-    // Flow mua hàng trực tiếp → trừ tồn kho + ghi activity
-    if (payment.items.length > 0) {
-      await buyInventoryByList(
-        payment.items.map((item: { productId: string; quantity: number }) => ({
-          inventoryId: item.productId,
-          quantity: item.quantity,
-        })),
-      );
-      await recordBuyActivities(payment.userId, payment.items);
-    }
-
-    // Flow nạp ví → cộng số dư
-    if (payment.walletId && payment.items.length === 0) {
-      await creditWallet(payment.userId, payment.amount);
-    }
-
-    // Award loyalty points for purchases (not wallet top-ups). Idempotent: a
-    // re-fired IPN sees pointsAwarded already set and skips.
-    if (payment.items.length > 0 && !payment.pointsAwarded) {
-      const earned = pointsForAmount(payment.amount);
-      if (earned > 0) {
-        await earnPoints(payment.userId, earned, payment.orderId);
-        payment.pointsAwarded = earned;
-      }
-    }
-
-    payment.status = "paid";
-    payment.fulfillmentStatus = "to_confirm";
-    payment.paidAt = new Date();
-    payment.failedAt = null;
-  } else {
-    // Thất bại → không cần restore vì chưa trừ tồn kho
-    payment.status = "failed";
-    payment.failedAt = new Date();
+  // IPN gửi lại khi đơn đã xử lý → bỏ qua, không trừ kho lần nữa
+  const payment = await claimCallback(existing._id, payload);
+  if (!payment) {
+    return existing;
   }
 
-  await payment.save();
+  payment.gateway.resultCode = String(payload.resultCode);
+  payment.gateway.message = String(payload.message || "");
+  payment.gateway.transactionId =
+    payload.transId !== undefined && payload.transId !== null
+      ? String(payload.transId)
+      : null;
+
+  try {
+    if (Number(payload.resultCode) === 0) {
+      // Flow nạp ví → cộng số dư
+      if (payment.walletId && payment.items.length === 0) {
+        await creditWallet(payment.userId, payment.amount);
+      }
+
+      // Flow mua hàng trực tiếp → trừ tồn kho + ghi activity + cộng điểm
+      await applyPaymentSuccess(payment);
+    } else {
+      // Thất bại → không cần restore vì chưa trừ tồn kho
+      payment.status = "failed";
+      payment.failedAt = new Date();
+    }
+
+    await payment.save();
+  } catch (error) {
+    // Nhả claim để MoMo gửi lại IPN có thể xử lý tiếp
+    await releaseCallback(payment._id);
+    throw error;
+  }
 
   return payment;
+};
+
+// ==================== VNPAY ====================
+
+export const createVnpayPaymentSession = async (
+  userId: string,
+  payload: CreatePaymentInput,
+  ipAddr: string,
+) => {
+  const orderId = createOrderId();
+  const orderInfo =
+    payload.orderInfo?.trim() || "Thanh toan don hang MiniSupermarket";
+  const returnUrl =
+    payload.redirectUrl?.trim() ||
+    process.env.VNPAY_RETURN_URL ||
+    "http://localhost:3100/payment/vnpay/return";
+
+  const { amount, items } = await resolveItemsAndAmount(payload);
+
+  // Tạo payment record pending, chưa trừ tồn kho — trừ khi VNPay xác nhận
+  // VNPay's IPN URL is configured in the merchant portal, not per request.
+  const payment = await PaymentModel.create({
+    userId,
+    provider: "vnpay",
+    orderId,
+    amount,
+    orderInfo,
+    status: "pending",
+    fulfillmentStatus: "to_confirm",
+    shippingAddress: payload.shippingAddress || null,
+    shippingMethod: payload.shippingMethod || null,
+    items,
+    gateway: {
+      returnUrl,
+      meta: payload.extraData ? { extraData: payload.extraData } : null,
+    },
+  });
+
+  try {
+    const { params, payUrl } = createVnpayPaymentUrl({
+      orderId,
+      amount,
+      orderInfo,
+      returnUrl,
+      ipAddr,
+      locale: payload.lang,
+    });
+
+    payment.gateway.createRequest = params;
+    payment.gateway.payUrl = payUrl;
+    await payment.save();
+  } catch (error) {
+    payment.status = "failed";
+    payment.gateway.message =
+      error instanceof Error ? error.message : "Failed to create VNPay payment";
+    payment.failedAt = new Date();
+    await payment.save();
+    throw error;
+  }
+
+  return normalizePaymentResponse(payment);
+};
+
+// RspCode theo đặc tả IPN của VNPay.
+type VnpayCallbackResult = {
+  RspCode: "00" | "01" | "02" | "04" | "97" | "99";
+  Message: string;
+  payment?: ReturnType<typeof normalizePaymentResponse>;
+};
+
+// Handles both the IPN (server-to-server) and the return URL (browser) — both
+// carry the same VNPay-signed query, so either may confirm the order. The
+// atomic claim on ipnPayload ensures only the first one deducts stock.
+export const processVnpayCallback = async (
+  query: Record<string, string>,
+): Promise<VnpayCallbackResult> => {
+  if (!verifyVnpaySignature(query)) {
+    return { RspCode: "97", Message: "Invalid signature" };
+  }
+
+  const orderId = query.vnp_TxnRef;
+  const existing = await PaymentModel.findOne({ orderId, provider: "vnpay" });
+  if (!existing) {
+    return { RspCode: "01", Message: "Order not found" };
+  }
+
+  if (Number(query.vnp_Amount) !== Math.round(existing.amount * 100)) {
+    return { RspCode: "04", Message: "Invalid amount" };
+  }
+
+  const payment = await claimCallback(existing._id, query);
+  if (!payment) {
+    return {
+      RspCode: "02",
+      Message: "Order already confirmed",
+      payment: normalizePaymentResponse(existing),
+    };
+  }
+
+  payment.gateway.resultCode = query.vnp_ResponseCode ?? null;
+  payment.gateway.message = `VNPay response ${query.vnp_ResponseCode}`;
+  payment.gateway.transactionId = query.vnp_TransactionNo || null;
+
+  try {
+    if (
+      query.vnp_ResponseCode === "00" &&
+      query.vnp_TransactionStatus === "00"
+    ) {
+      await applyPaymentSuccess(payment);
+    } else {
+      // Thất bại → không cần restore vì chưa trừ tồn kho
+      payment.status = "failed";
+      payment.failedAt = new Date();
+    }
+
+    await payment.save();
+  } catch (error) {
+    // Nhả claim để VNPay gửi lại IPN có thể xử lý tiếp
+    console.log("[processVnpayCallback] error", error);
+    await releaseCallback(payment._id);
+    return { RspCode: "99", Message: "Unknown error" };
+  }
+
+  return {
+    RspCode: "00",
+    Message: "Confirm Success",
+    payment: normalizePaymentResponse(payment),
+  };
 };
 
 // ==================== WALLET CHECKOUT ====================
@@ -551,25 +747,17 @@ export const checkoutWithWallet = async (
   // Tạo payment record đã paid
   const payment = await PaymentModel.create({
     userId,
-    walletId: null,
-    partnerCode: "WALLET",
-    requestId: orderId,
+    provider: "wallet",
     orderId,
     amount,
-    requestType: "wallet",
     orderInfo,
     status: "paid",
     fulfillmentStatus: "to_confirm",
     shippingAddress: payload.shippingAddress || null,
     shippingMethod: payload.shippingMethod || null,
-    // schema marks these required (empty string fails validation); wallet
-    // payments have no MoMo redirect/ipn, so use a sentinel.
-    redirectUrl: "wallet",
-    ipnUrl: "wallet",
-    extraData: "",
     items,
-    resultCode: 0,
-    message: "Thanh toán bằng ví thành công",
+    // Ví nội bộ không đi qua cổng nào — chỉ ghi kết quả.
+    gateway: { resultCode: "0", message: "Thanh toán bằng ví thành công" },
     paidAt: new Date(),
   });
 
@@ -742,7 +930,7 @@ export const cancelOrder = async (orderId: string, actorId: string) => {
   }
 
   // Refund + restore only for a paid wallet order. MoMo refunds are out of scope.
-  if (payment.status === "paid" && payment.partnerCode === "WALLET") {
+  if (payment.status === "paid" && payment.provider === "wallet") {
     if (payment.items && payment.items.length > 0) {
       await restoreInventoryByList(
         payment.items.map((item: { productId: string; quantity: number }) => ({

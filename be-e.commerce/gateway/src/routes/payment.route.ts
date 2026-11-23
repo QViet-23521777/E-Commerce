@@ -16,6 +16,23 @@ router.post("/momo/ipn", injectInternalSecret, (c) =>
   Request(c, `${BASE}/api/payments/momo/ipn`, "POST"),
 );
 
+router.post("/vnpay/create", authenticate, (c) =>
+  Request(c, `${BASE}/api/payments/vnpay/create`, "POST"),
+);
+
+// VNPay IPN + return carry the signed result in the query string, and
+// `Request` does not forward it — append it. Public: the payment service
+// authenticates these by VNPay's HMAC signature.
+router.get("/vnpay/ipn", injectInternalSecret, (c) => {
+  const qs = new URL(c.req.url).search;
+  return Request(c, `${BASE}/api/payments/vnpay/ipn${qs}`, "GET");
+});
+
+router.get("/vnpay/return", injectInternalSecret, (c) => {
+  const qs = new URL(c.req.url).search;
+  return Request(c, `${BASE}/api/payments/vnpay/return${qs}`, "GET");
+});
+
 router.post("/wallet/checkout", authenticate, (c) =>
   Request(c, `${BASE}/api/payments/wallet/checkout`, "POST"),
 );

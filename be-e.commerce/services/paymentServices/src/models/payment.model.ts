@@ -26,14 +26,35 @@ export interface IShippingAddress {
   zip?: string;
 }
 
+export type PaymentProvider = "momo" | "vnpay" | "wallet";
+
+// Dữ liệu riêng của cổng thanh toán. Trường chung dùng được cho mọi cổng;
+// trường chỉ một cổng có (MoMo: partnerCode, requestId, requestType, ipnUrl,
+// extraData) nằm trong `meta`. Ví nội bộ không có cổng nên các trường để null.
+export interface IPaymentGateway {
+  payUrl?: string | null;
+  deeplink?: string | null;
+  qrCodeUrl?: string | null;
+  returnUrl?: string | null;
+  // Mã giao dịch / mã kết quả lưu dạng chuỗi: VNPay trả "00", MoMo trả số.
+  transactionId?: string | null;
+  resultCode?: string | null;
+  message?: string | null;
+  createRequest?: Record<string, unknown> | null;
+  createResponse?: Record<string, unknown> | null;
+  // Callback (IPN/return) đầu tiên được xử lý. Đặt nguyên tử từ null để chỉ
+  // một callback được trừ kho.
+  callbackPayload?: Record<string, unknown> | null;
+  callbackAt?: Date | null;
+  meta?: Record<string, unknown> | null;
+}
+
 export interface IPayment extends Document {
   userId: string;
-  partnerCode: string;
-  requestId: string;
+  provider: PaymentProvider;
   orderId: string;
   amount: number;
   currency: string;
-  requestType: string;
   orderInfo: string;
   status: "pending" | "paid" | "failed";
   fulfillmentStatus: FulfillmentStatus;
@@ -42,23 +63,12 @@ export interface IPayment extends Document {
   trackingNo?: string | null;
   cancelledAt?: Date | null;
   refundedAt?: Date | null;
-  redirectUrl: string;
-  ipnUrl: string;
-  extraData: string;
   items: IPaymentItem[];
-  payUrl?: string | null;
-  deeplink?: string | null;
-  qrCodeUrl?: string | null;
-  transId?: number | null;
-  resultCode?: number | null;
-  message?: string | null;
-  createPayload?: Record<string, unknown>;
-  createResponse?: Record<string, unknown>;
-  ipnPayload?: Record<string, unknown>;
+  gateway: IPaymentGateway;
   paidAt?: Date | null;
   failedAt?: Date | null;
   // Loyalty points already credited for this order. Guards against a re-fired
-  // MoMo IPN double-awarding points for the same paid order.
+  // gateway callback double-awarding points for the same paid order.
   pointsAwarded: number;
   createdAt: Date;
   updatedAt: Date;
@@ -89,15 +99,36 @@ const ShippingAddressSchema = new Schema<IShippingAddress>(
   { _id: false },
 );
 
+const PaymentGatewaySchema = new Schema<IPaymentGateway>(
+  {
+    payUrl: { type: String, default: null },
+    deeplink: { type: String, default: null },
+    qrCodeUrl: { type: String, default: null },
+    returnUrl: { type: String, default: null },
+    transactionId: { type: String, default: null },
+    resultCode: { type: String, default: null },
+    message: { type: String, default: null },
+    createRequest: { type: Schema.Types.Mixed, default: null },
+    createResponse: { type: Schema.Types.Mixed, default: null },
+    callbackPayload: { type: Schema.Types.Mixed, default: null },
+    callbackAt: { type: Date, default: null },
+    meta: { type: Schema.Types.Mixed, default: null },
+  },
+  { _id: false },
+);
+
 const PaymentSchema = new Schema<IPayment>(
   {
     userId: { type: String, required: true, index: true },
-    partnerCode: { type: String, required: true },
-    requestId: { type: String, required: true, unique: true, index: true },
+    provider: {
+      type: String,
+      enum: ["momo", "vnpay", "wallet"],
+      required: true,
+      index: true,
+    },
     orderId: { type: String, required: true, unique: true, index: true },
     amount: { type: Number, required: true },
     currency: { type: String, required: true, default: "VND" },
-    requestType: { type: String, required: true, default: "captureWallet" },
     orderInfo: { type: String, required: true },
     status: {
       type: String,
@@ -116,19 +147,8 @@ const PaymentSchema = new Schema<IPayment>(
     trackingNo: { type: String, default: null },
     cancelledAt: { type: Date, default: null },
     refundedAt: { type: Date, default: null },
-    redirectUrl: { type: String, required: true },
-    ipnUrl: { type: String, required: true },
-    extraData: { type: String, default: "" },
     items: { type: [PaymentItemSchema], default: [] },
-    payUrl: { type: String, default: null },
-    deeplink: { type: String, default: null },
-    qrCodeUrl: { type: String, default: null },
-    transId: { type: Number, default: null },
-    resultCode: { type: Number, default: null },
-    message: { type: String, default: null },
-    createPayload: { type: Schema.Types.Mixed, default: null },
-    createResponse: { type: Schema.Types.Mixed, default: null },
-    ipnPayload: { type: Schema.Types.Mixed, default: null },
+    gateway: { type: PaymentGatewaySchema, default: () => ({}) },
     paidAt: { type: Date, default: null },
     failedAt: { type: Date, default: null },
     pointsAwarded: { type: Number, default: 0 },

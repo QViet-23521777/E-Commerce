@@ -4,10 +4,12 @@ import {
   cancelOrder,
   checkoutWithWallet,
   createMomoPaymentSession,
+  createVnpayPaymentSession,
   getPaymentForUser,
   listOrdersForBuyer,
   listOrdersForSeller,
   processMomoIpn,
+  processVnpayCallback,
 } from "../services/payment.service";
 
 export const createMomoPaymentController = async (c: Context) => {
@@ -40,6 +42,62 @@ export const momoIpnController = async (c: Context) => {
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Failed to process IPN";
+    return c.json({ success: false, message }, 400);
+  }
+};
+
+export const createVnpayPaymentController = async (c: Context) => {
+  try {
+    const user = c.get("user") as { id: string };
+    const body = c.get("validatedBody") as {
+      amount?: number;
+      orderInfo?: string;
+      redirectUrl?: string;
+      extraData?: string;
+      lang?: string;
+      items?: Array<{ productId: string; quantity: number }>;
+    };
+    const ipAddr =
+      (c.req.header("x-forwarded-for")?.split(",")[0].trim() || "127.0.0.1")
+        .replace(/^::ffff:/, "");
+    const payment = await createVnpayPaymentSession(user.id, body, ipAddr);
+
+    return c.json({ success: true, data: payment }, 201);
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Failed to create payment";
+    return c.json({ success: false, message }, 400);
+  }
+};
+
+// VNPay calls this server-to-server (GET + query) and expects HTTP 200 with
+// { RspCode, Message } — any other shape makes it retry.
+export const vnpayIpnController = async (c: Context) => {
+  try {
+    const { RspCode, Message } = await processVnpayCallback(c.req.query());
+    return c.json({ RspCode, Message });
+  } catch (error) {
+    console.log("[vnpayIpnController] error", error);
+    return c.json({ RspCode: "99", Message: "Unknown error" });
+  }
+};
+
+// The storefront forwards VNPay's return query here to confirm/display the
+// result. Signed by VNPay, so it may confirm the order if the IPN hasn't yet.
+export const vnpayReturnController = async (c: Context) => {
+  try {
+    const result = await processVnpayCallback(c.req.query());
+    if (!["00", "02"].includes(result.RspCode)) {
+      return c.json(
+        { success: false, code: result.RspCode, message: result.Message },
+        400,
+      );
+    }
+
+    return c.json({ success: true, data: result.payment });
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Failed to verify VNPay return";
     return c.json({ success: false, message }, 400);
   }
 };
