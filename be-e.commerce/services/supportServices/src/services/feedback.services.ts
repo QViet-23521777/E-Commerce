@@ -1,4 +1,7 @@
-import { Feedback, IFeedback } from "../models/feedback.model";
+import { desc, eq } from "drizzle-orm";
+import { getDb } from "../db/client";
+import { feedback } from "../db/schema";
+import { isUuid } from "../db/pgErrors";
 
 export type FeedbackInput = {
   author?: string;
@@ -8,18 +11,24 @@ export type FeedbackInput = {
   rating?: number;
 };
 
-const view = (doc: any) => ({
-  id: String(doc._id),
-  author: doc.author,
-  email: doc.email,
-  subject: doc.subject,
-  message: doc.message,
-  rating: doc.rating ?? 0,
-  status: doc.status,
-  urgent: !!doc.urgent,
-  reply: doc.reply ?? "",
-  createdAt: doc.createdAt,
-  updatedAt: doc.updatedAt,
+type FeedbackRow = typeof feedback.$inferSelect;
+type FeedbackStatus = FeedbackRow["status"];
+
+const asStatus = (s: unknown): FeedbackStatus | undefined =>
+  s === "open" || s === "resolved" ? s : undefined;
+
+const view = (row: FeedbackRow) => ({
+  id: row.id,
+  author: row.author,
+  email: row.email,
+  subject: row.subject,
+  message: row.message,
+  rating: row.rating,
+  status: row.status,
+  urgent: row.urgent,
+  reply: row.reply ?? "",
+  createdAt: row.createdAt,
+  updatedAt: row.updatedAt,
 });
 
 /** Create a feedback entry. Urgent is derived from a low rating. */
@@ -29,25 +38,31 @@ export const createFeedback = async (userId: string | null, input: FeedbackInput
   if (!subject || !message) return null;
 
   const rating = Math.max(0, Math.min(5, Math.floor(Number(input.rating) || 0)));
-  const doc = await Feedback.create({
-    userId: userId || undefined,
-    author: String(input.author || "Anonymous").trim() || "Anonymous",
-    email: String(input.email || "").trim(),
-    subject,
-    message,
-    rating,
-    status: "open",
-    urgent: rating > 0 && rating <= 2,
-  });
-  return view(doc);
+  const [row] = await getDb()
+    .insert(feedback)
+    .values({
+      userId: userId || null,
+      author: String(input.author || "Anonymous").trim() || "Anonymous",
+      email: String(input.email || "").trim(),
+      subject,
+      message,
+      rating,
+      status: "open",
+      urgent: rating > 0 && rating <= 2,
+    })
+    .returning();
+  return view(row);
 };
 
 /** List feedback, newest first, optionally filtered by status. */
 export const listFeedback = async (status?: string) => {
-  const query: Record<string, unknown> = {};
-  if (status === "open" || status === "resolved") query.status = status;
-  const docs = await Feedback.find(query).sort({ createdAt: -1 }).lean();
-  return docs.map(view);
+  const s = asStatus(status);
+  const rows = await getDb()
+    .select()
+    .from(feedback)
+    .where(s ? eq(feedback.status, s) : undefined)
+    .orderBy(desc(feedback.createdAt), desc(feedback.id));
+  return rows.map(view);
 };
 
 /** Patch a feedback entry: resolve/reopen and/or set a reply. */
@@ -55,13 +70,17 @@ export const updateFeedback = async (
   id: string,
   patch: { status?: string; reply?: string },
 ) => {
-  const set: Record<string, unknown> = {};
-  if (patch.status === "open" || patch.status === "resolved") {
-    set.status = patch.status;
-  }
+  const set: Partial<typeof feedback.$inferInsert> = {};
+  const s = asStatus(patch.status);
+  if (s) set.status = s;
   if (typeof patch.reply === "string") set.reply = patch.reply.trim();
   if (Object.keys(set).length === 0) return null;
+  if (!isUuid(id)) return null;
 
-  const doc = await Feedback.findByIdAndUpdate(id, { $set: set }, { new: true }).lean();
-  return doc ? view(doc) : null;
+  const [row] = await getDb()
+    .update(feedback)
+    .set(set)
+    .where(eq(feedback.id, id))
+    .returning();
+  return row ? view(row) : null;
 };
