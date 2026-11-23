@@ -1,19 +1,27 @@
-import { SellerBank } from "../models/sellerBank.model";
+import { eq, sql } from "drizzle-orm";
+import { getDb } from "../db/client";
+import { sellerBanks } from "../db/schema";
 
-const view = (doc: any) =>
-  doc
+type SellerBankRow = typeof sellerBanks.$inferSelect;
+
+const view = (row: SellerBankRow | undefined) =>
+  row
     ? {
-        sellerId: doc.sellerId,
-        bankName: doc.bankName ?? "",
-        accountNo: doc.accountNo ?? "",
-        updatedAt: doc.updatedAt,
+        sellerId: row.sellerId,
+        bankName: row.bankName,
+        accountNo: row.accountNo,
+        updatedAt: row.updatedAt,
       }
     : { sellerId: "", bankName: "", accountNo: "" };
 
 /** The seller's bank profile (empty shell if none saved yet). */
 export const getSellerBank = async (sellerId: string) => {
-  const doc = await SellerBank.findOne({ sellerId }).lean();
-  return view(doc);
+  const [row] = await getDb()
+    .select()
+    .from(sellerBanks)
+    .where(eq(sellerBanks.sellerId, sellerId))
+    .limit(1);
+  return view(row);
 };
 
 /** Upsert the seller's bank profile. */
@@ -21,15 +29,19 @@ export const saveSellerBank = async (
   sellerId: string,
   input: { bankName?: string; accountNo?: string },
 ) => {
-  const doc = await SellerBank.findOneAndUpdate(
-    { sellerId },
-    {
-      $set: {
-        bankName: String(input.bankName || "").trim(),
-        accountNo: String(input.accountNo || "").trim(),
-      },
-    },
-    { upsert: true, new: true },
-  ).lean();
-  return view(doc);
+  const fields = {
+    bankName: String(input.bankName || "").trim(),
+    accountNo: String(input.accountNo || "").trim(),
+  };
+  const [row] = await getDb()
+    .insert(sellerBanks)
+    .values({ sellerId, ...fields })
+    // $onUpdate does not fire on upserts — set updatedAt explicitly, from the
+    // DB clock (same clock as the insert default) rather than the app clock.
+    .onConflictDoUpdate({
+      target: sellerBanks.sellerId,
+      set: { ...fields, updatedAt: sql`now()` },
+    })
+    .returning();
+  return view(row);
 };
