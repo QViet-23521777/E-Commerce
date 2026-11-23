@@ -58,6 +58,8 @@ export const createCategory = async (input: {
   const label = String(input.label || "").trim();
   if (!label) return null;
   const slug = (input.slug && slugify(input.slug)) || slugify(label);
+  // e.g. an all-Vietnamese label like "Đồ" slugifies to "" — reject, don't store it.
+  if (!slug) return null;
   const [row] = await getDb()
     .insert(categories)
     .values({

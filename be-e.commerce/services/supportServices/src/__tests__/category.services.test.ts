@@ -53,6 +53,11 @@ test("createCategory returns null without a label", async () => {
   assert.equal(await createCategory({ label: "   " }), null);
 });
 
+test("createCategory returns null when the label slugifies to empty", async () => {
+  assert.equal(await createCategory({ label: "Đồ" }), null);
+  assert.deepEqual(await listCategories(), []);
+});
+
 test("createCategory slugifies the label and fills defaults", async () => {
   const c = await createCategory({ label: "Home Garden" });
   assert.deepEqual(
