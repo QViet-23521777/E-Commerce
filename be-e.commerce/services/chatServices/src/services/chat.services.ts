@@ -1,7 +1,4 @@
-import { Types } from "mongoose";
-import { and, eq, sql } from "drizzle-orm";
-import { Conversation } from "../models/conversation.model";
-import { Message } from "../models/message.model";
+import { and, asc, desc, eq, gt, or, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { conversations, messages, ProductRef, SenderRole } from "../db/schema";
 import { isUuid } from "../db/pgErrors";
@@ -35,15 +32,6 @@ const sideOf = (conv: { buyerId: string; shopId: string }, userId: string): Send
   if (conv.shopId === userId) return "shop";
   return null;
 };
-
-// Mongo-backed reads (listMessages) until they move to Postgres.
-const legacyToMessageView = (m: any): MessageView => ({
-  id: String(m._id),
-  senderRole: m.senderRole,
-  text: m.text,
-  productRef: m.productRef,
-  createdAt: m.createdAt,
-});
 
 type MessageRow = typeof messages.$inferSelect;
 
@@ -104,17 +92,18 @@ const parseProductRef = (raw: unknown): ProductRef | null | "invalid" => {
 
 /** List the conversations the user participates in, from their perspective. */
 export const listConversations = async (userId: string): Promise<ConversationView[]> => {
-  const convs = await Conversation.find({
-    $or: [{ buyerId: userId }, { shopId: userId }],
-  })
-    .sort({ lastMessageAt: -1 })
-    .lean();
+  const convs = await getDb()
+    .select()
+    .from(conversations)
+    .where(or(eq(conversations.buyerId, userId), eq(conversations.shopId, userId)))
+    // id breaks ties so the order is stable.
+    .orderBy(desc(conversations.lastMessageAt), desc(conversations.id));
 
   return convs.map((c) => {
     const perspective: SenderRole = c.buyerId === userId ? "buyer" : "shop";
     const isBuyer = perspective === "buyer";
     return {
-      id: String(c._id),
+      id: c.id,
       otherId: isBuyer ? c.shopId : c.buyerId,
       otherName: isBuyer ? c.shopName : c.buyerName,
       otherAvatar: isBuyer ? c.shopAvatar || "" : "",
@@ -252,21 +241,28 @@ export const listMessages = async (
   conversationId: string,
   after?: string,
 ): Promise<ListMessagesResult> => {
-  if (!Types.ObjectId.isValid(conversationId)) {
+  if (!isUuid(conversationId)) {
     return { ok: false, status: 400, message: "conversationId không hợp lệ" };
   }
-  const conv = await Conversation.findById(conversationId).lean();
+  const conv = await findConversation(conversationId);
   if (!conv) return { ok: false, status: 404, message: "Không tìm thấy hội thoại" };
   if (!sideOf(conv, userId)) {
     return { ok: false, status: 403, message: "Không có quyền truy cập hội thoại" };
   }
 
-  const query: Record<string, unknown> = { conversationId: conv._id };
-  if (after && Types.ObjectId.isValid(after)) {
-    query._id = { $gt: new Types.ObjectId(after) };
-  }
-  const docs = await Message.find(query).sort({ _id: 1 }).lean();
-  return { ok: true, messages: docs.map(legacyToMessageView) };
+  // uuidv7 ids grow with time, so `id > after` is the polling cursor (was
+  // `_id > ObjectId`). An unusable cursor is ignored, as before.
+  const rows = await getDb()
+    .select()
+    .from(messages)
+    .where(
+      and(
+        eq(messages.conversationId, conv.id),
+        isUuid(after) ? gt(messages.id, after) : undefined,
+      ),
+    )
+    .orderBy(asc(messages.id));
+  return { ok: true, messages: rows.map(toMessageView) };
 };
 
 export type ReadResult =
@@ -275,15 +271,17 @@ export type ReadResult =
 
 /** Zero the caller's unread count on a conversation. */
 export const markRead = async (userId: string, conversationId: string): Promise<ReadResult> => {
-  if (!Types.ObjectId.isValid(conversationId)) {
+  if (!isUuid(conversationId)) {
     return { ok: false, status: 400, message: "conversationId không hợp lệ" };
   }
-  const conv = await Conversation.findById(conversationId).lean();
+  const conv = await findConversation(conversationId);
   if (!conv) return { ok: false, status: 404, message: "Không tìm thấy hội thoại" };
   const side = sideOf(conv, userId);
   if (!side) return { ok: false, status: 403, message: "Không có quyền truy cập hội thoại" };
 
-  const update = side === "buyer" ? { unreadBuyer: 0 } : { unreadShop: 0 };
-  await Conversation.updateOne({ _id: conv._id }, { $set: update });
+  await getDb()
+    .update(conversations)
+    .set(side === "buyer" ? { unreadBuyer: 0 } : { unreadShop: 0 })
+    .where(eq(conversations.id, conv.id));
   return { ok: true };
 };
