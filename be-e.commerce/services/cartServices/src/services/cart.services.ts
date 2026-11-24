@@ -1,7 +1,6 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
-import { carts, CartItem } from "../db/schema";
-import { OrderSnapshot } from "../models/orderSnapshot.model";
+import { carts, CartItem, orderSnapshots } from "../db/schema";
 
 type ICartItem = CartItem;
 
@@ -168,37 +167,59 @@ export type SnapshotInput = {
   createdAt?: string;
 };
 
+// VND amount: non-negative integer that fits a bigint column (Infinity or
+// 1e21 would make Postgres reject the row).
+const money = (v: unknown) =>
+  Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.floor(Number(v) || 0)));
+
 export const saveSnapshot = async (userId: string, input: SnapshotInput) => {
   const orderId = String(input.orderId || "").trim();
   if (!orderId) return null;
-  const doc = await OrderSnapshot.findOneAndUpdate(
-    { userId, orderId },
-    {
-      $set: {
-        items: sanitizeItems(input.items),
-        subtotal: Math.max(0, Math.floor(Number(input.subtotal) || 0)),
-        discount: Math.max(0, Math.floor(Number(input.discount) || 0)),
-        couponCode: input.couponCode || undefined,
-        total: Math.max(0, Math.floor(Number(input.total) || 0)),
-        method: input.method === "momo" ? "momo" : "wallet",
+  const fields = {
+    items: sanitizeItems(input.items),
+    subtotal: money(input.subtotal),
+    discount: money(input.discount),
+    total: money(input.total),
+    method: (input.method === "momo" ? "momo" : "wallet") as "wallet" | "momo",
+  };
+  const [row] = await getDb()
+    .insert(orderSnapshots)
+    .values({ userId, orderId, ...fields, couponCode: input.couponCode || null })
+    .onConflictDoUpdate({
+      target: [orderSnapshots.userId, orderSnapshots.orderId],
+      set: {
+        ...fields,
+        // A re-save without a coupon keeps the stored one (Mongoose dropped
+        // undefined keys from $set).
+        couponCode: sql`coalesce(excluded.coupon_code, ${orderSnapshots.couponCode})`,
+        updatedAt: sql`now()`,
       },
-    },
-    { upsert: true, new: true },
-  ).lean();
-  return doc;
+    })
+    .returning();
+  return row;
 };
 
 export const getSnapshot = async (userId: string, orderId: string) => {
-  const doc = await OrderSnapshot.findOne({ userId, orderId: String(orderId).trim() }).lean();
-  if (!doc) return null;
+  const [row] = await getDb()
+    .select()
+    .from(orderSnapshots)
+    .where(
+      and(
+        eq(orderSnapshots.userId, userId),
+        eq(orderSnapshots.orderId, String(orderId).trim()),
+      ),
+    )
+    .limit(1);
+  if (!row) return null;
   return {
-    orderId: (doc as any).orderId,
-    items: (doc as any).items ?? [],
-    subtotal: (doc as any).subtotal ?? 0,
-    discount: (doc as any).discount ?? 0,
-    couponCode: (doc as any).couponCode,
-    total: (doc as any).total ?? 0,
-    method: (doc as any).method ?? "wallet",
-    createdAt: (doc as any).createdAt,
+    orderId: row.orderId,
+    items: row.items.map(toItem),
+    subtotal: row.subtotal,
+    discount: row.discount,
+    // undefined (not null) so the key is dropped from JSON, as with Mongo.
+    couponCode: row.couponCode ?? undefined,
+    total: row.total,
+    method: row.method,
+    createdAt: row.createdAt,
   };
 };
