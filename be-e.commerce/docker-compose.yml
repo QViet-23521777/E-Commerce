@@ -95,7 +95,8 @@ services:
       - "3008:3008"
     env_file: ./services/cartServices/.env.docker
     depends_on:
-      - mongodb
+      postgres:
+        condition: service_healthy
     networks:
       - ecommerce-net
     restart: on-failure

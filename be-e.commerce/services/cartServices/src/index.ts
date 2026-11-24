@@ -1,8 +1,9 @@
 import { Hono } from "hono";
 import "dotenv/config";
 import { serve } from "@hono/node-server";
-import mongoose from "mongoose";
 import cartRoutes from "./routes/cart.routes";
+import { pingDb } from "./db/client";
+import { runMigrations } from "./db/migrate";
 import { config } from "./config";
 
 const app = new Hono();
@@ -14,24 +15,23 @@ app.use("*", async (c, next) => {
 
 app.route("/api/cart", cartRoutes);
 
-app.get("/health", (c) =>
+app.get("/health", async (c) =>
   c.json({
     service: "Cart Service",
-    status: mongoose.connection.readyState === 1 ? "ok" : "error",
+    status: (await pingDb()) ? "ok" : "error",
     timestamp: new Date().toISOString(),
   }),
 );
 
 const port = parseInt(String(config.port), 10);
 
-mongoose
-  .connect(config.mongoUri)
+runMigrations()
   .then(() => {
-    console.log("Connected to MongoDB");
+    console.log("Connected to PostgreSQL");
     console.log(`Cart service is running on http://localhost:${port}`);
     serve({ fetch: app.fetch.bind(app), port });
   })
   .catch((error) => {
-    console.error("MongoDB connection error:", error);
+    console.error("PostgreSQL startup error:", error);
     process.exit(1);
   });

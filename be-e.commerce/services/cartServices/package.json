@@ -19,7 +19,6 @@
     "dotenv": "^16.0.0",
     "drizzle-orm": "^0.45.4",
     "hono": "^4.12.8",
-    "mongoose": "^8.0.0",
     "pg": "^8.23.1"
   },
   "devDependencies": {
