@@ -85,6 +85,11 @@ test("history is scoped to the user and limited", async () => {
   assert.equal((await getActivityHistory("u2")).length, 1);
 });
 
+test("history for an id Postgres cannot hold is empty, not an error", async () => {
+  assert.deepEqual(await getActivityHistory("x\u0000y"), []);
+  assert.deepEqual(await getActivityHistory("u".repeat(5000)), []);
+});
+
 test("clampLimit handles odd input", () => {
   assert.equal(clampLimit(-5, 20, 1000), 5);
   assert.equal(clampLimit(0, 20, 1000), 20);

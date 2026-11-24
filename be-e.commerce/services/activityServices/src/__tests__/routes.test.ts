@@ -51,6 +51,32 @@ test("GET /history with a negative limit answers 200", async () => {
   assert.equal((await res.json()).data.length, 2);
 });
 
+test("POST rejects ids Postgres cannot store with a 400", async () => {
+  const post = (body: unknown) =>
+    app.request("/api/activities", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const bad = [
+    { userId: "u1", activity: "view", productId: "a\u0000b" },
+    { userId: "u1", activity: "view", productId: "p".repeat(300) },
+    { userId: "u1", activity: "view", productId: { a: 1 } },
+    { userId: "u\u00001", activity: "view", productId: "p1" },
+    { userId: "u1", activity: "search", keyword: "k".repeat(300) },
+  ];
+  for (const body of bad) {
+    const res = await post(body);
+    assert.equal(res.status, 400, JSON.stringify(body).slice(0, 60));
+    const json = await res.json();
+    assert.equal(json.success, false);
+    assert.ok(Array.isArray(json.errors));
+  }
+  const ok = await post({ userId: "u-valid", activity: "view", productId: "p1" });
+  assert.equal(ok.status, 200);
+  await app.request("/api/activities/queue/u-valid", { method: "DELETE" });
+});
+
 test("GET /also-bought/:productId keeps the response shape", async () => {
   await saveEvents("u1", [buy("p1"), buy("p2")]);
   const res = await app.request("/api/activities/also-bought/p1");

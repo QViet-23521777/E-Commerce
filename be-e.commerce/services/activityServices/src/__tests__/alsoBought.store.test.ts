@@ -36,6 +36,12 @@ test("nobody bought it", async () => {
   assert.deepEqual(await getAlsoBought("NOPE"), []);
 });
 
+test("an id Postgres cannot hold gives no co-purchases, not an error", async () => {
+  await buys("u1", "p1", "p2");
+  assert.deepEqual(await getAlsoBought("x\u0000y"), []);
+  assert.deepEqual(await getAlsoBought("p".repeat(5000)), []);
+});
+
 test("ties are ordered by product id", async () => {
   await buys("u1", "p1", "pb", "pa");
   assert.deepEqual(await getAlsoBought("p1"), ["pa", "pb"]);

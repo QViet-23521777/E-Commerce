@@ -4,6 +4,7 @@ import { desc, eq, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { userActivities } from "../db/schema";
 import type { UserActivity } from "./redis.service";
+import { isStorableText } from "../utils/text";
 
 type ActivityRow = typeof userActivities.$inferSelect;
 
@@ -72,6 +73,8 @@ export const getActivityHistory = async (
   userId: string,
   limit: number = 20,
 ): Promise<HistoryView[]> => {
+  // Such an id can never have been stored; querying it would make Postgres throw.
+  if (!isStorableText(userId)) return [];
   const rows = await getDb()
     .select()
     .from(userActivities)
@@ -89,6 +92,7 @@ export const getActivityHistory = async (
  * Was distinct("userId") + aggregate($match/$group/$sort/$limit).
  */
 export const getAlsoBought = async (productId: string, limit: number = 8): Promise<string[]> => {
+  if (!isStorableText(productId)) return [];
   const res = await getDb().execute(sql`
     with buyers as (
       select distinct user_id from user_activities
