@@ -80,7 +80,8 @@ services:
       - "3007:3007"
     env_file: ./services/chatServices/.env.docker
     depends_on:
-      - mongodb
+      postgres:
+        condition: service_healthy
     networks:
       - ecommerce-net
     restart: on-failure
