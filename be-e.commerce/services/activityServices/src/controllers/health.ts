@@ -1,20 +1,9 @@
-import mongoose from "mongoose";
+import { pingDb } from "../db/client";
 import { redisService } from "../services/redis.service";
 import { kafkaService } from "../services/kafka.service";
 
-export const checkDatabaseHealth = async (): Promise<boolean> => {
-  try {
-    if (mongoose.connection.readyState !== 1) return false;
-
-    const db = mongoose.connection.db;
-    if (!db) return false;
-
-    await db.admin().ping();
-    return true;
-  } catch {
-    return false;
-  }
-};
+// `select 1` against Postgres; false (never throws) when the DB is down.
+export const checkDatabaseHealth = (): Promise<boolean> => pingDb();
 
 export const checkRedisHealth = async (): Promise<boolean> => {
   try {

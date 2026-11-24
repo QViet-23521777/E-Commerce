@@ -63,9 +63,12 @@ services:
       - "3004:3004"
     env_file: ./services/activityServices/.env.docker
     depends_on:
-      - mongodb
-      - redis
-      - kafka
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      kafka:
+        condition: service_started
     networks:
       - ecommerce-net
     restart: on-failure
