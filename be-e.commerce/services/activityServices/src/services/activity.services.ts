@@ -1,4 +1,5 @@
 import { UserActivityModel } from "../model/activity.model";
+import { saveEvents } from "./activity.store";
 import { redisService } from "./redis.service";
 import { kafkaService } from "./kafka.service";
 import { ActivityType, UserActivity } from "./redis.service";
@@ -58,9 +59,7 @@ const flushBatch = async (userId: string) => {
   const flushedCount = queue.length;
   redisService.clearQueue(userId);
 
-  await UserActivityModel.insertMany(
-    queue.map((event) => ({ ...event, userId })),
-  );
+  await saveEvents(userId, queue);
   for (const event of queue) {
     switch (event.activity) {
       case "view":
@@ -184,14 +183,7 @@ export const getQueueStatus = async (userId: string) => {
   };
 };
 
-export const getActivityHistory = async (
-  userId: string,
-  limit: number = 20,
-) => {
-  return await UserActivityModel.find({ userId })
-    .sort({ createdAt: -1 })
-    .limit(limit);
-};
+export { getActivityHistory } from "./activity.store";
 
 export const getRecentActivities = async (userId: string) => {
   const [views, searches, purchases, clicks] = await Promise.all([
