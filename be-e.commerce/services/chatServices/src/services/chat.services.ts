@@ -1,6 +1,12 @@
 import { Types } from "mongoose";
-import { Conversation, SenderRole } from "../models/conversation.model";
-import { Message, IProductRef } from "../models/message.model";
+import { and, eq, sql } from "drizzle-orm";
+import { Conversation } from "../models/conversation.model";
+import { Message } from "../models/message.model";
+import { getDb } from "../db/client";
+import { conversations, messages, ProductRef, SenderRole } from "../db/schema";
+import { isUuid } from "../db/pgErrors";
+
+type IProductRef = ProductRef;
 
 const PREVIEW_LEN = 120;
 
@@ -30,13 +36,71 @@ const sideOf = (conv: { buyerId: string; shopId: string }, userId: string): Send
   return null;
 };
 
-const toMessageView = (m: any): MessageView => ({
+// Mongo-backed reads (listMessages) until they move to Postgres.
+const legacyToMessageView = (m: any): MessageView => ({
   id: String(m._id),
   senderRole: m.senderRole,
   text: m.text,
   productRef: m.productRef,
   createdAt: m.createdAt,
 });
+
+type MessageRow = typeof messages.$inferSelect;
+
+// productRef is stored as four flat columns; rebuild the block (same key order
+// as before). No product → undefined, so the key drops out of the JSON.
+const toMessageView = (m: MessageRow): MessageView => ({
+  id: m.id,
+  senderRole: m.senderRole,
+  text: m.text,
+  productRef:
+    m.productRefProductId !== null
+      ? {
+          productId: m.productRefProductId,
+          name: m.productRefName ?? "",
+          image: m.productRefImage ?? "",
+          price: m.productRefPrice ?? 0,
+        }
+      : undefined,
+  createdAt: m.createdAt,
+});
+
+/** The conversation row, or null. Callers check isUuid(id) first. */
+const findConversation = async (id: string) => {
+  const [row] = await getDb()
+    .select()
+    .from(conversations)
+    .where(eq(conversations.id, id))
+    .limit(1);
+  return row ?? null;
+};
+
+// VND amount: non-negative integer that fits a bigint column.
+const money = (v: unknown) =>
+  Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.floor(Number(v) || 0)));
+
+// Mongoose cast numbers to strings for String paths.
+const asText = (v: unknown): string | null =>
+  typeof v === "string" ? v : typeof v === "number" ? String(v) : null;
+
+/**
+ * Validate the optional product attachment. Absent → null; productId and name
+ * required (stored as sent, not trimmed); unknown keys dropped.
+ */
+const parseProductRef = (raw: unknown): ProductRef | null | "invalid" => {
+  if (raw === undefined || raw === null) return null;
+  if (typeof raw !== "object" || Array.isArray(raw)) return "invalid";
+  const r = raw as Record<string, unknown>;
+  const productId = asText(r.productId);
+  const name = asText(r.name);
+  if (!productId?.trim() || !name?.trim()) return "invalid";
+  return {
+    productId,
+    name,
+    image: typeof r.image === "string" ? r.image : "",
+    price: money(r.price),
+  };
+};
 
 /** List the conversations the user participates in, from their perspective. */
 export const listConversations = async (userId: string): Promise<ConversationView[]> => {
@@ -73,7 +137,8 @@ export type SendInput = {
   shopAvatar?: string;
   buyerName?: string;
   text: string;
-  productRef?: IProductRef;
+  // Raw request body value — validated by parseProductRef.
+  productRef?: unknown;
 };
 
 export type SendResult =
@@ -82,71 +147,100 @@ export type SendResult =
 
 export const sendMessage = async (input: SendInput): Promise<SendResult> => {
   const { userId, text } = input;
-  if (!text || !text.trim()) {
+  if (typeof text !== "string" || !text.trim()) {
     return { ok: false, status: 400, message: "text là bắt buộc" };
   }
+  const productRef = parseProductRef(input.productRef);
+  if (productRef === "invalid") {
+    return { ok: false, status: 400, message: "productRef không hợp lệ" };
+  }
 
-  let convId: Types.ObjectId;
-  let senderRole: SenderRole;
-
-  if (input.conversationId) {
-    if (!Types.ObjectId.isValid(input.conversationId)) {
+  const conversationId = input.conversationId;
+  const shopId = input.shopId;
+  if (conversationId) {
+    if (!isUuid(conversationId)) {
       return { ok: false, status: 400, message: "conversationId không hợp lệ" };
     }
-    const conv = await Conversation.findById(input.conversationId).lean();
-    if (!conv) return { ok: false, status: 404, message: "Không tìm thấy hội thoại" };
-    const side = sideOf(conv, userId);
-    if (!side) return { ok: false, status: 403, message: "Không có quyền truy cập hội thoại" };
-    convId = conv._id as Types.ObjectId;
-    senderRole = side;
   } else {
     // Buyer initiating a conversation with a shop.
-    if (!input.shopId) {
+    if (!shopId) {
       return { ok: false, status: 400, message: "shopId là bắt buộc khi tạo hội thoại mới" };
     }
-    if (input.shopId === userId) {
+    if (shopId === userId) {
       return { ok: false, status: 400, message: "Không thể tự nhắn tin cho chính mình" };
     }
-    const conv = await Conversation.findOneAndUpdate(
-      { buyerId: userId, shopId: input.shopId },
-      {
-        $setOnInsert: {
-          buyerId: userId,
-          shopId: input.shopId,
-          buyerName: input.buyerName || "Customer",
-          shopName: input.shopName || "Shop",
-          shopAvatar: input.shopAvatar || "",
-        },
-      },
-      { upsert: true, new: true },
-    ).lean();
-    convId = conv!._id as Types.ObjectId;
-    senderRole = "buyer";
   }
 
   const trimmed = text.trim();
-  const message = await Message.create({
-    conversationId: convId,
-    senderRole,
-    senderId: userId,
-    text: trimmed,
-    productRef: input.productRef,
-  });
 
-  const inc = senderRole === "buyer" ? { unreadShop: 1 } : { unreadBuyer: 1 };
-  await Conversation.updateOne(
-    { _id: convId },
-    {
-      $set: {
+  // Find/create the conversation, append the message and bump the preview +
+  // unread counter atomically. now() is fixed per transaction, so the
+  // conversation's last_message_at equals the message's created_at.
+  return getDb().transaction(async (tx): Promise<SendResult> => {
+    let convId: string;
+    let senderRole: SenderRole;
+
+    if (conversationId) {
+      const [conv] = await tx
+        .select()
+        .from(conversations)
+        .where(eq(conversations.id, conversationId))
+        .limit(1);
+      if (!conv) return { ok: false, status: 404, message: "Không tìm thấy hội thoại" };
+      const side = sideOf(conv, userId);
+      if (!side) return { ok: false, status: 403, message: "Không có quyền truy cập hội thoại" };
+      convId = conv.id;
+      senderRole = side;
+    } else {
+      // Names are only written on insert (was $setOnInsert).
+      await tx
+        .insert(conversations)
+        .values({
+          buyerId: userId,
+          shopId: shopId!,
+          buyerName: input.buyerName || "Customer",
+          shopName: input.shopName || "Shop",
+          shopAvatar: input.shopAvatar || "",
+        })
+        .onConflictDoNothing({ target: [conversations.buyerId, conversations.shopId] });
+      const [conv] = await tx
+        .select({ id: conversations.id })
+        .from(conversations)
+        .where(and(eq(conversations.buyerId, userId), eq(conversations.shopId, shopId!)))
+        .limit(1);
+      convId = conv.id;
+      senderRole = "buyer";
+    }
+
+    const [message] = await tx
+      .insert(messages)
+      .values({
+        conversationId: convId,
+        senderRole,
+        senderId: userId,
+        text: trimmed,
+        productRefProductId: productRef?.productId ?? null,
+        productRefName: productRef?.name ?? null,
+        productRefImage: productRef?.image ?? null,
+        productRefPrice: productRef?.price ?? null,
+      })
+      .returning();
+
+    await tx
+      .update(conversations)
+      .set({
         lastMessage: trimmed.slice(0, PREVIEW_LEN),
         lastSenderRole: senderRole,
-        lastMessageAt: new Date(),
-      },
-      $inc: inc,
-    },
-  );
+        lastMessageAt: sql`now()`,
+        // was $inc
+        ...(senderRole === "buyer"
+          ? { unreadShop: sql`${conversations.unreadShop} + 1` }
+          : { unreadBuyer: sql`${conversations.unreadBuyer} + 1` }),
+      })
+      .where(eq(conversations.id, convId));
 
-  return { ok: true, conversationId: String(convId), message: toMessageView(message) };
+    return { ok: true, conversationId: convId, message: toMessageView(message) };
+  });
 };
 
 export type ListMessagesResult =
@@ -172,7 +266,7 @@ export const listMessages = async (
     query._id = { $gt: new Types.ObjectId(after) };
   }
   const docs = await Message.find(query).sort({ _id: 1 }).lean();
-  return { ok: true, messages: docs.map(toMessageView) };
+  return { ok: true, messages: docs.map(legacyToMessageView) };
 };
 
 export type ReadResult =
