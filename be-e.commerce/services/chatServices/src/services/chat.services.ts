@@ -201,6 +201,23 @@ export const sendMessage = async (input: SendInput): Promise<SendResult> => {
       senderRole = "buyer";
     }
 
+    // Update the conversation FIRST: it takes the row lock, so the message id
+    // (uuidv7, generated at insert) is assigned while we hold it. Per
+    // conversation, id order then equals commit order and an `after` poll can
+    // never skip a message that commits late.
+    await tx
+      .update(conversations)
+      .set({
+        lastMessage: trimmed.slice(0, PREVIEW_LEN),
+        lastSenderRole: senderRole,
+        lastMessageAt: sql`now()`,
+        // was $inc
+        ...(senderRole === "buyer"
+          ? { unreadShop: sql`${conversations.unreadShop} + 1` }
+          : { unreadBuyer: sql`${conversations.unreadBuyer} + 1` }),
+      })
+      .where(eq(conversations.id, convId));
+
     const [message] = await tx
       .insert(messages)
       .values({
@@ -214,19 +231,6 @@ export const sendMessage = async (input: SendInput): Promise<SendResult> => {
         productRefPrice: productRef?.price ?? null,
       })
       .returning();
-
-    await tx
-      .update(conversations)
-      .set({
-        lastMessage: trimmed.slice(0, PREVIEW_LEN),
-        lastSenderRole: senderRole,
-        lastMessageAt: sql`now()`,
-        // was $inc
-        ...(senderRole === "buyer"
-          ? { unreadShop: sql`${conversations.unreadShop} + 1` }
-          : { unreadBuyer: sql`${conversations.unreadBuyer} + 1` }),
-      })
-      .where(eq(conversations.id, convId));
 
     return { ok: true, conversationId: convId, message: toMessageView(message) };
   });

@@ -157,6 +157,28 @@ test("an invalid productRef is a 400", async () => {
   assert.equal(await count("conversations"), 0);
 });
 
+test("a message id is assigned only after the conversation lock, so ids follow commit order", async () => {
+  const a = ok(await sendMessage({ userId: "b1", shopId: "s1", text: "start" }));
+  let lockedId = "";
+  let pending!: Promise<unknown>;
+  await getDb().transaction(async (tx) => {
+    // Another sender holds the conversation row lock...
+    await tx.execute(sql`select id from conversations where id = ${a.conversationId} for update`);
+    // ...while this send starts and must wait for it.
+    pending = sendMessage({ userId: "s1", conversationId: a.conversationId, text: "late" });
+    await new Promise((r) => setTimeout(r, 300));
+    const res = await tx.execute(
+      sql`insert into messages (conversation_id, sender_role, sender_id, text)
+          values (${a.conversationId}, 'buyer', 'b1', 'locked') returning id`,
+    );
+    lockedId = (res.rows[0] as { id: string }).id;
+  });
+  const late = ok((await pending) as Awaited<ReturnType<typeof sendMessage>>);
+  // The waiting send committed after the lock holder, so its id must be larger;
+  // otherwise a poll between the two commits would skip the earlier-id message.
+  assert.ok(late.message.id > lockedId, `${late.message.id} should be > ${lockedId}`);
+});
+
 test("concurrent first messages create one conversation", async () => {
   const [a, b] = await Promise.all([
     sendMessage({ userId: "b1", shopId: "s1", text: "x" }),
