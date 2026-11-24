@@ -1,5 +1,9 @@
-import { Cart, ICartItem } from "../models/cart.model";
+import { eq, sql } from "drizzle-orm";
+import { getDb } from "../db/client";
+import { carts, CartItem } from "../db/schema";
 import { OrderSnapshot } from "../models/orderSnapshot.model";
+
+type ICartItem = CartItem;
 
 export type CartView = {
   items: ICartItem[];
@@ -37,15 +41,50 @@ const sanitizeItems = (raw: any): ICartItem[] => {
   return out;
 };
 
-const toView = (doc: { items: ICartItem[]; couponCode: string | null } | null): CartView => {
+const ITEM_KEYS = [
+  "productId",
+  "name",
+  "image",
+  "price",
+  "qty",
+  "variant",
+  "inventoryId",
+  "sellerId",
+] as const;
+
+// jsonb stores object keys in its own order (shortest first), so rebuild each
+// item in the original field order and drop absent optional fields.
+const toItem = (raw: ICartItem): ICartItem => {
+  const out: Record<string, unknown> = {};
+  for (const k of ITEM_KEYS) {
+    if (raw[k] !== undefined) out[k] = raw[k];
+  }
+  return out as ICartItem;
+};
+
+const toView = (doc: { items: ICartItem[]; couponCode: string | null } | null | undefined): CartView => {
   if (!doc) return { ...EMPTY };
-  return { items: doc.items ?? [], couponCode: doc.couponCode ?? null };
+  return { items: (doc.items ?? []).map(toItem), couponCode: doc.couponCode ?? null };
 };
 
 /** The user's current cart (empty view if none stored yet). */
 export const getCart = async (userId: string): Promise<CartView> => {
-  const doc = await Cart.findOne({ userId }).lean();
-  return toView(doc as any);
+  const [row] = await getDb().select().from(carts).where(eq(carts.userId, userId)).limit(1);
+  return toView(row);
+};
+
+// Insert-or-overwrite the user's single cart row (user_id is unique).
+const upsertCart = async (userId: string, items: ICartItem[], couponCode: string | null) => {
+  const [row] = await getDb()
+    .insert(carts)
+    .values({ userId, items, couponCode })
+    .onConflictDoUpdate({
+      target: carts.userId,
+      // $onUpdate doesn't fire on upsert — set the DB clock explicitly.
+      set: { items, couponCode, updatedAt: sql`now()` },
+    })
+    .returning();
+  return row;
 };
 
 /** Replace the whole cart with the supplied state. */
@@ -57,21 +96,12 @@ export const replaceCart = async (
   const items = sanitizeItems(rawItems);
   const couponCode =
     typeof rawCoupon === "string" && rawCoupon.trim() ? rawCoupon.trim() : null;
-  const doc = await Cart.findOneAndUpdate(
-    { userId },
-    { $set: { items, couponCode } },
-    { upsert: true, new: true },
-  ).lean();
-  return toView(doc as any);
+  return toView(await upsertCart(userId, items, couponCode));
 };
 
 /** Clear the cart (items + coupon). */
 export const clearCart = async (userId: string): Promise<CartView> => {
-  await Cart.findOneAndUpdate(
-    { userId },
-    { $set: { items: [], couponCode: null } },
-    { upsert: true },
-  );
+  await upsertCart(userId, [], null);
   return { ...EMPTY };
 };
 
@@ -87,33 +117,42 @@ export const mergeCart = async (
   rawCoupon: any,
 ): Promise<CartView> => {
   const incoming = sanitizeItems(rawItems);
-  // .lean() so existing items are plain objects we can spread/sum safely.
-  const existing = await Cart.findOne({ userId }).lean();
-
-  const byId = new Map<string, ICartItem>();
-  for (const it of (existing?.items ?? []) as ICartItem[]) {
-    byId.set(it.productId, { ...it });
-  }
-  for (const it of incoming) {
-    const prev = byId.get(it.productId);
-    if (prev) {
-      // Sum quantities; keep the freshest metadata from the incoming item.
-      byId.set(it.productId, { ...prev, ...it, qty: prev.qty + it.qty });
-    } else {
-      byId.set(it.productId, it);
-    }
-  }
-
   const incomingCoupon =
     typeof rawCoupon === "string" && rawCoupon.trim() ? rawCoupon.trim() : null;
-  const couponCode = existing?.couponCode ?? incomingCoupon;
 
-  const doc = await Cart.findOneAndUpdate(
-    { userId },
-    { $set: { items: Array.from(byId.values()), couponCode } },
-    { upsert: true, new: true },
-  ).lean();
-  return toView(doc as any);
+  // Read-modify-write in one transaction with the cart row locked, so two
+  // concurrent merges (e.g. login in two tabs) can't overwrite each other.
+  const row = await getDb().transaction(async (tx) => {
+    await tx.insert(carts).values({ userId }).onConflictDoNothing({ target: carts.userId });
+    const [existing] = await tx
+      .select()
+      .from(carts)
+      .where(eq(carts.userId, userId))
+      .for("update");
+
+    const byId = new Map<string, ICartItem>();
+    for (const it of existing?.items ?? []) {
+      byId.set(it.productId, { ...it });
+    }
+    for (const it of incoming) {
+      const prev = byId.get(it.productId);
+      if (prev) {
+        // Sum quantities; keep the freshest metadata from the incoming item.
+        byId.set(it.productId, { ...prev, ...it, qty: prev.qty + it.qty });
+      } else {
+        byId.set(it.productId, it);
+      }
+    }
+
+    const couponCode = existing?.couponCode ?? incomingCoupon;
+    const [updated] = await tx
+      .update(carts)
+      .set({ items: Array.from(byId.values()), couponCode })
+      .where(eq(carts.userId, userId))
+      .returning();
+    return updated;
+  });
+  return toView(row);
 };
 
 // ── Order snapshots ──────────────────────────────────────────────────────────
