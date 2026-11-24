@@ -1,6 +1,6 @@
 // Postgres access for activity history. DB only: no Redis/Kafka imports, so
 // tests can load it without those services running.
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { userActivities } from "../db/schema";
 import type { UserActivity } from "./redis.service";
@@ -79,4 +79,29 @@ export const getActivityHistory = async (
     .orderBy(desc(userActivities.createdAt), desc(userActivities.id))
     .limit(clampLimit(limit, 20, 1000));
   return rows.map(toHistoryView);
+};
+
+/**
+ * "Customers who bought this also bought …" — a co-purchase recommendation.
+ * Find everyone who bought `productId`, then rank the OTHER products those same
+ * buyers purchased. Returns a list of catalog product ids (most co-purchased
+ * first, ties by product id); the caller hydrates them against the product service.
+ * Was distinct("userId") + aggregate($match/$group/$sort/$limit).
+ */
+export const getAlsoBought = async (productId: string, limit: number = 8): Promise<string[]> => {
+  const res = await getDb().execute(sql`
+    with buyers as (
+      select distinct user_id from user_activities
+      where activity = 'buy' and product_id = ${productId}
+    )
+    select product_id, count(*)::int as n
+    from user_activities
+    where activity = 'buy'
+      and user_id in (select user_id from buyers)
+      and product_id is not null and product_id <> '' and product_id <> ${productId}
+    group by product_id
+    order by n desc, product_id asc
+    limit ${clampLimit(limit, 8, 20)}
+  `);
+  return res.rows.map((r) => (r as { product_id: string }).product_id);
 };
