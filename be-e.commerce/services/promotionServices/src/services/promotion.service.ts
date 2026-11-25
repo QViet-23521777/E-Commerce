@@ -1,8 +1,85 @@
+import { asc, eq, inArray, sql } from "drizzle-orm";
+import { getDb } from "../db/client";
+import { promotionProducts, promotions } from "../db/schema";
+import { isUniqueViolation, isUuid } from "../db/pgErrors";
 import {
   IPromotion,
   IPromotionRedemption,
   PromotionModel,
 } from "../models/promotion.model";
+
+type Db = ReturnType<typeof getDb>;
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+// Either the pool or a transaction handle.
+type Conn = Db | Tx;
+type PromotionRow = typeof promotions.$inferSelect;
+export type PromotionRecord = PromotionRow & { productIds: string[] };
+
+// VND amount: non-negative integer that fits a bigint column (B7).
+const money = (v: unknown) =>
+  Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.round(Number(v) || 0)));
+// Postgres integer column; the validator only guarantees a positive integer.
+const int4 = (v: number | null | undefined) =>
+  v == null ? null : Math.min(v, 2147483647);
+const maybeMoney = (v: number | null | undefined) => (v == null ? null : money(v));
+
+/**
+ * Map database errors to the messages the controller understands, and never
+ * let Drizzle's "Failed query: <sql> params: …" text reach the client.
+ */
+const rethrowDb = (err: unknown): never => {
+  if (isUniqueViolation(err)) {
+    throw new Error("duplicate key: promotion code already exists");
+  }
+  const e = err as { message?: string; cause?: { message?: string } } | null;
+  if (e?.message?.startsWith("Failed query") && e.cause?.message) {
+    throw new Error(e.cause.message);
+  }
+  throw err;
+};
+
+/** Attach productIds (in the order sent) to every row with ONE query. */
+const withProductIds = async (
+  rows: PromotionRow[],
+  db: Conn = getDb(),
+): Promise<PromotionRecord[]> => {
+  if (rows.length === 0) return [];
+  const links = await db
+    .select()
+    .from(promotionProducts)
+    .where(inArray(promotionProducts.promotionId, rows.map((r) => r.id)))
+    .orderBy(asc(promotionProducts.position));
+  const byId = new Map<string, string[]>();
+  for (const l of links) {
+    const list = byId.get(l.promotionId) ?? [];
+    list.push(l.productId);
+    byId.set(l.promotionId, list);
+  }
+  return rows.map((r) => ({ ...r, productIds: byId.get(r.id) ?? [] }));
+};
+
+/** Insert product links (deduped, first occurrence wins). values([]) throws, so skip empty. */
+const insertProductIds = async (tx: Conn, promotionId: string, ids: string[]) => {
+  const unique = [...new Set(ids)];
+  if (unique.length > 0) {
+    await tx
+      .insert(promotionProducts)
+      .values(unique.map((productId, position) => ({ promotionId, productId, position })));
+  }
+  return unique;
+};
+
+const replaceProductIds = async (tx: Conn, promotionId: string, ids: string[]) => {
+  await tx.delete(promotionProducts).where(eq(promotionProducts.promotionId, promotionId));
+  return insertProductIds(tx, promotionId, ids);
+};
+
+/** The promotion with its productIds, or null. Callers check isUuid(id) first. */
+const findRecord = async (id: string, db: Conn = getDb()) => {
+  const [row] = await db.select().from(promotions).where(eq(promotions.id, id)).limit(1);
+  if (!row) return null;
+  return (await withProductIds([row], db))[0];
+};
 
 export type CreatePromotionInput = {
   code: string;
@@ -36,8 +113,8 @@ export type ValidatePromotionInput = {
 
 const normalizeCode = (code: string) => code.trim().toUpperCase();
 
-const normalizePromotion = (promotion: IPromotion) => ({
-  id: promotion._id.toString(),
+const normalizePromotion = (promotion: PromotionRecord) => ({
+  id: promotion.id,
   code: promotion.code,
   title: promotion.title,
   description: promotion.description,
@@ -153,24 +230,33 @@ const ensurePromotionUsable = (
 };
 
 export const createPromotion = async (payload: CreatePromotionInput) => {
-  const promotion = await PromotionModel.create({
-    code: normalizeCode(payload.code),
-    title: payload.title.trim(),
-    description: payload.description?.trim() || "",
-    discountType: payload.discountType,
-    discountValue: payload.discountValue,
-    minOrderAmount: payload.minOrderAmount ?? 0,
-    maxDiscountAmount: payload.maxDiscountAmount ?? null,
-    startDate: new Date(payload.startDate),
-    endDate: new Date(payload.endDate),
-    active: payload.active ?? true,
-    usageLimit: payload.usageLimit ?? null,
-    usageLimitPerUser: payload.usageLimitPerUser ?? null,
-    productIds: payload.productIds ?? [],
-    sellerId: payload.sellerId ?? null,
-  });
-
-  return normalizePromotion(promotion);
+  try {
+    // was PromotionModel.create({...}) — row + product links in one transaction.
+    return await getDb().transaction(async (tx) => {
+      const [row] = await tx
+        .insert(promotions)
+        .values({
+          code: normalizeCode(payload.code),
+          title: payload.title.trim(),
+          description: payload.description?.trim() || "",
+          discountType: payload.discountType,
+          discountValue: payload.discountValue,
+          minOrderAmount: money(payload.minOrderAmount ?? 0),
+          maxDiscountAmount: maybeMoney(payload.maxDiscountAmount),
+          startDate: new Date(payload.startDate),
+          endDate: new Date(payload.endDate),
+          active: payload.active ?? true,
+          usageLimit: int4(payload.usageLimit),
+          usageLimitPerUser: int4(payload.usageLimitPerUser),
+          sellerId: payload.sellerId ?? null,
+        })
+        .returning();
+      const productIds = await insertProductIds(tx, row.id, payload.productIds ?? []);
+      return normalizePromotion({ ...row, productIds });
+    });
+  } catch (err) {
+    return rethrowDb(err);
+  }
 };
 
 export const listPromotions = async (query: {
@@ -221,17 +307,23 @@ export const listActivePromotions = async () => {
 };
 
 export const getPromotionById = async (promotionId: string) => {
-  const promotion = await PromotionModel.findById(promotionId);
+  // A non-uuid id (old ObjectId, junk) can't exist → not found, not a 22P02 error.
+  if (!isUuid(promotionId)) throw new Error("Promotion not found");
+  const promotion = await findRecord(promotionId);
   if (!promotion) throw new Error("Promotion not found");
 
   return normalizePromotion(promotion);
 };
 
 export const getPromotionByCode = async (code: string) => {
-  const promotion = await PromotionModel.findOne({ code: normalizeCode(code) });
-  if (!promotion) throw new Error("Promotion not found");
+  const [row] = await getDb()
+    .select()
+    .from(promotions)
+    .where(eq(promotions.code, normalizeCode(code)))
+    .limit(1);
+  if (!row) throw new Error("Promotion not found");
 
-  return normalizePromotion(promotion);
+  return normalizePromotion((await withProductIds([row]))[0]);
 };
 
 export const updatePromotion = async (
@@ -240,57 +332,73 @@ export const updatePromotion = async (
   // When provided (seller context), the promotion must be owned by this seller.
   requesterSellerId?: string,
 ) => {
-  const existingPromotion = await PromotionModel.findById(promotionId);
-  if (!existingPromotion) throw new Error("Promotion not found");
-  if (
-    requesterSellerId !== undefined &&
-    existingPromotion.sellerId !== requesterSellerId
-  ) {
-    // Don't leak existence of promotions the seller doesn't own.
-    throw new Error("Promotion not found");
+  if (!isUuid(promotionId)) throw new Error("Promotion not found");
+
+  try {
+    // was findById + findByIdAndUpdate(id, {...payload}) — now one transaction
+    // with the row locked, and only whitelisted fields can be written (the old
+    // spread let a PATCH reset usedCount / redemptions).
+    return await getDb().transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(promotions)
+        .where(eq(promotions.id, promotionId))
+        .for("update");
+      if (!existing) throw new Error("Promotion not found");
+      if (requesterSellerId !== undefined && existing.sellerId !== requesterSellerId) {
+        // Don't leak existence of promotions the seller doesn't own.
+        throw new Error("Promotion not found");
+      }
+
+      // `null` on a required field counts as "not sent".
+      const nextDiscountType = payload.discountType ?? existing.discountType;
+      const nextDiscountValue = payload.discountValue ?? existing.discountValue;
+      const nextStartDate =
+        payload.startDate != null ? new Date(payload.startDate) : existing.startDate;
+      const nextEndDate =
+        payload.endDate != null ? new Date(payload.endDate) : existing.endDate;
+
+      if (nextDiscountType === "percentage" && nextDiscountValue > 100) {
+        throw new Error("percentage discountValue cannot exceed 100");
+      }
+      if (nextStartDate >= nextEndDate) {
+        throw new Error("endDate must be after startDate");
+      }
+
+      const set: Partial<typeof promotions.$inferInsert> = {};
+      if (payload.code != null) set.code = normalizeCode(payload.code);
+      if (payload.title != null) set.title = payload.title.trim();
+      if (payload.description != null) set.description = payload.description.trim();
+      if (payload.discountType != null) set.discountType = payload.discountType;
+      if (payload.discountValue != null) set.discountValue = payload.discountValue;
+      if (payload.minOrderAmount != null) set.minOrderAmount = money(payload.minOrderAmount);
+      if (payload.startDate != null) set.startDate = nextStartDate;
+      if (payload.endDate != null) set.endDate = nextEndDate;
+      if (payload.active != null) set.active = payload.active;
+      // For these three, null means "no limit" and is a real value.
+      if (payload.maxDiscountAmount !== undefined) {
+        set.maxDiscountAmount = maybeMoney(payload.maxDiscountAmount);
+      }
+      if (payload.usageLimit !== undefined) set.usageLimit = int4(payload.usageLimit);
+      if (payload.usageLimitPerUser !== undefined) {
+        set.usageLimitPerUser = int4(payload.usageLimitPerUser);
+      }
+
+      // updatedAt always: Drizzle throws "No values to set" on an empty set.
+      const [row] = await tx
+        .update(promotions)
+        .set({ ...set, updatedAt: sql`now()` })
+        .where(eq(promotions.id, promotionId))
+        .returning();
+
+      if (Array.isArray(payload.productIds)) {
+        await replaceProductIds(tx, promotionId, payload.productIds);
+      }
+      return normalizePromotion((await withProductIds([row], tx))[0]);
+    });
+  } catch (err) {
+    return rethrowDb(err);
   }
-  // A seller can never reassign ownership.
-  delete (payload as { sellerId?: unknown }).sellerId;
-
-  const nextDiscountType =
-    payload.discountType ?? existingPromotion.discountType;
-  const nextDiscountValue =
-    payload.discountValue ?? existingPromotion.discountValue;
-  const nextStartDate =
-    payload.startDate !== undefined
-      ? new Date(payload.startDate)
-      : existingPromotion.startDate;
-  const nextEndDate =
-    payload.endDate !== undefined ? new Date(payload.endDate) : existingPromotion.endDate;
-
-  if (nextDiscountType === "percentage" && nextDiscountValue > 100) {
-    throw new Error("percentage discountValue cannot exceed 100");
-  }
-  if (nextStartDate >= nextEndDate) {
-    throw new Error("endDate must be after startDate");
-  }
-
-  const update: Record<string, unknown> = { ...payload };
-
-  if (payload.code !== undefined) update.code = normalizeCode(payload.code);
-  if (payload.title !== undefined) update.title = payload.title.trim();
-  if (payload.description !== undefined) {
-    update.description = payload.description.trim();
-  }
-  if (payload.startDate !== undefined) update.startDate = new Date(payload.startDate);
-  if (payload.endDate !== undefined) update.endDate = new Date(payload.endDate);
-  if (payload.maxDiscountAmount === undefined) delete update.maxDiscountAmount;
-  if (payload.usageLimit === undefined) delete update.usageLimit;
-  if (payload.usageLimitPerUser === undefined) delete update.usageLimitPerUser;
-
-  const promotion = await PromotionModel.findByIdAndUpdate(promotionId, update, {
-    new: true,
-    runValidators: true,
-  });
-
-  if (!promotion) throw new Error("Promotion not found");
-
-  return normalizePromotion(promotion);
 };
 
 export const deletePromotion = async (
@@ -298,7 +406,8 @@ export const deletePromotion = async (
   // When provided (seller context), the promotion must be owned by this seller.
   requesterSellerId?: string,
 ) => {
-  const promotion = await PromotionModel.findById(promotionId);
+  if (!isUuid(promotionId)) throw new Error("Promotion not found");
+  const promotion = await findRecord(promotionId);
   if (!promotion) throw new Error("Promotion not found");
   if (
     requesterSellerId !== undefined &&
@@ -306,7 +415,8 @@ export const deletePromotion = async (
   ) {
     throw new Error("Promotion not found");
   }
-  await promotion.deleteOne();
+  // was promotion.deleteOne(); child rows go with it (ON DELETE CASCADE).
+  await getDb().delete(promotions).where(eq(promotions.id, promotionId));
 
   return normalizePromotion(promotion);
 };
