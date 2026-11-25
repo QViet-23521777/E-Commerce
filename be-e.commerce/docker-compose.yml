@@ -147,7 +147,8 @@ services:
       - "3006:3006"
     env_file: ./services/promotionServices/.env.docker
     depends_on:
-      - mongodb
+      postgres:
+        condition: service_healthy
     networks:
       - ecommerce-net
     restart: on-failure
