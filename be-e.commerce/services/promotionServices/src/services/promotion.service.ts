@@ -1,4 +1,4 @@
-import { asc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { promotionProducts, promotions } from "../db/schema";
 import { isUniqueViolation, isUuid } from "../db/pgErrors";
@@ -266,19 +266,29 @@ export const listPromotions = async (query: {
   // When set, only return promotions owned by this seller (shop voucher view).
   sellerId?: string;
 }) => {
-  const limit = Math.min(Math.max(query.limit ?? 20, 1), 100);
-  const page = Math.max(query.page ?? 1, 1);
-  const filter: Record<string, unknown> = {};
-  if (query.active !== undefined) filter.active = query.active;
-  if (query.sellerId !== undefined) filter.sellerId = query.sellerId;
+  // Whole numbers only; page capped so the OFFSET can't overflow bigint.
+  const limit = Math.min(Math.max(Math.trunc(query.limit ?? 20) || 1, 1), 100);
+  const page = Math.min(Math.max(Math.trunc(query.page ?? 1) || 1, 1), 1e9);
+  const where = and(
+    query.active !== undefined ? eq(promotions.active, query.active) : undefined,
+    query.sellerId !== undefined ? eq(promotions.sellerId, query.sellerId) : undefined,
+  );
 
-  const [items, total] = await Promise.all([
-    PromotionModel.find(filter)
-      .sort({ createdAt: -1 })
-      .skip((page - 1) * limit)
-      .limit(limit),
-    PromotionModel.countDocuments(filter),
+  // was find().sort().skip().limit() + countDocuments()
+  const [rows, [{ total }]] = await Promise.all([
+    getDb()
+      .select()
+      .from(promotions)
+      .where(where)
+      .orderBy(desc(promotions.createdAt), desc(promotions.id))
+      .limit(limit)
+      .offset((page - 1) * limit),
+    getDb()
+      .select({ total: sql<number>`count(*)::int` })
+      .from(promotions)
+      .where(where),
   ]);
+  const items = await withProductIds(rows);
 
   return {
     items: items.map(normalizePromotion),
@@ -292,18 +302,21 @@ export const listPromotions = async (query: {
 };
 
 export const listActivePromotions = async () => {
-  const now = new Date();
-  const promotions = await PromotionModel.find({
-    active: true,
-    startDate: { $lte: now },
-    endDate: { $gte: now },
-    $or: [
-      { usageLimit: null },
-      { $expr: { $lt: ["$usedCount", "$usageLimit"] } },
-    ],
-  }).sort({ endDate: 1 });
+  // $expr usedCount < usageLimit → or(isNull, lt); DB clock for the window.
+  const rows = await getDb()
+    .select()
+    .from(promotions)
+    .where(
+      and(
+        eq(promotions.active, true),
+        lte(promotions.startDate, sql`now()`),
+        gte(promotions.endDate, sql`now()`),
+        or(isNull(promotions.usageLimit), lt(promotions.usedCount, promotions.usageLimit)),
+      ),
+    )
+    .orderBy(asc(promotions.endDate), asc(promotions.id));
 
-  return promotions.map(normalizePromotion);
+  return (await withProductIds(rows)).map(normalizePromotion);
 };
 
 export const getPromotionById = async (promotionId: string) => {
