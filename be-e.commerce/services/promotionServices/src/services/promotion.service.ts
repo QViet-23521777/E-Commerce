@@ -33,6 +33,17 @@ const rethrowDb = (err: unknown): never => {
   throw err;
 };
 
+/** Wrap a service function so every DB error goes through rethrowDb. */
+const guardDb =
+  <A extends unknown[], R>(fn: (...args: A) => Promise<R>) =>
+  async (...args: A): Promise<R> => {
+    try {
+      return await fn(...args);
+    } catch (err) {
+      return rethrowDb(err);
+    }
+  };
+
 /** Attach productIds (in the order sent) to every row with ONE query. */
 const withProductIds = async (
   rows: PromotionRow[],
@@ -262,7 +273,7 @@ export const createPromotion = async (payload: CreatePromotionInput) => {
   }
 };
 
-export const listPromotions = async (query: {
+export const listPromotions = guardDb(async (query: {
   active?: boolean;
   limit?: number;
   page?: number;
@@ -302,9 +313,9 @@ export const listPromotions = async (query: {
       totalPages: Math.ceil(total / limit),
     },
   };
-};
+});
 
-export const listActivePromotions = async () => {
+export const listActivePromotions = guardDb(async () => {
   // $expr usedCount < usageLimit → or(isNull, lt); DB clock for the window.
   const rows = await getDb()
     .select()
@@ -320,16 +331,16 @@ export const listActivePromotions = async () => {
     .orderBy(asc(promotions.endDate), asc(promotions.id));
 
   return (await withProductIds(rows)).map(normalizePromotion);
-};
+});
 
-export const getPromotionById = async (promotionId: string) => {
+export const getPromotionById = guardDb(async (promotionId: string) => {
   // A non-uuid id (old ObjectId, junk) can't exist → not found, not a 22P02 error.
   if (!isUuid(promotionId)) throw new Error("Promotion not found");
   const promotion = await findRecord(promotionId);
   if (!promotion) throw new Error("Promotion not found");
 
   return normalizePromotion(promotion);
-};
+});
 
 export const getPromotionByCode = async (code: string) => {
   try {
@@ -421,7 +432,7 @@ export const updatePromotion = async (
   }
 };
 
-export const deletePromotion = async (
+export const deletePromotion = guardDb(async (
   promotionId: string,
   // When provided (seller context), the promotion must be owned by this seller.
   requesterSellerId?: string,
@@ -439,7 +450,7 @@ export const deletePromotion = async (
   await getDb().delete(promotions).where(eq(promotions.id, promotionId));
 
   return normalizePromotion(promotion);
-};
+});
 
 export const validatePromotion = async (
   userId: string,
