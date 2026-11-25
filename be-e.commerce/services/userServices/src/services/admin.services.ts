@@ -1,206 +1,314 @@
-import { User } from "../models/userModel";
-import { Role } from "../models/role.Model";
 import crypto from "crypto";
 import { randomInt, createHash } from "crypto";
-import { AdminInvite } from "../models/admin.invite.model";
 import bcrypt from "bcrypt";
+import { and, desc, eq, getTableColumns, gte, sql } from "drizzle-orm";
+import { getDb } from "../db/client";
+import { guardDb, isUniqueViolation, rethrowDb } from "../db/pgErrors";
+import { adminInvites, roles, users } from "../db/schema";
 import { JwtService } from "../utils/jwtService";
-export const createAdmin = async (
-  name: string,
-  email: string,
-  ip: string,
-  superAdminId?: string,
-) => {
-  const existingUser = await User.findOne({ email });
-  if (existingUser) {
-    throw new Error("Email already exists");
+import { getRoleId, getRoleName } from "./role.services";
+import { findUserById, normalizeEmail } from "./userServices";
+
+type InviteRow = typeof adminInvites.$inferSelect;
+type UserRow = typeof users.$inferSelect;
+
+const sha256 = (v: unknown) => createHash("sha256").update(String(v ?? "")).digest("hex");
+const isAdminRole = (name: string | null) => name === "admin" || name === "superadmin";
+
+/** The invite as the Mongo document looked (minus __v); null fields left out. */
+export const toInviteView = (row: InviteRow) => {
+  const view: Record<string, unknown> = {};
+  const fields: [string, unknown][] = [
+    ["name", row.name],
+    ["email", row.email],
+    ["token", row.token],
+    ["status", row.status],
+    ["createdBy", row.createdBy],
+    ["ipCreatedBy", row.ipCreatedBy],
+    ["expiredAt", row.expiredAt],
+    ["approvedAt", row.approvedAt],
+    ["_id", row.id],
+    ["createdAt", row.createdAt],
+    ["updatedAt", row.updatedAt],
+  ];
+  for (const [key, value] of fields) {
+    if (value !== null && value !== undefined) view[key] = value;
   }
-  const token = crypto.randomBytes(32).toString("hex");
-  const hashedToken = await crypto
-    .createHash("sha256")
-    .update(token)
-    .digest("hex");
-  const expiredAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-  const role = await Role.findOne({ name: "admin" });
-  if (!role) {
-    throw new Error("Admin role not found");
-  }
-  const adminInvite = await AdminInvite.create({
-    name,
-    email,
-    token: hashedToken,
-    status: "pending",
-    createdBy: superAdminId,
-    expiredAt,
-    ipCreatedBy: ip,
-  });
-  return { adminInvite, token };
-};
-
-export const verifyAdmin = async (
-  email: string,
-  token: string,
-  password: string,
-) => {
-  const hashedToken = crypto.createHash("sha256").update(token).digest("hex");
-
-  const invite = await AdminInvite.findOne({ email, token: hashedToken });
-  if (!invite) throw new Error("Invalid token or email");
-
-  if (invite.status !== "pending")
-    throw new Error("Invite already used or expired");
-
-  if (invite.expiredAt && invite.expiredAt < new Date()) {
-    invite.status = "expired";
-    await invite.save();
-    throw new Error("Invite has expired");
-  }
-
-  const role = await Role.findOne({ name: "admin" });
-  if (!role) throw new Error("Admin role not found");
-  if (!password) throw new Error("Password is required");
-
-  const user = await User.create({
-    name: invite.name,
-    email: invite.email,
-    password: await bcrypt.hash(password, 10),
-    roleId: role._id,
-    ip: invite.ipCreatedBy ?? "",
-  });
-
-  invite.status = "approved";
-  invite.approvedAt = new Date();
-  await invite.save();
-
-  return { user };
-};
-
-export const adminLogin = async (email: string, password: string) => {
-  const user = await User.findOne({ email });
-  if (!user) {
-    throw new Error("INVALID_CREDENTIALS");
-  }
-  const isMatch = await bcrypt.compare(password, user.password);
-  if (!isMatch) {
-    throw new Error("INVALID_CREDENTIALS");
-  }
-  const role = await Role.findById(user.roleId);
-  if (role?.name !== "admin" && role?.name !== "superadmin") {
-    throw new Error("NOT_AN_ADMIN");
-  }
-
-  // Per-account 2FA toggle. When disabled, mint the token pair here (the OTP
-  // step is where admin tokens are normally generated) so the client can sign
-  // in directly. Legacy admins without the field read as `true` (mandatory 2FA).
-  const twoFactorEnabled = user.twoFactorEnabled !== false;
-  if (!twoFactorEnabled) {
-    user.otp = undefined;
-    const tokens = await JwtService.generateTokenPair({
-      userId: user._id.toString(),
-      email: user.email,
-      role: role.name,
-    });
-    user.refreshToken = tokens.refreshToken;
-    await user.save();
-    return { user, otp: null, twoFactorEnabled, tokens, role: role.name };
-  }
-
-  const otp = randomInt(100000, 1000000).toString();
-  user.otp = createHash("sha256").update(otp).digest("hex");
-  await user.save();
-  return {
-    user,
-    otp,
-    twoFactorEnabled,
-    tokens: null as null | Awaited<
-      ReturnType<typeof JwtService.generateTokenPair>
-    >,
-    role: role.name,
+  return view as {
+    _id: string;
+    name: string;
+    email: string;
+    token: string;
+    status: string;
+    createdBy?: string;
+    ipCreatedBy?: string;
+    expiredAt?: Date;
+    approvedAt?: Date;
+    createdAt: Date;
+    updatedAt: Date;
   };
 };
 
-export const adminSecondFactorAuth = async (userId: string, otp: string) => {
-  const user = await User.findById(userId);
-  if (!user) throw new Error("USER_NOT_FOUND");
-  if (!otp) throw new Error("OTP_REQUIRED");
-  const hashedInput = createHash("sha256").update(otp).digest("hex");
-  if (hashedInput !== user.otp) throw new Error("INVALID_OTP");
+/** A user without any secret (password, refreshToken, otp, token). */
+export const toSafeUserView = (row: UserRow) => ({
+  _id: row.id,
+  name: row.name,
+  email: row.email,
+  roleId: row.roleId,
+  isActive: row.isActive,
+  isVerified: row.isVerified,
+  twoFactorEnabled: row.twoFactorEnabled,
+  createdAt: row.createdAt,
+  updatedAt: row.updatedAt,
+});
 
-  const role = await Role.findById(user.roleId);
-  if (role?.name !== "admin" && role?.name !== "superadmin") {
+const findUserByEmail = async (email: unknown) => {
+  if (typeof email !== "string" || email.includes("\u0000")) return null;
+  const [row] = await getDb().select().from(users).where(eq(users.email, normalizeEmail(email))).limit(1);
+  return row ?? null;
+};
+
+export const createAdmin = guardDb(
+  async (name: string, email: string, ip: string, superAdminId?: string) => {
+    if (await findUserByEmail(email)) {
+      throw new Error("Email already exists");
+    }
+    const token = crypto.randomBytes(32).toString("hex");
+    if (!(await getRoleId("admin"))) {
+      throw new Error("Admin role not found");
+    }
+    // Only a real user id can be recorded as the creator (Mongo stored any string).
+    const creator = superAdminId ? await findUserById(superAdminId) : null;
+
+    // was AdminInvite.create({ … expiredAt: now + 24 h })
+    const [row] = await getDb()
+      .insert(adminInvites)
+      .values({
+        name: String(name ?? ""),
+        email: normalizeEmail(email),
+        token: sha256(token),
+        status: "pending",
+        createdBy: creator?.id ?? null,
+        expiredAt: sql`now() + interval '24 hours'`,
+        ipCreatedBy: ip,
+      })
+      .returning();
+    return { adminInvite: toInviteView(row), token };
+  },
+);
+
+export const verifyAdmin = async (email: string, token: string, password: string) => {
+  try {
+    if (typeof email !== "string" || typeof token !== "string" || email.includes("\u0000")) {
+      throw new Error("Invalid token or email");
+    }
+    // was AdminInvite.findOne({ email, token: hashedToken })
+    const [invite] = await getDb()
+      .select({
+        ...getTableColumns(adminInvites),
+        expired: sql<boolean>`(${adminInvites.expiredAt} is not null and ${adminInvites.expiredAt} < now())`,
+      })
+      .from(adminInvites)
+      .where(and(eq(adminInvites.email, normalizeEmail(email)), eq(adminInvites.token, sha256(token))))
+      .limit(1);
+    if (!invite) throw new Error("Invalid token or email");
+
+    if (invite.status !== "pending") throw new Error("Invite already used or expired");
+
+    if (invite.expired) {
+      await getDb()
+        .update(adminInvites)
+        .set({ status: "expired", updatedAt: sql`now()` })
+        .where(eq(adminInvites.id, invite.id));
+      throw new Error("Invite has expired");
+    }
+
+    const roleId = await getRoleId("admin");
+    if (!roleId) throw new Error("Admin role not found");
+    if (!password) throw new Error("Password is required");
+    const hashed = await bcrypt.hash(password, 10);
+
+    // was User.create(...) then invite.save() — now one transaction
+    const user = await getDb().transaction(async (tx) => {
+      const [created] = await tx
+        .insert(users)
+        .values({
+          name: String(invite.name).trim().toLowerCase(),
+          email: invite.email,
+          password: hashed,
+          roleId,
+        })
+        .returning();
+      await tx
+        .update(adminInvites)
+        .set({ status: "approved", approvedAt: sql`now()`, updatedAt: sql`now()` })
+        .where(eq(adminInvites.id, invite.id));
+      return created;
+    });
+
+    return { user: toSafeUserView(user) };
+  } catch (err) {
+    if (isUniqueViolation(err)) throw new Error("Email already exists");
+    return rethrowDb(err);
+  }
+};
+
+export const adminLogin = guardDb(async (email: string, password: string) => {
+  const user = await findUserByEmail(email);
+  if (!user) {
+    throw new Error("INVALID_CREDENTIALS");
+  }
+  const isMatch = await bcrypt.compare(String(password ?? ""), user.password);
+  if (!isMatch) {
+    throw new Error("INVALID_CREDENTIALS");
+  }
+  const roleName = await getRoleName(user.roleId);
+  if (!isAdminRole(roleName)) {
     throw new Error("NOT_AN_ADMIN");
   }
+  const role = roleName as "admin" | "superadmin";
 
-  const tokens = await JwtService.generateTokenPair({
-    userId: user._id.toString(),
-    email: user.email,
-    role: role.name,
-  });
-  user.refreshToken = tokens.refreshToken;
-  user.otp = undefined;
-  await user.save();
-  return { user, tokens, role: role.name };
-};
+  // Per-account 2FA toggle. When disabled, mint the token pair here (the OTP
+  // step is where admin tokens are normally generated) so the client can sign
+  // in directly.
+  const twoFactorEnabled = user.twoFactorEnabled !== false;
+  if (!twoFactorEnabled) {
+    const tokens = JwtService.generateTokenPair({ userId: user.id, email: user.email, role });
+    const [saved] = await getDb()
+      .update(users)
+      .set({ otp: null, refreshToken: tokens.refreshToken, updatedAt: sql`now()` })
+      .where(eq(users.id, user.id))
+      .returning();
+    return { user: saved, otp: null as string | null, twoFactorEnabled, tokens, role };
+  }
+
+  const otp = randomInt(100000, 1000000).toString();
+  const [saved] = await getDb()
+    .update(users)
+    .set({ otp: sha256(otp), updatedAt: sql`now()` })
+    .where(eq(users.id, user.id))
+    .returning();
+  return {
+    user: saved,
+    otp: otp as string | null,
+    twoFactorEnabled,
+    tokens: null as null | ReturnType<typeof JwtService.generateTokenPair>,
+    role,
+  };
+});
+
+export const adminSecondFactorAuth = guardDb(async (userId: string, otp: string) => {
+  const user = await findUserById(userId);
+  if (!user) throw new Error("USER_NOT_FOUND");
+  if (!otp) throw new Error("OTP_REQUIRED");
+  if (sha256(otp) !== user.otp) throw new Error("INVALID_OTP");
+
+  const roleName = await getRoleName(user.roleId);
+  if (!isAdminRole(roleName)) {
+    throw new Error("NOT_AN_ADMIN");
+  }
+  const role = roleName as "admin" | "superadmin";
+
+  const tokens = JwtService.generateTokenPair({ userId: user.id, email: user.email, role });
+  const [saved] = await getDb()
+    .update(users)
+    .set({ refreshToken: tokens.refreshToken, otp: null, updatedAt: sql`now()` })
+    .where(eq(users.id, user.id))
+    .returning();
+  return { user: saved, tokens, role };
+});
 
 // Shared guard for ban/unban: verifies the caller is an admin/superadmin and the
 // target is a regular account (admins/superadmins can't be (de)activated here).
 const assertCanModerate = async (adminId: string, userId: string) => {
-  const [admin, user, adminRole, superadminRole] = await Promise.all([
-    User.findById(adminId),
-    User.findById(userId),
-    Role.findOne({ name: "admin" }),
-    Role.findOne({ name: "superadmin" }),
-  ]);
+  const [admin, user] = await Promise.all([findUserById(adminId), findUserById(userId)]);
 
   if (!admin) throw new Error("Admin not found");
   if (!user) throw new Error("User not found");
 
-  const adminRoleId = adminRole?._id.toString();
-  const superadminRoleId = superadminRole?._id.toString();
-  const callerRoleId = admin.roleId.toString();
-  const targetRoleId = user.roleId.toString();
-
-  if (callerRoleId !== adminRoleId && callerRoleId !== superadminRoleId) {
+  if (!isAdminRole(await getRoleName(admin.roleId))) {
     throw new Error("Only admins can ban users");
   }
-
-  if (targetRoleId === adminRoleId || targetRoleId === superadminRoleId) {
+  if (isAdminRole(await getRoleName(user.roleId))) {
     throw new Error("Cannot ban an admin or superadmin");
   }
-
   return user;
 };
 
-export const banUser = async (adminId: string, userId: string) => {
+const setActive = async (id: string, isActive: boolean) => {
+  const [saved] = await getDb()
+    .update(users)
+    .set({ isActive, updatedAt: sql`now()` })
+    .where(eq(users.id, id))
+    .returning();
+  return saved;
+};
+
+export const banUser = guardDb(async (adminId: string, userId: string) => {
   const user = await assertCanModerate(adminId, userId);
-  user.isActive = false;
-  await user.save();
-  return user;
-};
+  return setActive(user.id, false);
+});
 
-export const unbanUser = async (adminId: string, userId: string) => {
+export const unbanUser = guardDb(async (adminId: string, userId: string) => {
   const user = await assertCanModerate(adminId, userId);
-  user.isActive = true;
-  await user.save();
-  return user;
-};
+  return setActive(user.id, true);
+});
 
 // Admin account directory: every user joined with its role name and current
-// active/verified status. Used by the admin "Account Management" screen.
-export const listUsers = async () => {
-  const users = await User.find({})
-    .populate<{ roleId: { name: string } | null }>("roleId", "name")
-    .sort({ createdAt: -1 })
-    .lean();
+// active/verified status. Was find().populate("roleId").sort({ createdAt: -1 }).
+export const listUsers = guardDb(async () => {
+  const rows = await getDb()
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      role: roles.name,
+      isActive: users.isActive,
+      isVerified: users.isVerified,
+      twoFactorEnabled: users.twoFactorEnabled,
+      createdAt: users.createdAt,
+    })
+    .from(users)
+    .leftJoin(roles, eq(roles.id, users.roleId))
+    .orderBy(desc(users.createdAt), desc(users.id));
 
-  return users.map((u: any) => ({
-    id: u._id.toString(),
+  return rows.map((u) => ({
+    id: u.id,
     name: u.name,
     email: u.email,
-    role: u.roleId?.name ?? "user",
+    role: u.role ?? "user",
     isActive: u.isActive !== false,
     isVerified: u.isVerified === true,
     twoFactorEnabled: u.twoFactorEnabled !== false,
     createdAt: u.createdAt,
   }));
-};
+});
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/**
+ * Total users and a 6-month signup trend, grouped by UTC month (was a
+ * countDocuments + $year/$month aggregate in the controller).
+ */
+export const getAdminStats = guardDb(async (now: Date = new Date()) => {
+  const [{ total }] = await getDb().select({ total: sql<number>`count(*)::int` }).from(users);
+
+  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1));
+  const year = sql<number>`extract(year from ${users.createdAt} at time zone 'UTC')::int`;
+  const month = sql<number>`extract(month from ${users.createdAt} at time zone 'UTC')::int`;
+  const rows = await getDb()
+    .select({ y: year, m: month, count: sql<number>`count(*)::int` })
+    .from(users)
+    .where(gte(users.createdAt, start))
+    .groupBy(year, month);
+  const counts = new Map(rows.map((r) => [`${r.y}-${r.m}`, r.count]));
+
+  const monthlySignups: { month: string; value: number }[] = [];
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - i, 1));
+    const key = `${d.getUTCFullYear()}-${d.getUTCMonth() + 1}`;
+    monthlySignups.push({ month: MONTHS[d.getUTCMonth()], value: counts.get(key) ?? 0 });
+  }
+
+  return { totalUsers: total, monthlySignups };
+});

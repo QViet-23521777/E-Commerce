@@ -6,10 +6,10 @@ import {
   listUsers,
   adminLogin,
   adminSecondFactorAuth,
+  getAdminStats,
 } from "../services/admin.services";
 import { Context } from "hono";
 import { mailClient } from "../utils/mailClient";
-import { User } from "../models/userModel";
 
 const ADMIN_HTTP_STATUS: Record<string, number> = {
   INVALID_CREDENTIALS: 401,
@@ -129,7 +129,7 @@ export const adminLoginController = async (c: Context) => {
           ? "OTP sent to admin email"
           : "Admin logged in successfully",
         data: {
-          id: user._id,
+          id: user.id,
           name: user.name,
           email: user.email,
           role,
@@ -150,29 +150,7 @@ export const adminLoginController = async (c: Context) => {
 // are fetched separately by the dashboard.
 export const getAdminStatsController = async (c: Context) => {
   try {
-    const totalUsers = await User.countDocuments({});
-
-    const now = new Date();
-    const start = new Date(now.getFullYear(), now.getMonth() - 5, 1);
-    const rows = await User.aggregate<{ _id: { y: number; m: number }; count: number }>([
-      { $match: { createdAt: { $gte: start } } },
-      {
-        $group: {
-          _id: { y: { $year: "$createdAt" }, m: { $month: "$createdAt" } },
-          count: { $sum: 1 },
-        },
-      },
-    ]);
-    const counts = new Map(rows.map((r) => [`${r._id.y}-${r._id.m}`, r.count]));
-
-    const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    const monthlySignups: { month: string; value: number }[] = [];
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-      const key = `${d.getFullYear()}-${d.getMonth() + 1}`;
-      monthlySignups.push({ month: MONTHS[d.getMonth()], value: counts.get(key) ?? 0 });
-    }
-
+    const { totalUsers, monthlySignups } = await getAdminStats();
     return c.json({ success: true, data: { totalUsers, monthlySignups } });
   } catch (error: any) {
     return c.json({ success: false, message: error.message }, 500);
@@ -187,7 +165,7 @@ export const adminSecondFactorAuthController = async (c: Context) => {
       {
         success: true,
         message: "Admin 2FA successful",
-        data: { id: user._id, name: user.name, email: user.email, role },
+        data: { id: user.id, name: user.name, email: user.email, role },
         tokens,
       },
       200,
