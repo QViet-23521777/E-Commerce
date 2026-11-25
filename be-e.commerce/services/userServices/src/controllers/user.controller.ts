@@ -64,7 +64,7 @@ export const register = async (c: Context) => {
         success: true,
         message: "User registered successfully",
         data: {
-          id: user._id,
+          id: user.id,
           name: user.name,
           email: user.email,
           createdAt: user.createdAt,
@@ -116,7 +116,7 @@ export const login = async (c: Context) => {
         success: true,
         message: "User logged in successfully",
         data: {
-          id: user._id,
+          id: user.id,
           name: user.name,
           email: user.email,
           twoFactorEnabled,
@@ -141,7 +141,7 @@ export const secondFactorAuth = async (c: Context) => {
         success: true,
         message: "2FA authentication successful",
         data: {
-          id: user._id,
+          id: user.id,
           name: user.name,
           email: user.email,
           createdAt: user.createdAt,
@@ -206,7 +206,7 @@ export const profile = async (c: Context) => {
       {
         success: true,
         data: {
-          id: userData._id,
+          id: userData.id,
           name: userData.name,
           email: userData.email,
           twoFactorEnabled: userData.twoFactorEnabled !== false,
@@ -230,7 +230,7 @@ export const getProfileById = async (c: Context) => {
       {
         success: true,
         data: {
-          id: userData._id,
+          id: userData.id,
           name: userData.name,
           email: userData.email,
           createdAt: userData.createdAt,
@@ -262,7 +262,7 @@ export const updateProfile = async (c: Context) => {
         success: true,
         message: "Profile updated successfully",
         data: {
-          id: userData._id,
+          id: userData.id,
           name: userData.name,
           email: userData.email,
           twoFactorEnabled: userData.twoFactorEnabled !== false,

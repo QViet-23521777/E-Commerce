@@ -1,0 +1,206 @@
+import { USER_TABLES, resetTables, setupTestDb, teardownTestDb } from "./helpers/db";
+
+import { after, before, beforeEach, test } from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import argon2 from "argon2";
+import { eq, sql } from "drizzle-orm";
+import { getDb } from "../db/client";
+import { isUuid } from "../db/pgErrors";
+import { roles, userProfiles, userWishlist, users } from "../db/schema";
+import { seedRoles } from "../scripts/seed.role";
+import { JwtService } from "../utils/jwtService";
+import {
+  SecondFactorAuth,
+  changePasswordByUserId,
+  deleteUserAccount,
+  ensureProfile,
+  getUserProfile,
+  getUserProfileById,
+  loginUser,
+  logoutUser,
+  refreshUserToken,
+  registerUser,
+  resetPassword,
+  setRessetPasswordToken,
+  updateUserProfile,
+  verifyResetPassword,
+  verifyUserEmail,
+} from "../services/userServices";
+
+before(setupTestDb);
+beforeEach(async () => {
+  await resetTables(...USER_TABLES);
+  await seedRoles();
+});
+after(teardownTestDb);
+
+const OLD_ID = "65f0a1b2c3d4e5f6a7b8c9d0";
+const PASSWORD = "Passw0rd!x";
+const sha256 = (v: string) => createHash("sha256").update(v).digest("hex");
+const row = async (id: string) => (await getDb().select().from(users).where(eq(users.id, id)))[0];
+const register = (email = "Bl.User@Example.com") =>
+  registerUser({ name: " Bl User ", email, password: PASSWORD });
+
+test("registerUser lowercases email and name", async () => {
+  const { user, tokens, Token } = await registerUser({
+    name: " Bl User ",
+    email: " Bl.User@Example.com ",
+    password: PASSWORD,
+  });
+  assert.equal(user.email, "bl.user@example.com");
+  assert.equal(user.name, "bl user");
+  assert.ok(isUuid(user.id));
+  assert.ok(tokens.accessToken);
+  assert.equal(Token.length, 64);
+
+  const stored = await row(user.id);
+  assert.equal(stored.refreshToken, tokens.refreshToken);
+  const [role] = await getDb().select().from(roles).where(eq(roles.id, stored.roleId));
+  assert.equal(role.name, "user");
+});
+
+test("registering an email twice in any case fails", async () => {
+  await register();
+  await assert.rejects(register("BL.USER@example.com"), { message: "EMAIL_EXISTS" });
+
+  const results = await Promise.allSettled([register("same@x.com"), register("same@x.com")]);
+  assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+  const rejected = results.filter((r) => r.status === "rejected") as PromiseRejectedResult[];
+  assert.equal(rejected.length, 1);
+  assert.equal(rejected[0].reason.message, "EMAIL_EXISTS");
+});
+
+test("loginUser accepts any email case and sets a hashed otp", async () => {
+  const { user } = await register();
+  const res = await loginUser({ email: "BL.USER@EXAMPLE.COM ", password: PASSWORD });
+  assert.equal(res.twoFactorEnabled, true);
+  assert.match(res.otp!, /^\d{6}$/);
+  assert.equal((await row(user.id)).otp, sha256(res.otp!));
+
+  await assert.rejects(loginUser({ email: "bl.user@example.com", password: "wrong" }), {
+    message: "INVALID_CREDENTIALS",
+  });
+
+  await getDb().update(users).set({ isActive: false }).where(eq(users.id, user.id));
+  await assert.rejects(loginUser({ email: "bl.user@example.com", password: PASSWORD }), {
+    message: "ACCOUNT_DISABLED",
+  });
+
+  await getDb()
+    .update(users)
+    .set({ isActive: true, twoFactorEnabled: false })
+    .where(eq(users.id, user.id));
+  const no2fa = await loginUser({ email: "bl.user@example.com", password: PASSWORD });
+  assert.equal(no2fa.otp, null);
+  assert.equal((await row(user.id)).otp, null);
+});
+
+test("SecondFactorAuth checks the otp and clears it", async () => {
+  const { user } = await register();
+  const { otp } = await loginUser({ email: "bl.user@example.com", password: PASSWORD });
+
+  await assert.rejects(SecondFactorAuth(user.id, "000000"), { message: "INVALID_OTP" });
+  const ok = await SecondFactorAuth(user.id, otp!);
+  assert.ok(ok.tokens.accessToken);
+  assert.equal((await row(user.id)).otp, null);
+  await assert.rejects(SecondFactorAuth(OLD_ID, "123456"), { message: "USER_NOT_FOUND" });
+});
+
+test("verifyUserEmail creates exactly one profile", async () => {
+  const { user, Token } = await register();
+  await verifyUserEmail(Token);
+  const stored = await row(user.id);
+  assert.equal(stored.isVerified, true);
+  assert.equal(stored.token, null);
+
+  await Promise.all([ensureProfile(user.id), ensureProfile(user.id), ensureProfile(user.id)]);
+  assert.equal((await getDb().select().from(userProfiles)).length, 1);
+
+  await assert.rejects(verifyUserEmail("nope"), { message: "INVALID_TOKEN" });
+
+  const other = await register("late@x.com");
+  await getDb()
+    .update(users)
+    .set({ tokenExpiredAt: sql`now() - interval '1 hour'` })
+    .where(eq(users.id, other.user.id));
+  await assert.rejects(verifyUserEmail(other.Token), { message: "TOKEN_EXPIRED" });
+});
+
+test("refreshUserToken and logoutUser", async () => {
+  const { user, tokens } = await register();
+  const refreshed = await refreshUserToken(tokens.refreshToken);
+  assert.ok(refreshed.accessToken);
+
+  await logoutUser(user.id);
+  await assert.rejects(refreshUserToken(tokens.refreshToken), { message: "INVALID_TOKEN" });
+  await logoutUser("x");
+
+  const legacy = JwtService.generateTokenPair({ userId: OLD_ID, email: "a@b.c", role: "user" });
+  await assert.rejects(refreshUserToken(legacy.refreshToken), { message: "INVALID_TOKEN" });
+});
+
+test("ids from JWTs and bodies are guarded", async () => {
+  await assert.rejects(changePasswordByUserId(OLD_ID, "a", "b"), { message: "USER_NOT_FOUND" });
+  await assert.rejects(SecondFactorAuth("x", "1"), { message: "USER_NOT_FOUND" });
+});
+
+test("profile lookups hide secrets and guard ids", async () => {
+  const { user } = await register();
+  const profile = await getUserProfile(user.id);
+  assert.equal(profile.email, "bl.user@example.com");
+  assert.ok(!("password" in profile));
+  assert.ok(!("refreshToken" in profile));
+  await assert.rejects(getUserProfileById("not-an-id"), { message: "USER_NOT_FOUND" });
+});
+
+test("updateUserProfile", async () => {
+  const { user } = await register();
+  const updated = await updateUserProfile(user.id, { name: "New", twoFactorEnabled: false });
+  assert.equal(updated.name, "new");
+  assert.equal((await row(user.id)).twoFactorEnabled, false);
+
+  // No profile yet → walletId is not written and no profile is created.
+  await updateUserProfile(user.id, { walletId: "w1" });
+  assert.equal((await getDb().select().from(userProfiles)).length, 0);
+
+  await ensureProfile(user.id);
+  await updateUserProfile(user.id, { walletId: "w1" });
+  const [profile] = await getDb().select().from(userProfiles);
+  assert.equal(profile.walletId, "w1");
+});
+
+test("password reset and change", async () => {
+  const { user } = await register();
+  const { token, otp } = await setRessetPasswordToken("BL.USER@example.com");
+  assert.ok(token);
+  assert.equal((await row(user.id)).otp, sha256(otp));
+
+  await verifyResetPassword(token, otp);
+  assert.equal((await row(user.id)).otp, null);
+
+  await resetPassword(token, "N3wPass!x");
+  const after = await row(user.id);
+  assert.ok(await argon2.verify(after.password, "N3wPass!x"));
+  assert.equal(after.token, null);
+  assert.equal(after.refreshToken, null);
+  await loginUser({ email: "bl.user@example.com", password: "N3wPass!x" });
+
+  await assert.rejects(changePasswordByUserId(user.id, "wrong", "Other!x1"), {
+    message: "OLD_PASSWORD_INCORRECT",
+  });
+  await assert.rejects(changePasswordByUserId(user.id, "N3wPass!x", "N3wPass!x"), {
+    message: "PASSWORD_SAME_AS_OLD",
+  });
+});
+
+test("deleteUserAccount cascades", async () => {
+  const { user } = await register();
+  await ensureProfile(user.id);
+  await getDb().insert(userWishlist).values({ userId: user.id, productId: "p1" });
+
+  await deleteUserAccount(user.id);
+  assert.equal((await getDb().select().from(userProfiles)).length, 0);
+  assert.equal((await getDb().select().from(userWishlist)).length, 0);
+  await deleteUserAccount("not-an-id");
+});

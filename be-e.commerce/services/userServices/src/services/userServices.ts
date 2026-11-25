@@ -1,10 +1,13 @@
-import { User } from "../models/userModel";
 import argon2 from "argon2";
 import crypto from "crypto";
 import { randomInt, createHash } from "crypto";
+import { eq, getTableColumns, sql } from "drizzle-orm";
 import { JwtService } from "../utils/jwtService";
 import { UserProfile, SavedAddress } from "../models/userProfile.Model";
-import { Role } from "../models/role.Model";
+import { Conn, getDb } from "../db/client";
+import { guardDb, isUniqueViolation, isUuid, rethrowDb } from "../db/pgErrors";
+import { userProfiles, users } from "../db/schema";
+import { getRoleId, getRoleName } from "./role.services";
 
 export interface RegisterInput {
   name: string;
@@ -23,199 +26,228 @@ export interface UpdateProfileInput {
   twoFactorEnabled?: boolean;
 }
 
-export const registerUser = async ({
-  name,
-  email,
-  password,
-}: RegisterInput) => {
-  const existingUser = await User.findOne({ email });
-  if (existingUser) throw new Error("EMAIL_EXISTS");
+type UserRow = typeof users.$inferSelect;
 
-  const hashedPassword = await argon2.hash(password);
-  const Token = crypto.randomBytes(32).toString("hex");
-  const TokenExpiredAt = new Date(Date.now() + 24 * 60 * 60 * 1000);
-  const RoleId = await Role.findOne({ name: "user" }).then((role) => role!._id);
-  const newUser = new User({
-    name,
-    email,
-    password: hashedPassword,
-    Token,
-    TokenExpiredAt,
-    roleId: RoleId,
-  });
-  await newUser.save();
-  const tokens = JwtService.generateTokenPair({
-    userId: newUser._id.toString(),
-    email: newUser.email,
-    role: "user",
-  });
-  newUser.refreshToken = tokens.refreshToken;
-  await newUser.save();
-  return { user: newUser, tokens, Token };
+/** B8: every email written or looked up goes through this. */
+export const normalizeEmail = (email: unknown) => String(email ?? "").trim().toLowerCase();
+// Mongoose `name: { lowercase: true, trim: true }`.
+const normalizeName = (name: unknown) => String(name ?? "").trim().toLowerCase();
+// A value Postgres can compare against a text column (NUL bytes make it throw).
+const isText = (v: unknown): v is string => typeof v === "string" && !v.includes("\u0000");
+const sha256 = (v: unknown) => createHash("sha256").update(String(v ?? "")).digest("hex");
+
+// Every column except the two secrets — was .select("-password -refreshToken").
+const { password: _password, refreshToken: _refreshToken, ...safeColumns } = getTableColumns(users);
+
+/** Full user row by id, or null for a missing or non-uuid id (old ObjectId, junk). */
+export const findUserById = async (id: unknown, db: Conn = getDb()): Promise<UserRow | null> => {
+  if (!isUuid(id)) return null;
+  const [row] = await db.select().from(users).where(eq(users.id, id)).limit(1);
+  return row ?? null;
 };
 
-const resolveRoleName = async (
-  roleId: any,
-): Promise<"user" | "seller" | "admin" | "superadmin"> => {
-  const role = await Role.findById(roleId);
-  return (role?.name as any) ?? "user";
+const findUserByEmail = async (email: unknown, db: Conn = getDb()): Promise<UserRow | null> => {
+  if (!isText(email)) return null;
+  const [row] = await db.select().from(users).where(eq(users.email, normalizeEmail(email))).limit(1);
+  return row ?? null;
 };
 
-export const loginUser = async ({ email, password }: LoginInput) => {
-  const user = await User.findOne({ email });
+/** User holding `token`, with `expired` computed on the DB clock. */
+const findUserByToken = async (token: unknown) => {
+  if (!isText(token) || token === "") return null;
+  const [row] = await getDb()
+    .select({
+      ...getTableColumns(users),
+      expired: sql<boolean>`(${users.tokenExpiredAt} is null or ${users.tokenExpiredAt} < now())`,
+    })
+    .from(users)
+    .where(eq(users.token, token))
+    .limit(1);
+  return row ?? null;
+};
+
+/** Create the user's profile if it does not exist yet (B2: never a second one). */
+export const ensureProfile = async (userId: string, db: Conn = getDb()): Promise<void> => {
+  await db.insert(userProfiles).values({ userId }).onConflictDoNothing({ target: userProfiles.userId });
+};
+
+const setUser = async (id: string, values: Partial<typeof users.$inferInsert>, db: Conn = getDb()) => {
+  const [row] = await db
+    .update(users)
+    .set({ ...values, updatedAt: sql`now()` })
+    .where(eq(users.id, id))
+    .returning();
+  return row;
+};
+
+const tokensFor = async (user: UserRow, db: Conn = getDb()) =>
+  JwtService.generateTokenPair({
+    userId: user.id,
+    email: user.email,
+    role: (await getRoleName(user.roleId, db)) ?? "user",
+  });
+
+export const registerUser = async ({ name, email, password }: RegisterInput) => {
+  try {
+    // was User.findOne({ email })
+    if (await findUserByEmail(email)) throw new Error("EMAIL_EXISTS");
+
+    const hashedPassword = await argon2.hash(password);
+    const Token = crypto.randomBytes(32).toString("hex");
+    const roleId = await getRoleId("user");
+    if (!roleId) throw new Error("ROLE_NOT_FOUND");
+
+    // was new User(...).save(); user.refreshToken = …; save() — now one transaction
+    const user = await getDb().transaction(async (tx) => {
+      const [created] = await tx
+        .insert(users)
+        .values({
+          name: normalizeName(name),
+          email: normalizeEmail(email),
+          password: hashedPassword,
+          token: Token,
+          tokenExpiredAt: sql`now() + interval '24 hours'`,
+          roleId,
+        })
+        .returning();
+      const tokens = JwtService.generateTokenPair({ userId: created.id, email: created.email, role: "user" });
+      const saved = await setUser(created.id, { refreshToken: tokens.refreshToken }, tx);
+      return { saved, tokens };
+    });
+    return { user: user.saved, tokens: user.tokens, Token };
+  } catch (err) {
+    // Two concurrent sign-ups: the loser hits the unique index.
+    if (isUniqueViolation(err)) throw new Error("EMAIL_EXISTS");
+    return rethrowDb(err);
+  }
+};
+
+export const loginUser = guardDb(async ({ email, password }: LoginInput) => {
+  const user = await findUserByEmail(email);
   if (!user) throw new Error("INVALID_CREDENTIALS");
 
-  const isPasswordValid = await argon2.verify(user.password, password);
+  const isPasswordValid = await argon2.verify(user.password, String(password ?? ""));
   if (!isPasswordValid) throw new Error("INVALID_CREDENTIALS");
 
   // A banned account (isActive === false, set by admin ban-user) must not be
   // able to obtain tokens — block here before any token is minted or OTP set.
   if (user.isActive === false) throw new Error("ACCOUNT_DISABLED");
 
-  const roleName = await resolveRoleName(user.roleId);
-  const tokens = JwtService.generateTokenPair({
-    userId: user._id.toString(),
-    email: user.email,
-    role: roleName,
-  });
-  user.refreshToken = tokens.refreshToken;
+  const tokens = await tokensFor(user);
 
-  // Honor the per-account toggle. Legacy users without the field read as `true`
-  // via the schema default, so 2FA stays mandatory unless explicitly turned off.
+  // Honor the per-account toggle (2FA stays on unless explicitly turned off).
   const twoFactorEnabled = user.twoFactorEnabled !== false;
-  let otp: string | null = null;
-  if (twoFactorEnabled) {
-    otp = randomInt(100000, 1000000).toString();
-    user.otp = createHash("sha256").update(otp).digest("hex");
-  } else {
-    user.otp = undefined;
-  }
-  await user.save();
+  const otp = twoFactorEnabled ? randomInt(100000, 1000000).toString() : null;
+  const saved = await setUser(user.id, {
+    refreshToken: tokens.refreshToken,
+    otp: otp ? sha256(otp) : null,
+  });
 
-  return { user, tokens, otp, twoFactorEnabled };
-};
+  return { user: saved, tokens, otp, twoFactorEnabled };
+});
 
-export const SecondFactorAuth = async (userId: string, otp: string) => {
-  const user = await User.findById(userId);
+export const SecondFactorAuth = guardDb(async (userId: string, otp: string) => {
+  const user = await findUserById(userId);
   if (!user) throw new Error("USER_NOT_FOUND");
   if (!otp) throw new Error("OTP_REQUIRED");
-  const hashedInput = createHash("sha256").update(otp).digest("hex");
-  if (hashedInput !== user.otp) {
+  if (sha256(otp) !== user.otp) {
     throw new Error("INVALID_OTP");
   }
-  const roleName = await resolveRoleName(user.roleId);
-  const tokens = JwtService.generateTokenPair({
-    userId: user._id.toString(),
-    email: user.email,
-    role: roleName,
-  });
+  const tokens = await tokensFor(user);
+  const saved = await setUser(user.id, { refreshToken: tokens.refreshToken, otp: null });
+  return { user: saved, tokens };
+});
 
-  user.refreshToken = tokens.refreshToken;
-  user.otp = undefined;
-  await user.save();
-
-  return { user, tokens };
-};
-
-export const verifyUserEmail = async (token: string) => {
-  const user = await User.findOne({ Token: token });
+export const verifyUserEmail = guardDb(async (token: string) => {
+  const user = await findUserByToken(token);
   if (!user) throw new Error("INVALID_TOKEN");
-  if (!user.TokenExpiredAt || user.TokenExpiredAt < new Date()) {
-    throw new Error("TOKEN_EXPIRED");
-  }
+  if (user.expired) throw new Error("TOKEN_EXPIRED");
 
-  user.isVerified = true;
-  user.Token = undefined;
-  user.TokenExpiredAt = undefined;
-  await user.save();
+  // was user.save() then UserProfile.findOne → create (could race into two profiles, B2)
+  await getDb().transaction(async (tx) => {
+    await setUser(user.id, { isVerified: true, token: null, tokenExpiredAt: null }, tx);
+    await ensureProfile(user.id, tx);
+  });
+});
 
-  // Tự tạo profile sau khi verify
-  const existingProfile = await UserProfile.findOne({ userId: user._id });
-  if (!existingProfile) {
-    await UserProfile.create({
-      userId: user._id,
-      preferences: [],
-      searchHistory: [],
-    });
-  }
-};
-
-export const refreshUserToken = async (refreshToken: string) => {
+export const refreshUserToken = guardDb(async (refreshToken: string) => {
   const decoded = JwtService.verifyRefreshToken(refreshToken);
 
-  const user = await User.findById(decoded.userId);
+  const user = await findUserById(decoded.userId);
   if (!user || user.refreshToken !== refreshToken) {
     throw new Error("INVALID_TOKEN");
   }
 
   const accessToken = JwtService.generateAccessToken({
-    userId: user._id.toString(),
+    userId: user.id,
     email: user.email,
     role: "user",
   });
 
   return { accessToken };
+});
+
+export const logoutUser = guardDb(async (userId: string) => {
+  if (!isUuid(userId)) return;
+  // was user.refreshToken = undefined; save()
+  await getDb()
+    .update(users)
+    .set({ refreshToken: null, updatedAt: sql`now()` })
+    .where(eq(users.id, userId));
+});
+
+const safeUserWhere = async (where: ReturnType<typeof eq>) => {
+  const [row] = await getDb().select(safeColumns).from(users).where(where).limit(1);
+  if (!row) throw new Error("USER_NOT_FOUND");
+  return row;
 };
 
-export const logoutUser = async (userId: string) => {
-  const user = await User.findById(userId);
-  if (user) {
-    user.refreshToken = undefined;
-    await user.save();
-  }
-};
+export const getUserProfile = guardDb(async (userId: string) => {
+  if (!isUuid(userId)) throw new Error("USER_NOT_FOUND");
+  return safeUserWhere(eq(users.id, userId));
+});
 
-export const getUserProfile = async (userId: string) => {
-  const user = await User.findById(userId).select("-password -refreshToken");
-  if (!user) throw new Error("USER_NOT_FOUND");
-  return user;
-};
+export const getUserProfileById = guardDb(async (id: string) => {
+  if (!isUuid(id)) throw new Error("USER_NOT_FOUND");
+  return safeUserWhere(eq(users.id, id));
+});
 
-export const getUserProfileById = async (id: string) => {
-  const user = await User.findById(id).select("-password -refreshToken");
-  if (!user) throw new Error("USER_NOT_FOUND");
-  return user;
-};
+export const getUserByEmail = guardDb(async (email: string) => {
+  if (!isText(email)) throw new Error("USER_NOT_FOUND");
+  return safeUserWhere(eq(users.email, normalizeEmail(email)));
+});
 
-export const getUserByEmail = async (email: string) => {
-  const user = await User.findOne({ email }).select("-password -refreshToken");
-  if (!user) throw new Error("USER_NOT_FOUND");
-  return user;
-};
+export const getUserByToken = guardDb(async (token: string) => {
+  if (!isText(token) || token === "") throw new Error("USER_NOT_FOUND");
+  return safeUserWhere(eq(users.token, token));
+});
 
-export const getUserByToken = async (token: string) => {
-  const user = await User.findOne({ Token: token }).select(
-    "-password -refreshToken",
-  );
-  if (!user) throw new Error("USER_NOT_FOUND");
-  return user;
-};
+export const updateUserProfile = guardDb(
+  async (userId: string, { name, walletId, twoFactorEnabled }: UpdateProfileInput) => {
+    const user = await findUserById(userId);
+    if (!user) throw new Error("USER_NOT_FOUND");
 
-export const updateUserProfile = async (
-  userId: string,
-  { name, walletId, twoFactorEnabled }: UpdateProfileInput,
-) => {
-  const user = await User.findById(userId);
-  if (!user) throw new Error("USER_NOT_FOUND");
+    const values: Partial<typeof users.$inferInsert> = {};
+    if (name) values.name = normalizeName(name);
+    if (typeof twoFactorEnabled === "boolean") values.twoFactorEnabled = twoFactorEnabled;
 
-  if (name) user.name = name;
-  if (typeof twoFactorEnabled === "boolean")
-    user.twoFactorEnabled = twoFactorEnabled;
+    // Only an existing profile gets the wallet id (was findOne + save, no upsert).
+    if (walletId) {
+      await getDb()
+        .update(userProfiles)
+        .set({ walletId: String(walletId), updatedAt: sql`now()` })
+        .where(eq(userProfiles.userId, user.id));
+    }
 
-  // Sửa bug — cập nhật walletId đúng cách
-  const userProfile = await UserProfile.findOne({ userId: user._id });
-  if (walletId && userProfile) {
-    userProfile.walletId = walletId;
-    await userProfile.save();
-  }
+    return setUser(user.id, values);
+  },
+);
 
-  await user.save();
-  return user;
-};
-
-export const deleteUserAccount = async (userId: string) => {
-  await User.findByIdAndDelete(userId);
-};
+export const deleteUserAccount = guardDb(async (userId: string) => {
+  if (!isUuid(userId)) return;
+  // Profile and wishlist go with it (FK cascade).
+  await getDb().delete(users).where(eq(users.id, userId));
+});
 
 // ── Wishlist ──────────────────────────────────────────────────────────────
 // Stored as the `productId` array on the user's profile (catalogue ids). The
@@ -274,80 +306,71 @@ export const replaceAddresses = async (
   return profile.addresses ?? [];
 };
 
-export const setRessetPasswordToken = async (email: string) => {
-  const user = await User.findOne({ email });
+export const setRessetPasswordToken = guardDb(async (email: string) => {
+  const user = await findUserByEmail(email);
   if (!user) throw new Error("USER_NOT_FOUND");
 
   const token = JwtService.generateResetPasswordToken({
-    userId: user._id.toString(),
+    userId: user.id,
     email: user.email,
     role: "user",
   });
 
   const otp = randomInt(100000, 1000000).toString();
 
-  user.Token = token;
-  user.TokenExpiredAt = new Date(Date.now() + 60 * 60 * 1000);
-  user.otp = createHash("sha256").update(otp).digest("hex");
-  await user.save();
+  await setUser(user.id, {
+    token,
+    tokenExpiredAt: sql`now() + interval '1 hour'`,
+    otp: sha256(otp),
+  });
 
   return { token, otp };
-};
+});
 
-export const verifyResetPassword = async (token: string, otp: string) => {
-  const user = await User.findOne({ Token: token });
+export const verifyResetPassword = guardDb(async (token: string, otp: string) => {
+  const user = await findUserByToken(token);
   if (!user) throw new Error("INVALID_TOKEN");
-  if (!user.TokenExpiredAt || user.TokenExpiredAt < new Date()) {
-    throw new Error("TOKEN_EXPIRED");
-  }
+  if (user.expired) throw new Error("TOKEN_EXPIRED");
 
-  const hashedInput = createHash("sha256").update(otp).digest("hex");
-  if (hashedInput !== user.otp) {
+  if (sha256(otp) !== user.otp) {
     throw new Error("INVALID_OTP");
   }
 
-  user.otp = undefined;
-  await user.save();
-};
+  await setUser(user.id, { otp: null });
+});
 
-export const changePasswordByUserId = async (
-  userId: string,
-  oldPassword: string,
-  newPassword: string,
-) => {
-  const user = await User.findById(userId);
-  if (!user) throw new Error("USER_NOT_FOUND");
-  if (!(await argon2.verify(user.password, oldPassword))) {
-    throw new Error("OLD_PASSWORD_INCORRECT");
-  }
-  if (await argon2.verify(user.password, newPassword)) {
-    throw new Error("PASSWORD_SAME_AS_OLD");
-  }
-  user.password = await argon2.hash(newPassword);
-  await user.save();
-};
+export const changePasswordByUserId = guardDb(
+  async (userId: string, oldPassword: string, newPassword: string) => {
+    const user = await findUserById(userId);
+    if (!user) throw new Error("USER_NOT_FOUND");
+    if (!(await argon2.verify(user.password, String(oldPassword ?? "")))) {
+      throw new Error("OLD_PASSWORD_INCORRECT");
+    }
+    if (await argon2.verify(user.password, String(newPassword ?? ""))) {
+      throw new Error("PASSWORD_SAME_AS_OLD");
+    }
+    await setUser(user.id, { password: await argon2.hash(newPassword) });
+  },
+);
 
-export const resetPassword = async (
-  token: string,
-  newPassword: string,
-  oldPassword?: string,
-) => {
-  const user = await User.findOne({ Token: token });
-  if (!user) throw new Error("INVALID_TOKEN");
-  if (!user.TokenExpiredAt || user.TokenExpiredAt < new Date()) {
-    throw new Error("TOKEN_EXPIRED");
-  }
-  if (!newPassword) throw new Error("NEW_PASSWORD_REQUIRED");
-  if (await argon2.verify(user.password, newPassword)) {
-    throw new Error("PASSWORD_SAME_AS_OLD");
-  }
-  if (oldPassword && !(await argon2.verify(user.password, oldPassword))) {
-    throw new Error("OLD_PASSWORD_INCORRECT");
-  }
+export const resetPassword = guardDb(
+  async (token: string, newPassword: string, oldPassword?: string) => {
+    const user = await findUserByToken(token);
+    if (!user) throw new Error("INVALID_TOKEN");
+    if (user.expired) throw new Error("TOKEN_EXPIRED");
+    if (!newPassword) throw new Error("NEW_PASSWORD_REQUIRED");
+    if (await argon2.verify(user.password, newPassword)) {
+      throw new Error("PASSWORD_SAME_AS_OLD");
+    }
+    if (oldPassword && !(await argon2.verify(user.password, oldPassword))) {
+      throw new Error("OLD_PASSWORD_INCORRECT");
+    }
 
-  user.password = await argon2.hash(newPassword);
-  user.Token = undefined;
-  user.TokenExpiredAt = undefined;
-  user.refreshToken = undefined;
-  await user.save();
-};
+    await setUser(user.id, {
+      password: await argon2.hash(newPassword),
+      token: null,
+      tokenExpiredAt: null,
+      refreshToken: null,
+    });
+  },
+);
