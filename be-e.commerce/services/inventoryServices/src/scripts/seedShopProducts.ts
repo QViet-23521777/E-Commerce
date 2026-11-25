@@ -114,15 +114,16 @@ async function main() {
   await mongoose.connect(config.mongoUri);
   console.log("[seedShopProducts] connected to", mongoose.connection.db?.databaseName);
 
-  const sellerObjIds = shops.map((s) => new mongoose.Types.ObjectId(s.sellerId));
+  // Seller ids are user-service uuids (strings) since user moved to Postgres.
+  const sellerIds = shops.map((s) => s.sellerId);
 
   // Scoped clean: remove only seed-shop-owned inventory + their products.
   const ownedInv = await Inventory.find(
-    { sellerId: { $in: sellerObjIds } },
+    { sellerId: { $in: sellerIds } },
     { productId: 1 },
   );
   const ownedProductIds = ownedInv.map((d) => d.productId);
-  const delInv = await Inventory.deleteMany({ sellerId: { $in: sellerObjIds } });
+  const delInv = await Inventory.deleteMany({ sellerId: { $in: sellerIds } });
   const delProd = await Product.deleteMany({ _id: { $in: ownedProductIds } });
   console.log(
     `[seedShopProducts] cleaned ${delInv.deletedCount ?? 0} inventory, ${delProd.deletedCount ?? 0} products from prior seed`,
@@ -130,10 +131,10 @@ async function main() {
 
   // Build product docs (with a parallel owner/quantity list to zip after insert).
   const productDocs: Record<string, unknown>[] = [];
-  const owners: { sellerId: mongoose.Types.ObjectId; quantity: number; name: string }[] = [];
+  const owners: { sellerId: string; quantity: number; name: string }[] = [];
 
   for (let s = 0; s < shops.length; s++) {
-    const sellerId = sellerObjIds[s];
+    const sellerId = sellerIds[s];
     const count = randInt(MIN_PER_SHOP, MAX_PER_SHOP);
     for (let k = 0; k < count; k++) {
       const tpl = dataset[randInt(0, dataset.length - 1)];

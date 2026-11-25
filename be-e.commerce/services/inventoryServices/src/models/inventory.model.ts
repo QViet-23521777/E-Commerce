@@ -1,7 +1,8 @@
 import mongoose, { Document } from "mongoose";
 export interface IInventory extends Document {
   name: string;
-  sellerId: mongoose.Types.ObjectId;
+  // A user-service id (uuid since user moved to Postgres), so a plain string.
+  sellerId: string;
   productId: mongoose.Types.ObjectId;
   price: mongoose.Types.ObjectId;
   quantity: number;
@@ -12,11 +13,7 @@ export interface IInventory extends Document {
 const inventorySchema = new mongoose.Schema<IInventory>(
   {
     name: { type: String, required: true },
-    sellerId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Seller",
-      required: true,
-    },
+    sellerId: { type: String, required: true },
     productId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Product",
