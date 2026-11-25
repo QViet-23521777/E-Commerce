@@ -1,12 +1,7 @@
 import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
-import { promotionProducts, promotions } from "../db/schema";
+import { promotionProducts, promotionRedemptions, promotions } from "../db/schema";
 import { isUniqueViolation, isUuid } from "../db/pgErrors";
-import {
-  IPromotion,
-  IPromotionRedemption,
-  PromotionModel,
-} from "../models/promotion.model";
 
 type Db = ReturnType<typeof getDb>;
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -134,15 +129,23 @@ const normalizePromotion = (promotion: PromotionRecord) => ({
   updatedAt: promotion.updatedAt,
 });
 
-const getUserRedemptionCount = (promotion: IPromotion, userId: string) => {
-  const redemption = promotion.redemptions.find(
-    (item: IPromotionRedemption) => item.userId === userId,
-  );
-  return redemption?.count ?? 0;
+// was promotion.redemptions.find(r => r.userId === userId)?.count
+const getUserRedemptionCount = async (db: Conn, promotionId: string, userId: string) => {
+  const [row] = await db
+    .select({ count: promotionRedemptions.count })
+    .from(promotionRedemptions)
+    .where(
+      and(
+        eq(promotionRedemptions.promotionId, promotionId),
+        eq(promotionRedemptions.userId, userId),
+      ),
+    )
+    .limit(1);
+  return row?.count ?? 0;
 };
 
 const getEligibleSubtotal = (
-  promotion: IPromotion,
+  promotion: PromotionRecord,
   items: PromotionCartItemInput[],
 ) => {
   const allowedProducts = new Set(promotion.productIds);
@@ -160,7 +163,7 @@ const getEligibleSubtotal = (
 const getOrderSubtotal = (items: PromotionCartItemInput[]) =>
   items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
 
-const calculateDiscount = (promotion: IPromotion, eligibleSubtotal: number) => {
+const calculateDiscount = (promotion: PromotionRecord, eligibleSubtotal: number) => {
   if (eligibleSubtotal <= 0) return 0;
 
   const rawDiscount =
@@ -178,9 +181,10 @@ const calculateDiscount = (promotion: IPromotion, eligibleSubtotal: number) => {
 };
 
 const ensurePromotionUsable = (
-  promotion: IPromotion,
+  promotion: PromotionRecord,
   items: PromotionCartItemInput[],
-  userId?: string,
+  // How many times the caller already redeemed this code.
+  userRedemptionCount: number,
 ) => {
   const now = new Date();
   const orderSubtotal = getOrderSubtotal(items);
@@ -211,10 +215,9 @@ const ensurePromotionUsable = (
     throw new Error("Promotion usage limit reached");
   }
   if (
-    userId &&
     promotion.usageLimitPerUser !== null &&
     promotion.usageLimitPerUser !== undefined &&
-    getUserRedemptionCount(promotion, userId) >= promotion.usageLimitPerUser
+    userRedemptionCount >= promotion.usageLimitPerUser
   ) {
     throw new Error("Promotion usage limit reached for this user");
   }
@@ -329,14 +332,18 @@ export const getPromotionById = async (promotionId: string) => {
 };
 
 export const getPromotionByCode = async (code: string) => {
-  const [row] = await getDb()
-    .select()
-    .from(promotions)
-    .where(eq(promotions.code, normalizeCode(code)))
-    .limit(1);
-  if (!row) throw new Error("Promotion not found");
+  try {
+    const [row] = await getDb()
+      .select()
+      .from(promotions)
+      .where(eq(promotions.code, normalizeCode(code)))
+      .limit(1);
+    if (!row) throw new Error("Promotion not found");
 
-  return normalizePromotion((await withProductIds([row]))[0]);
+    return normalizePromotion((await withProductIds([row]))[0]);
+  } catch (err) {
+    return rethrowDb(err);
+  }
 };
 
 export const updatePromotion = async (
@@ -438,52 +445,76 @@ export const validatePromotion = async (
   userId: string,
   payload: ValidatePromotionInput,
 ) => {
-  const promotion = await PromotionModel.findOne({
-    code: normalizeCode(payload.code),
-  });
+  try {
+    const [row] = await getDb()
+      .select()
+      .from(promotions)
+      .where(eq(promotions.code, normalizeCode(payload.code)))
+      .limit(1);
+    if (!row) throw new Error("Promotion not found");
 
-  if (!promotion) throw new Error("Promotion not found");
+    const [promotion] = await withProductIds([row]);
+    const used = await getUserRedemptionCount(getDb(), row.id, userId);
+    const pricing = ensurePromotionUsable(promotion, payload.items, used);
 
-  const pricing = ensurePromotionUsable(promotion, payload.items, userId);
-
-  return {
-    promotion: normalizePromotion(promotion),
-    ...pricing,
-  };
+    return {
+      promotion: normalizePromotion(promotion),
+      ...pricing,
+    };
+  } catch (err) {
+    return rethrowDb(err);
+  }
 };
 
+/**
+ * B4: the old read-modify-save let concurrent redeems all pass the limit
+ * check. Now the promotion row is locked (FOR UPDATE) for the whole
+ * transaction, so redeems of one code run one after another and both the
+ * total and the per-user limit hold. Every statement uses `tx`.
+ */
 export const redeemPromotion = async (
   userId: string,
   payload: ValidatePromotionInput,
 ) => {
-  const promotion = await PromotionModel.findOne({
-    code: normalizeCode(payload.code),
-  });
+  try {
+    return await getDb().transaction(async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(promotions)
+        .where(eq(promotions.code, normalizeCode(payload.code)))
+        .for("update");
+      if (!row) throw new Error("Promotion not found");
 
-  if (!promotion) throw new Error("Promotion not found");
+      const [promotion] = await withProductIds([row], tx);
+      // Read after the lock: sees every redeem that committed before us.
+      const used = await getUserRedemptionCount(tx, row.id, userId);
+      // Throws on any rule → the transaction rolls back, nothing is written.
+      const pricing = ensurePromotionUsable(promotion, payload.items, used);
 
-  const pricing = ensurePromotionUsable(promotion, payload.items, userId);
-  const redemption = promotion.redemptions.find(
-    (item: IPromotionRedemption) => item.userId === userId,
-  );
+      // was usedCount += 1 … save()
+      const [updated] = await tx
+        .update(promotions)
+        .set({ usedCount: sql`${promotions.usedCount} + 1`, updatedAt: sql`now()` })
+        .where(eq(promotions.id, row.id))
+        .returning();
+      // was redemptions.push / redemption.count += 1
+      await tx
+        .insert(promotionRedemptions)
+        .values({ promotionId: row.id, userId, count: 1 })
+        .onConflictDoUpdate({
+          target: [promotionRedemptions.promotionId, promotionRedemptions.userId],
+          set: {
+            count: sql`${promotionRedemptions.count} + 1`,
+            lastRedeemedAt: sql`now()`,
+          },
+        });
 
-  promotion.usedCount += 1;
-
-  if (redemption) {
-    redemption.count += 1;
-    redemption.lastRedeemedAt = new Date();
-  } else {
-    promotion.redemptions.push({
-      userId,
-      count: 1,
-      lastRedeemedAt: new Date(),
+      return {
+        promotion: normalizePromotion({ ...updated, productIds: promotion.productIds }),
+        ...pricing,
+      };
     });
+  } catch (err) {
+    return rethrowDb(err);
   }
-
-  await promotion.save();
-
-  return {
-    promotion: normalizePromotion(promotion),
-    ...pricing,
-  };
 };
