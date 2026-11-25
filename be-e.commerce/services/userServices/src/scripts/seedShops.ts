@@ -3,28 +3,27 @@
  * emit a manifest the inventory seed reads to attach products to each shop.
  *
  * Idempotent: upserts users by their deterministic `shopNN@seed.shop` email and
- * upserts a matching UserProfile, so re-running never duplicates. Real accounts
- * are untouched.
+ * upserts the matching profile, so re-running never duplicates and keeps the
+ * same seller ids. Real accounts are untouched.
  *
- * Run (host, against dockerized Mongo on port 27018):
+ * Run (host, against dockerized Postgres on port 5433):
  *   cd be-e.commerce/services/userServices
- *   MONGODB_URI="mongodb://127.0.0.1:27018/ecommerce_users" npx ts-node src/scripts/seedShops.ts
+ *   npm run seed:shops        # uses DATABASE_URL from .env
  */
-import dotenv from "dotenv";
+import "dotenv/config";
 import path from "node:path";
 import fs from "node:fs";
-dotenv.config({ path: path.resolve(__dirname, "../../.env") });
-
-import mongoose from "mongoose";
 import argon2 from "argon2";
-import { User } from "../models/userModel";
-import { Role } from "../models/role.Model";
-import { UserProfile } from "../models/userProfile.Model";
+import { sql } from "drizzle-orm";
+import { closeDb, getDb } from "../db/client";
+import { runMigrations } from "../db/migrate";
+import { roles, userProfiles, users } from "../db/schema";
+import { getRoleId } from "../services/role.services";
 
 const SHOP_COUNT = 50;
 const SEED_PASSWORD = "Seed1234!";
 const DATASETS_DIR = path.resolve(__dirname, "../../../../datasets");
-const MANIFEST_PATH = path.join(DATASETS_DIR, "seeded-shops.json");
+export const MANIFEST_PATH = path.join(DATASETS_DIR, "seeded-shops.json");
 
 // Deterministic name/address building blocks (index-driven, so re-runs are stable).
 const ADJECTIVES = [
@@ -55,82 +54,112 @@ const shopAddress = (i: number) =>
 
 const shopPhone = (i: number) => `09${pad((i * 13) % 100)}${String(1000000 + i * 7919).slice(-7)}`;
 
-async function ensureSellerRole(): Promise<mongoose.Types.ObjectId> {
-  let role = await Role.findOne({ name: "seller" });
-  if (!role) {
-    role = await Role.create({ name: "seller", description: "Shop owner / seller" });
-    console.log("[seedShops] created missing 'seller' role");
-  }
-  return role._id as mongoose.Types.ObjectId;
+const excluded = (column: string) => sql.raw(`excluded."${column}"`);
+
+async function ensureSellerRole(): Promise<string> {
+  const existing = await getRoleId("seller");
+  if (existing) return existing;
+  // was Role.create({ name: "seller", … })
+  await getDb()
+    .insert(roles)
+    .values({ name: "seller", description: "Shop owner / seller" })
+    .onConflictDoNothing({ target: roles.name });
+  console.log("[seedShops] created missing 'seller' role");
+  return (await getRoleId("seller"))!;
 }
 
-async function main() {
-  const uri =
-    process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/ecommerce_users";
-  console.log("[seedShops] connecting:", uri);
-  await mongoose.connect(uri);
-  console.log("[seedShops] connected to", mongoose.connection.db?.databaseName);
+export type ShopManifestEntry = { sellerId: string; name: string; address: string; avatar: string };
 
+export const seedShops = async (manifestPath: string = MANIFEST_PATH): Promise<ShopManifestEntry[]> => {
   const sellerRoleId = await ensureSellerRole();
-  // Hash with argon2 — the login path (userServices.ts :: loginUser) verifies
-  // with argon2.verify, so a bcrypt hash here would reject every login.
+  // Hash with argon2 — loginUser verifies with argon2.verify.
   const passwordHash = await argon2.hash(SEED_PASSWORD);
 
-  const manifest: {
-    sellerId: string;
-    name: string;
-    address: string;
-    avatar: string;
-  }[] = [];
-
-  for (let i = 0; i < SHOP_COUNT; i++) {
+  const shops = Array.from({ length: SHOP_COUNT }, (_, i) => {
     const email = `shop${pad(i + 1)}@seed.shop`;
-    const name = shopName(i);
-    const address = shopAddress(i);
-    const avatar = `https://i.pravatar.cc/150?u=${encodeURIComponent(email)}`;
-    const phone = shopPhone(i);
+    return {
+      email,
+      name: shopName(i),
+      address: shopAddress(i),
+      avatar: `https://i.pravatar.cc/150?u=${encodeURIComponent(email)}`,
+      phone: shopPhone(i),
+    };
+  });
 
-    const user = await User.findOneAndUpdate(
-      { email },
-      {
-        $set: {
-          name,
+  const manifest = await getDb().transaction(async (tx) => {
+    // was User.findOneAndUpdate({ email }, { $set: …, $setOnInsert: { password } }, { upsert: true }) × 50
+    const saved = await tx
+      .insert(users)
+      .values(
+        shops.map((s) => ({
+          email: s.email,
+          name: s.name.toLowerCase(),
+          password: passwordHash,
           roleId: sellerRoleId,
           isActive: true,
           isVerified: true,
           twoFactorEnabled: false,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: users.email,
+        // password is not in the set: only written on insert, so re-runs don't churn the hash.
+        set: {
+          name: excluded("name"),
+          roleId: excluded("role_id"),
+          isActive: excluded("is_active"),
+          isVerified: excluded("is_verified"),
+          twoFactorEnabled: excluded("two_factor_enabled"),
+          updatedAt: sql`now()`,
         },
-        // Only set the password on insert so re-runs don't churn the hash.
-        $setOnInsert: { email, password: passwordHash },
-      },
-      { upsert: true, new: true, setDefaultsOnInsert: true },
-    );
+      })
+      .returning({ id: users.id, email: users.email });
+    const idByEmail = new Map(saved.map((u) => [u.email, u.id]));
 
-    await UserProfile.findOneAndUpdate(
-      { userId: user._id },
-      { $set: { address, avatar, phone } },
-      { upsert: true, new: true, setDefaultsOnInsert: true },
-    );
+    // was UserProfile.findOneAndUpdate({ userId }, { $set: { address, avatar, phone } }, { upsert: true }) × 50
+    await tx
+      .insert(userProfiles)
+      .values(
+        shops.map((s) => ({
+          userId: idByEmail.get(s.email)!,
+          address: s.address,
+          avatar: s.avatar,
+          phone: s.phone,
+        })),
+      )
+      .onConflictDoUpdate({
+        target: userProfiles.userId,
+        set: {
+          address: excluded("address"),
+          avatar: excluded("avatar"),
+          phone: excluded("phone"),
+          updatedAt: sql`now()`,
+        },
+      });
 
-    manifest.push({ sellerId: user._id.toString(), name, address, avatar });
-  }
+    return shops.map((s) => ({
+      sellerId: idByEmail.get(s.email)!,
+      name: s.name,
+      address: s.address,
+      avatar: s.avatar,
+    }));
+  });
 
-  if (!fs.existsSync(DATASETS_DIR)) fs.mkdirSync(DATASETS_DIR, { recursive: true });
-  fs.writeFileSync(MANIFEST_PATH, JSON.stringify(manifest, null, 2));
-  console.log(
-    `[seedShops] upserted ${manifest.length} shops → manifest at ${MANIFEST_PATH}`,
-  );
-  console.log(`[seedShops] login: shop01@seed.shop … shop${SHOP_COUNT}@seed.shop / ${SEED_PASSWORD}`);
+  fs.mkdirSync(path.dirname(manifestPath), { recursive: true });
+  fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
+  return manifest;
+};
 
-  await mongoose.disconnect();
+if (require.main === module) {
+  runMigrations()
+    .then(() => seedShops())
+    .then((manifest) => {
+      console.log(`[seedShops] upserted ${manifest.length} shops → manifest at ${MANIFEST_PATH}`);
+      console.log(`[seedShops] login: shop01@seed.shop … shop${SHOP_COUNT}@seed.shop / ${SEED_PASSWORD}`);
+    })
+    .catch((err) => {
+      console.error("[seedShops] error:", err);
+      process.exitCode = 1;
+    })
+    .finally(closeDb);
 }
-
-main().catch(async (err) => {
-  console.error("[seedShops] error:", err);
-  try {
-    await mongoose.disconnect();
-  } catch {
-    /* ignore */
-  }
-  process.exit(1);
-});

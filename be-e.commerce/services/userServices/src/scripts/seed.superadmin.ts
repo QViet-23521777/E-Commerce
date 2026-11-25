@@ -1,47 +1,50 @@
-import dotenv from "dotenv";
-import path from "node:path";
-dotenv.config({ path: path.resolve(__dirname, "../../.env") });
-console.log("ENV check:", {
-  ADMIN_PASSWORD: process.env.ADMIN_PASSWORD,
-  MONGODB_URI: process.env.MONGODB_URI,
-});
-import { User } from "../models/userModel";
-import { Role } from "../models/role.Model";
+import "dotenv/config";
 import bcrypt from "bcrypt";
-import mongoose from "mongoose";
-const seedSuperAdmin = async () => {
-  try {
-    console.log("Connecting to database...");
-    await mongoose.connect(process.env.MONGODB_URI || "mongodb://mongodb:27017/ecommerce_users");
-    console.log("Connected to MongoDB");
+import { eq } from "drizzle-orm";
+import { closeDb, getDb } from "../db/client";
+import { runMigrations } from "../db/migrate";
+import { users } from "../db/schema";
+import { getRoleId } from "../services/role.services";
+import { normalizeEmail } from "../services/userServices";
 
-    const role = await Role.findOne({ name: "superadmin" });
-    if (!role) throw new Error("Superadmin role not found");
+const SUPERADMIN_EMAIL = "hoangquocviet123457@gmail.com";
 
-    const existing = await User.findOne({
-      email: "hoangquocviet123457@gmail.com",
-    });
-    if (existing) {
-      console.log("Superadmin already exists");
-      return;
-    }
-    const adminPassword = process.env.ADMIN_PASSWORD;
-    if (!adminPassword) throw new Error("ADMIN_PASSWORD is not set in .env");
-    await User.create({
-      name: "Super Admin",
-      email: "hoangquocviet123457@gmail.com",
+/**
+ * Create the superadmin once. Never logs ADMIN_PASSWORD (the Mongo script
+ * printed it). "Already exists" is checked before the password, as before.
+ */
+export const seedSuperAdmin = async (): Promise<"created" | "exists"> => {
+  const roleId = await getRoleId("superadmin");
+  if (!roleId) throw new Error("Superadmin role not found");
+
+  const email = normalizeEmail(SUPERADMIN_EMAIL);
+  const [existing] = await getDb().select({ id: users.id }).from(users).where(eq(users.email, email)).limit(1);
+  if (existing) return "exists";
+
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  if (!adminPassword) throw new Error("ADMIN_PASSWORD is not set in .env");
+
+  // was User.create({ … })
+  await getDb()
+    .insert(users)
+    .values({
+      name: "super admin",
+      email,
       password: await bcrypt.hash(adminPassword, 10),
-      roleId: role._id,
+      roleId,
       isActive: true,
       isVerified: true,
     });
-
-    console.log("Superadmin created!");
-  } catch (err) {
-    console.error("Error:", err);
-    await mongoose.disconnect();
-    console.log("Disconnected from MongoDB");
-  }
+  return "created";
 };
 
-seedSuperAdmin();
+if (require.main === module) {
+  runMigrations()
+    .then(seedSuperAdmin)
+    .then((result) => console.log(result === "created" ? "Superadmin created!" : "Superadmin already exists"))
+    .catch((err) => {
+      console.error("Error:", err instanceof Error ? err.message : err);
+      process.exitCode = 1;
+    })
+    .finally(closeDb);
+}

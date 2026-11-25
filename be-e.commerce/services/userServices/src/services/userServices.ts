@@ -2,6 +2,7 @@ import argon2 from "argon2";
 import crypto from "crypto";
 import { randomInt, createHash } from "crypto";
 import { and, asc, eq, getTableColumns, sql } from "drizzle-orm";
+import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { JwtService } from "../utils/jwtService";
 import { Conn, getDb } from "../db/client";
 import { guardDb, isForeignKeyViolation, isUniqueViolation, isUuid, rethrowDb } from "../db/pgErrors";
@@ -70,7 +71,8 @@ export const ensureProfile = async (userId: string, db: Conn = getDb()): Promise
   await db.insert(userProfiles).values({ userId }).onConflictDoNothing({ target: userProfiles.userId });
 };
 
-const setUser = async (id: string, values: Partial<typeof users.$inferInsert>, db: Conn = getDb()) => {
+// PgUpdateSetSource also accepts sql`` values (e.g. now() + interval).
+const setUser = async (id: string, values: PgUpdateSetSource<typeof users>, db: Conn = getDb()) => {
   const [row] = await db
     .update(users)
     .set({ ...values, updatedAt: sql`now()` })

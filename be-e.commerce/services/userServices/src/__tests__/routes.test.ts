@@ -1,0 +1,108 @@
+import { USER_TABLES, resetTables, setupTestDb, teardownTestDb } from "./helpers/db";
+// Before the routes import: internalAuth reads the secret per request, but the
+// mail client reads its URL at import — point it at a closed port so no mail is sent.
+process.env.INTERNAL_SECRET = "test-secret";
+process.env.MAIL_SERVICE_URL = "http://127.0.0.1:1";
+
+import { after, before, beforeEach, test } from "node:test";
+import assert from "node:assert/strict";
+import { eq } from "drizzle-orm";
+import { Hono } from "hono";
+import { getDb } from "../db/client";
+import { users } from "../db/schema";
+import actionPermission from "../routes/action.permission.routes";
+import adminRoutes from "../routes/admin.routes";
+import sellerRoutes from "../routes/seller.routes";
+import userRoutes from "../routes/userRoutes";
+import { seedRoles } from "../scripts/seed.role";
+import { seedPermissions } from "../scripts/seed.user_permision";
+import { createSellerAccount, verifySeller } from "../services/seller.services";
+
+before(setupTestDb);
+beforeEach(async () => {
+  await resetTables(...USER_TABLES);
+  await seedRoles();
+  await seedPermissions();
+});
+after(teardownTestDb);
+
+const app = new Hono();
+app.route("/api/users", userRoutes);
+app.route("/api/admin", adminRoutes);
+app.route("/api/sellers", sellerRoutes);
+app.route("/api/permissions", actionPermission);
+
+const S = { "x-internal-secret": "test-secret" };
+const json = (body: unknown, headers: Record<string, string> = {}) => ({
+  method: "POST",
+  headers: { ...headers, "content-type": "application/json" },
+  body: JSON.stringify(body),
+});
+const register = (email: unknown) =>
+  app.request("/api/users/register", json({ name: "Route User", email, password: "Passw0rd!x" }, S));
+
+test("register → login → profile keeps the response shape", async () => {
+  const reg = await register("Route.User@Example.com");
+  assert.equal(reg.status, 201);
+  const regBody: any = await reg.json();
+  assert.deepEqual(Object.keys(regBody), ["success", "message", "data", "tokens"]);
+  assert.deepEqual(Object.keys(regBody.data), ["id", "name", "email", "createdAt", "updatedAt"]);
+  assert.equal(regBody.data.email, "route.user@example.com");
+
+  // Turn 2FA off so login returns the account directly.
+  await getDb().update(users).set({ twoFactorEnabled: false }).where(eq(users.id, regBody.data.id));
+  const login = await app.request(
+    "/api/users/login",
+    json({ email: "ROUTE.USER@example.com", password: "Passw0rd!x" }, S),
+  );
+  assert.equal(login.status, 200);
+  const loginBody: any = await login.json();
+  assert.deepEqual(Object.keys(loginBody.data), ["id", "name", "email", "twoFactorEnabled", "createdAt", "updatedAt"]);
+
+  const profile = await app.request("/api/users/profile", { headers: { ...S, "x-user-id": regBody.data.id } });
+  assert.equal(profile.status, 200);
+  const profileBody: any = await profile.json();
+  assert.deepEqual(Object.keys(profileBody.data), ["id", "name", "email", "twoFactorEnabled", "createdAt", "updatedAt"]);
+});
+
+test("POST /permissions/check answers 200 or 403", async () => {
+  const { data }: any = await (await register("perm@example.com")).json();
+  const denied = await app.request("/api/permissions/check", json({ userId: data.id, action: "product:create" }));
+  assert.equal(denied.status, 403);
+  assert.equal(((await denied.json()) as any).message, "Permission denied");
+
+  const { otp } = await createSellerAccount({ userId: data.id, address: "A", phone: "P" });
+  await verifySeller(data.id, otp);
+  const granted = await app.request("/api/permissions/check", json({ userId: data.id, action: "product:create" }));
+  assert.equal(granted.status, 200);
+});
+
+test("GET /users/profile/not-an-id answers 404", async () => {
+  const res = await app.request("/api/users/profile/not-an-id", { headers: { ...S, "x-user-id": "x" } });
+  assert.equal(res.status, 404);
+  assert.equal(((await res.json()) as any).message, "USER_NOT_FOUND");
+});
+
+test("GET /sellers/:id keeps _id and drops __v", async () => {
+  const { data }: any = await (await register("seller@example.com")).json();
+  const { otp } = await createSellerAccount({ userId: data.id, address: "A", phone: "P" });
+  await verifySeller(data.id, otp);
+
+  const res = await app.request(`/api/sellers/${data.id}`);
+  assert.equal(res.status, 200);
+  const body: any = await res.json();
+  assert.ok("_id" in body.data);
+  assert.ok(!("__v" in body.data));
+});
+
+test("register rejects NUL and non-string email", async () => {
+  for (const email of ["a\u0000@b.co", 5]) {
+    const res = await register(email);
+    assert.equal(res.status, 400, `email ${JSON.stringify(email)}`);
+  }
+});
+
+test("login with a non-string email is rejected", async () => {
+  const res = await app.request("/api/users/login", json({ email: 5, password: "Passw0rd!x" }, S));
+  assert.ok(res.status === 400 || res.status === 401, String(res.status));
+});

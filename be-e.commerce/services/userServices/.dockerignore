@@ -9,6 +9,7 @@ build
 
 .env
 .env.local
+.env.docker
 .env.*.local
 .env.production
 .env.development

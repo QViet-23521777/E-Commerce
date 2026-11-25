@@ -3,7 +3,8 @@ import "dotenv/config";
 import { Hono } from "hono";
 import { serve } from "@hono/node-server";
 import userRoutes from "./routes/userRoutes";
-import { connectDatabase } from "./config/database";
+import { pingDb } from "./db/client";
+import { runMigrations } from "./db/migrate";
 import adminRoutes from "./routes/admin.routes";
 import sellerRoutes from "./routes/seller.routes";
 import actionPermission from "./routes/action.permission.routes";
@@ -19,17 +20,23 @@ app.route("/api/admin", adminRoutes);
 app.route("/api/sellers", sellerRoutes);
 app.route("/api/permissions", actionPermission);
 
-app.get("/health", (c) => {
+app.get("/health", async (c) => {
   return c.json({
     service: "User Service",
-    status: "ok",
+    // Was always "ok"; now reflects whether Postgres answers.
+    status: (await pingDb()) ? "ok" : "error",
     timestamp: new Date().toISOString(),
   });
 });
 
 const port = parseInt(process.env.PORT || "3001");
 
-connectDatabase().then(() => {
-  console.log(`User service is running on http://localhost:${port}`);
-  serve({ fetch: app.fetch.bind(app), port });
-});
+runMigrations()
+  .then(() => {
+    serve({ fetch: app.fetch.bind(app), port });
+    console.log(`User service is running on http://localhost:${port}`);
+  })
+  .catch((error) => {
+    console.error("Startup error:", error);
+    process.exit(1);
+  });
