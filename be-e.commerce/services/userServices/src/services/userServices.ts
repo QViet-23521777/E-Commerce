@@ -1,12 +1,11 @@
 import argon2 from "argon2";
 import crypto from "crypto";
 import { randomInt, createHash } from "crypto";
-import { eq, getTableColumns, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, sql } from "drizzle-orm";
 import { JwtService } from "../utils/jwtService";
-import { UserProfile, SavedAddress } from "../models/userProfile.Model";
 import { Conn, getDb } from "../db/client";
-import { guardDb, isUniqueViolation, isUuid, rethrowDb } from "../db/pgErrors";
-import { userProfiles, users } from "../db/schema";
+import { guardDb, isForeignKeyViolation, isUniqueViolation, isUuid, rethrowDb } from "../db/pgErrors";
+import { SavedAddress, userProfiles, userWishlist, users } from "../db/schema";
 import { getRoleId, getRoleName } from "./role.services";
 
 export interface RegisterInput {
@@ -250,60 +249,99 @@ export const deleteUserAccount = guardDb(async (userId: string) => {
 });
 
 // ── Wishlist ──────────────────────────────────────────────────────────────
-// Stored as the `productId` array on the user's profile (catalogue ids). The
-// profile is upserted so a brand-new account can favourite before its profile
-// row exists.
+// One row per (user, catalogue product) in user_wishlist (was the profile's
+// `productId` array). Adding also makes sure the profile row exists.
 
-export const getWishlist = async (userId: string): Promise<string[]> => {
-  const profile = await UserProfile.findOne({ userId });
-  return profile?.productId ?? [];
+/** Wishlist product ids, oldest first (the order they were added). */
+export const listWishlist = async (userId: string, db: Conn = getDb()): Promise<string[]> => {
+  if (!isUuid(userId)) return [];
+  const rows = await db
+    .select({ productId: userWishlist.productId })
+    .from(userWishlist)
+    .where(eq(userWishlist.userId, userId))
+    .orderBy(asc(userWishlist.createdAt), asc(userWishlist.productId));
+  return rows.map((r) => r.productId);
 };
 
-export const addToWishlist = async (
-  userId: string,
-  productId: string,
-): Promise<string[]> => {
-  const profile = await UserProfile.findOneAndUpdate(
-    { userId },
-    { $addToSet: { productId } },
-    { new: true, upsert: true },
-  );
-  return profile.productId ?? [];
+export const getWishlist = guardDb(async (userId: string): Promise<string[]> => listWishlist(userId));
+
+export const addToWishlist = async (userId: string, productId: string): Promise<string[]> => {
+  if (!isUuid(userId)) throw new Error("USER_NOT_FOUND");
+  try {
+    // was findOneAndUpdate({ userId }, { $addToSet: { productId } }, { upsert: true })
+    return await getDb().transaction(async (tx) => {
+      await ensureProfile(userId, tx);
+      await tx.insert(userWishlist).values({ userId, productId }).onConflictDoNothing();
+      return listWishlist(userId, tx);
+    });
+  } catch (err) {
+    // No such user (the profile/wishlist FK fails) — Mongo upserted an orphan profile.
+    if (isForeignKeyViolation(err)) throw new Error("USER_NOT_FOUND");
+    return rethrowDb(err);
+  }
 };
 
-export const removeFromWishlist = async (
-  userId: string,
-  productId: string,
-): Promise<string[]> => {
-  const profile = await UserProfile.findOneAndUpdate(
-    { userId },
-    { $pull: { productId } },
-    { new: true },
-  );
-  return profile?.productId ?? [];
-};
+export const removeFromWishlist = guardDb(async (userId: string, productId: string): Promise<string[]> => {
+  if (!isUuid(userId)) return [];
+  // was findOneAndUpdate({ userId }, { $pull: { productId } })
+  await getDb()
+    .delete(userWishlist)
+    .where(and(eq(userWishlist.userId, userId), eq(userWishlist.productId, String(productId))));
+  return listWishlist(userId);
+});
 
 // ── Address book ──────────────────────────────────────────────────────────
 // Whole-array replace (the storefront does add/edit/delete/default locally and
 // saves the resulting list), mirroring the cart service's whole-cart PUT.
 
-export const getAddresses = async (
-  userId: string,
-): Promise<SavedAddress[]> => {
-  const profile = await UserProfile.findOne({ userId });
-  return profile?.addresses ?? [];
+const ADDRESS_TEXT_KEYS = ["label", "name", "line1", "line2", "city", "zip", "country", "phone"] as const;
+
+/**
+ * Sanitize one address like the old Mongoose subschema did: trimmed strings,
+ * numeric id, isDefault defaulting to false, unknown keys dropped. Also fixes
+ * the key order, which jsonb does not keep.
+ */
+export const toAddress = (raw: unknown): SavedAddress => {
+  const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  const id = Number(r.id);
+  if (r.id !== undefined && r.id !== null && Number.isFinite(id)) out.id = id;
+  for (const key of ADDRESS_TEXT_KEYS) {
+    const v = r[key];
+    // NUL bytes cannot be stored in jsonb text.
+    if (v !== undefined && v !== null) out[key] = String(v).replace(/\u0000/g, "").trim();
+  }
+  out.isDefault = r.isDefault === true || r.isDefault === "true";
+  return out as unknown as SavedAddress;
 };
 
-export const replaceAddresses = async (
-  userId: string,
-  addresses: SavedAddress[],
-): Promise<SavedAddress[]> => {
-  const profile = await UserProfile.findOneAndUpdate(
-    { userId },
-    { $set: { addresses: Array.isArray(addresses) ? addresses : [] } },
-    { new: true, upsert: true },
-  );
-  return profile.addresses ?? [];
+export const getAddresses = guardDb(async (userId: string): Promise<SavedAddress[]> => {
+  if (!isUuid(userId)) return [];
+  const [row] = await getDb()
+    .select({ addresses: userProfiles.addresses })
+    .from(userProfiles)
+    .where(eq(userProfiles.userId, userId))
+    .limit(1);
+  return (row?.addresses ?? []).map(toAddress);
+});
+
+export const replaceAddresses = async (userId: string, addresses: SavedAddress[]): Promise<SavedAddress[]> => {
+  if (!isUuid(userId)) throw new Error("USER_NOT_FOUND");
+  const clean = Array.isArray(addresses) ? addresses.map(toAddress) : [];
+  try {
+    // was findOneAndUpdate({ userId }, { $set: { addresses } }, { upsert: true })
+    await getDb()
+      .insert(userProfiles)
+      .values({ userId, addresses: clean })
+      .onConflictDoUpdate({
+        target: userProfiles.userId,
+        set: { addresses: clean, updatedAt: sql`now()` },
+      });
+    return clean;
+  } catch (err) {
+    if (isForeignKeyViolation(err)) throw new Error("USER_NOT_FOUND");
+    return rethrowDb(err);
+  }
 };
 
 export const setRessetPasswordToken = guardDb(async (email: string) => {
