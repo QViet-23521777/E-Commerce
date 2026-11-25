@@ -1,40 +1,37 @@
-import mongoose from "mongoose";
-import { Role } from "../models/role.Model";
+import "dotenv/config";
+import { sql } from "drizzle-orm";
+import { closeDb, getDb } from "../db/client";
+import { runMigrations } from "../db/migrate";
+import { RoleName, roles } from "../db/schema";
 
-const seed = async () => {
-  try {
-    console.log("Connecting to database...");
-    await mongoose.connect(
-      process.env.MONGODB_URI || "mongodb://localhost:27018/ecommerce_users",
-    );
-    console.log("Connected to MongoDB");
+const ROLES: { name: RoleName; description: string }[] = [
+  { name: "user", description: "Người mua hàng" },
+  { name: "seller", description: "Người bán hàng" },
+  { name: "admin", description: "Quản trị viên" },
+  { name: "superadmin", description: "Siêu quản trị viên" },
+];
 
-    await Role.deleteMany({});
-    console.log("Cleared old data");
-
-    const roles = await Role.insertMany([
-      { name: "user", description: "Người mua hàng" },
-      { name: "seller", description: "Người bán hàng" },
-      { name: "admin", description: "Quản trị viên" },
-      { name: "superadmin", description: "Siêu quản trị viên" },
-    ]);
-    console.log(
-      "Roles created:",
-      roles.map((r) => r.name),
-    );
-
-    const sellerRole = roles.find((r) => r.name === "seller");
-    const adminRole = roles.find((r) => r.name === "admin");
-    const superadminRole = roles.find((r) => r.name === "superadmin");
-
-    console.log("Seed done!");
-  } catch (error) {
-    console.error("Seed error:", error);
-  } finally {
-    await mongoose.disconnect();
-    console.log("Disconnected");
-    process.exit(0);
-  }
+/**
+ * Upsert the four roles by name (was Role.deleteMany + insertMany, which
+ * orphaned every user's roleId). Ids stay stable across re-runs.
+ */
+export const seedRoles = async (): Promise<void> => {
+  await getDb()
+    .insert(roles)
+    .values(ROLES)
+    .onConflictDoUpdate({
+      target: roles.name,
+      set: { description: sql.raw(`excluded."description"`), updatedAt: sql`now()` },
+    });
 };
 
-seed();
+if (require.main === module) {
+  runMigrations()
+    .then(seedRoles)
+    .then(() => console.log("Roles created:", ROLES.map((r) => r.name)))
+    .catch((err) => {
+      console.error("Seed error:", err);
+      process.exitCode = 1;
+    })
+    .finally(closeDb);
+}

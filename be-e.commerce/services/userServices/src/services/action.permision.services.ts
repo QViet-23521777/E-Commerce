@@ -1,13 +1,25 @@
-import { User } from "../models/userModel";
-import { Role } from "../models/role.Model";
-import { Permission } from "../models/user_permision.Model";
+import { and, eq, sql } from "drizzle-orm";
+import { getDb } from "../db/client";
+import { guardDb, isUuid } from "../db/pgErrors";
+import { rolePermissions, users } from "../db/schema";
 
-export const checkPermission = async (userId: string, action: string) => {
-  const user = await User.findById(userId);
+/**
+ * Does the user's role grant `action`? (B3: the Mongo version looked up a
+ * non-existent `action` field and always threw PERMISSION_NOT_FOUND.)
+ * Was User.findById → Role.findById → Permission.findOne({ roleId, action }).
+ */
+export const checkPermission = guardDb(async (userId: string, action: string) => {
+  if (!isUuid(userId)) throw new Error("USER_NOT_FOUND");
+  const [user] = await getDb()
+    .select({
+      allowed: sql<boolean>`exists (
+        select 1 from ${rolePermissions}
+        where ${and(eq(rolePermissions.roleId, users.roleId), eq(rolePermissions.actionCode, String(action ?? "")))}
+      )`,
+    })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
   if (!user) throw new Error("USER_NOT_FOUND");
-  const role = await Role.findById(user.roleId);
-  if (!role) throw new Error("ROLE_NOT_FOUND");
-  const permission = await Permission.findOne({ roleId: role._id, action });
-  if (!permission) throw new Error("PERMISSION_NOT_FOUND");
-  return !!permission;
-};
+  return user.allowed === true;
+});
