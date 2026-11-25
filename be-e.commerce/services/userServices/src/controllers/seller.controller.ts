@@ -39,7 +39,7 @@ export const createSeller = async (c: Context) => {
         message:
           "Seller account created. Please verify your email to complete the process.",
         data: {
-          id: user._id,
+          id: user.id,
           name: user.name,
           email: user.email,
           createdAt: user.createdAt,

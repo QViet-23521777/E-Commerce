@@ -1,0 +1,139 @@
+import { USER_TABLES, resetTables, setupTestDb, teardownTestDb } from "./helpers/db";
+
+import { after, before, beforeEach, test } from "node:test";
+import assert from "node:assert/strict";
+import { eq } from "drizzle-orm";
+import { getDb } from "../db/client";
+import { userProfiles, userWishlist, users } from "../db/schema";
+import { seedRoles } from "../scripts/seed.role";
+import { getRoleName } from "../services/role.services";
+import {
+  createSellerAccount,
+  deleteSellerAccount,
+  getSellerProfile,
+  getSellerPublicProfile,
+  updateSellerProfile,
+  verifySeller,
+} from "../services/seller.services";
+import { addToWishlist, ensureProfile, registerUser } from "../services/userServices";
+
+before(setupTestDb);
+beforeEach(async () => {
+  await resetTables(...USER_TABLES);
+  await seedRoles();
+});
+after(teardownTestDb);
+
+const OLD_ID = "65f0a1b2c3d4e5f6a7b8c9d0";
+const newUser = async () =>
+  (await registerUser({ name: "S", email: `s${Math.random()}@x.com`, password: "Passw0rd!x" })).user;
+const row = async (id: string) => (await getDb().select().from(users).where(eq(users.id, id)))[0];
+
+const becomeSeller = async (id: string) => {
+  const { otp } = await createSellerAccount({ userId: id, address: "A", phone: "P" });
+  return verifySeller(id, otp);
+};
+
+test("createSellerAccount checks role and input", async () => {
+  const user = await newUser();
+  await assert.rejects(createSellerAccount({ userId: user.id, address: "", phone: "P" }), {
+    message: "ADDRESS_REQUIRED",
+  });
+  await assert.rejects(createSellerAccount({ userId: user.id, address: "A", phone: "" }), {
+    message: "PHONE_REQUIRED",
+  });
+  await assert.rejects(createSellerAccount({ userId: OLD_ID, address: "A", phone: "P" }), {
+    message: "USER_NOT_FOUND",
+  });
+
+  const { otp } = await createSellerAccount({ userId: user.id, address: "A", phone: "P" });
+  assert.match(otp, /^\d{6}$/);
+  assert.equal((await row(user.id)).otp, otp);
+
+  await verifySeller(user.id, otp);
+  await assert.rejects(createSellerAccount({ userId: user.id, address: "A", phone: "P" }), {
+    message: "USER_ALREADY_A_SELLER",
+  });
+});
+
+test("verifySeller switches role and keeps one profile", async () => {
+  const user = await newUser();
+  await ensureProfile(user.id);
+  const { otp } = await createSellerAccount({ userId: user.id, address: "A", phone: "P" });
+  await assert.rejects(verifySeller(user.id, "000000"), { message: "INVALID_OTP" });
+
+  const res = await verifySeller(user.id, otp);
+  assert.ok(res.tokens.accessToken);
+  assert.equal((await getDb().select().from(userProfiles)).length, 1);
+  const stored = await row(user.id);
+  assert.equal(await getRoleName(stored.roleId), "seller");
+  assert.equal(stored.otp, null);
+  assert.equal(stored.refreshToken, res.tokens.refreshToken);
+});
+
+test("profile view keeps the Mongo shape", async () => {
+  const user = await newUser();
+  await addToWishlist(user.id, "p1");
+  await becomeSeller(user.id);
+
+  const view = await getSellerProfile(user.id);
+  assert.deepEqual(Object.keys(view), [
+    "_id",
+    "userId",
+    "addresses",
+    "createdAt",
+    "preferences",
+    "productId",
+    "searchHistory",
+    "updatedAt",
+  ]);
+  assert.equal(view.userId, user.id);
+  assert.deepEqual(view.productId, ["p1"]);
+  assert.ok(!("__v" in view));
+  assert.ok(!("walletId" in view));
+});
+
+test("updateSellerProfile ignores protected fields", async () => {
+  const user = await newUser();
+  await addToWishlist(user.id, "p1");
+  await becomeSeller(user.id);
+
+  const view = await updateSellerProfile(user.id, {
+    phone: " 09 ",
+    userId: "evil",
+    _id: "x",
+    productId: ["z"],
+    foo: 1,
+  } as any);
+  assert.equal(view.phone, "09");
+  assert.equal(view.userId, user.id);
+  assert.deepEqual(view.productId, ["p1"]);
+  const [profile] = await getDb().select().from(userProfiles);
+  assert.equal(profile.userId, user.id);
+  assert.deepEqual(
+    (await getDb().select().from(userWishlist)).map((w) => w.productId),
+    ["p1"],
+  );
+});
+
+test("deleteSellerAccount cascades and guards ids", async () => {
+  const user = await newUser();
+  await addToWishlist(user.id, "p1");
+  await becomeSeller(user.id);
+
+  await deleteSellerAccount(user.id);
+  assert.equal((await getDb().select().from(userProfiles)).length, 0);
+  assert.equal((await getDb().select().from(userWishlist)).length, 0);
+  await assert.rejects(getSellerPublicProfile(user.id), { message: "USER_NOT_FOUND" });
+  await assert.rejects(deleteSellerAccount("junk"), { message: "USER_NOT_FOUND" });
+});
+
+test("getSellerPublicProfile", async () => {
+  const user = await newUser();
+  assert.deepEqual(await getSellerPublicProfile(user.id), {
+    id: user.id,
+    name: "s",
+    address: "",
+    avatar: "",
+  });
+});
