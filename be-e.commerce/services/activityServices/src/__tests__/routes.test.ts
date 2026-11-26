@@ -1,4 +1,7 @@
-import { after, before, beforeEach, test } from "node:test";
+import { after, before, beforeEach, mock, test } from "node:test";
+import { kafkaService } from "../services/kafka.service";
+import { flushActivity } from "../services/activity.services";
+import { getActivityHistory } from "../services/activity.store";
 import assert from "node:assert/strict";
 import { Hono } from "hono";
 import { resetTables, setupTestDb, teardownTestDb } from "./helpers/db";
@@ -82,4 +85,26 @@ test("GET /also-bought/:productId keeps the response shape", async () => {
   const res = await app.request("/api/activities/also-bought/p1");
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { success: true, data: ["p2"] });
+});
+
+test("POST activity then flush stores it in history", async () => {
+  // flushBatch calls the recommend service and Kafka; without them kafkajs
+  // retries for 10 s+, so fake both.
+  const pub = mock.method(kafkaService, "publishActivity", async () => {});
+  const f = mock.method(globalThis, "fetch", async () => new Response("{}"));
+  try {
+    const res = await app.request("/api/activities", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-user-id": "u-a2" },
+      body: JSON.stringify({ userId: "u-a2", activity: "view", productId: "p-a2" }),
+    });
+    assert.equal(res.status, 200, await res.clone().text());
+    await flushActivity("u-a2");
+    const rows = await getActivityHistory("u-a2");
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].productId, "p-a2");
+  } finally {
+    pub.mock.restore();
+    f.mock.restore();
+  }
 });

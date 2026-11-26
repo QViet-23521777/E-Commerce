@@ -44,21 +44,18 @@ class KafkaService {
     this.connected = false;
   }
 
+  // /health check through a dedicated admin client: it asks the cluster for
+  // its metadata and never writes into the business topic (A1 — the old ping
+  // produced a {"type":"ping"} message on every call).
   async ping(): Promise<string> {
     let timer: NodeJS.Timeout | undefined;
+    const admin = this.kafka.admin();
+    // kafkajs retries for 10 s+ when the broker is down — cap the wait so
+    // /health answers quickly.
+    const conn = admin.connect().then(() => admin.describeCluster());
     try {
-      // The producer is only connected lazily by publishActivity, so connect
-      // here too. kafkajs retries for 10 s+ when the broker is down — cap it so
-      // /health answers quickly. A JSON payload without userId is skipped
-      // quietly by the inventory consumer.
       await Promise.race([
-        (async () => {
-          if (!this.connected) await this.connect();
-          await this.producer.send({
-            topic: config.kafkaTopic,
-            messages: [{ key: "ping", value: JSON.stringify({ type: "ping" }) }],
-          });
-        })(),
+        conn,
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => reject(new Error("Kafka ping timeout")), PING_TIMEOUT_MS);
         }),
@@ -69,6 +66,11 @@ class KafkaService {
       throw error;
     } finally {
       clearTimeout(timer);
+      // Close only once connect has settled: disconnecting while it is still
+      // pending would leave a connection that completes late open.
+      void conn
+        .catch(() => {})
+        .finally(() => admin.disconnect().catch(() => {}));
     }
   }
 }

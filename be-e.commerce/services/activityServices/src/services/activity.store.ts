@@ -5,6 +5,7 @@ import { getDb } from "../db/client";
 import { userActivities } from "../db/schema";
 import type { UserActivity } from "./redis.service";
 import { isStorableText } from "../utils/text";
+import { guardDb } from "../db/pgErrors";
 
 type ActivityRow = typeof userActivities.$inferSelect;
 
@@ -50,7 +51,7 @@ export const clampLimit = (raw: unknown, fallback: number, max: number): number 
  * Write one flushed queue in a single INSERT (was insertMany). Queue-only
  * fields (timestamp, count) are not stored. Returns the number of rows.
  */
-export const saveEvents = async (
+export const saveEvents = guardDb(async (
   userId: string,
   events: Pick<UserActivity, "activity" | "productId" | "keyword">[],
 ): Promise<number> => {
@@ -66,10 +67,10 @@ export const saveEvents = async (
       })),
     );
   return events.length;
-};
+});
 
 /** Newest first; rows of one flush share created_at, so uuidv7 id breaks the tie. */
-export const getActivityHistory = async (
+export const getActivityHistory = guardDb(async (
   userId: string,
   limit: number = 20,
 ): Promise<HistoryView[]> => {
@@ -82,7 +83,7 @@ export const getActivityHistory = async (
     .orderBy(desc(userActivities.createdAt), desc(userActivities.id))
     .limit(clampLimit(limit, 20, 1000));
   return rows.map(toHistoryView);
-};
+});
 
 /**
  * "Customers who bought this also bought …" — a co-purchase recommendation.
@@ -91,7 +92,7 @@ export const getActivityHistory = async (
  * first, ties by product id); the caller hydrates them against the product service.
  * Was distinct("userId") + aggregate($match/$group/$sort/$limit).
  */
-export const getAlsoBought = async (productId: string, limit: number = 8): Promise<string[]> => {
+export const getAlsoBought = guardDb(async (productId: string, limit: number = 8): Promise<string[]> => {
   if (!isStorableText(productId)) return [];
   const res = await getDb().execute(sql`
     with buyers as (
@@ -108,4 +109,4 @@ export const getAlsoBought = async (productId: string, limit: number = 8): Promi
     limit ${clampLimit(limit, 8, 20)}
   `);
   return res.rows.map((r) => (r as { product_id: string }).product_id);
-};
+});

@@ -38,3 +38,10 @@ test("metadata defaults to an empty object", async () => {
   assert.deepEqual(row.metadata, {});
   assert.equal(row.productId, null);
 });
+
+test("pool sets statement and lock timeouts", async () => {
+  const r = await getDb().execute(
+    sql`select current_setting('statement_timeout') as s, current_setting('lock_timeout') as l`,
+  );
+  assert.deepEqual(r.rows[0], { s: "10s", l: "5s" });
+});
