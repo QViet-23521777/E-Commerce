@@ -199,17 +199,6 @@ services:
       - ecommerce-net
     restart: on-failure
 
-  mongodb:
-    image: mongo:7
-    container_name: ecommerce-mongodb
-    ports:
-      - "27018:27017"
-    volumes:
-      - mongo-data:/data/db
-    networks:
-      - ecommerce-net
-    restart: on-failure
-
   redis:
     image: redis:7-alpine
     container_name: ecommerce-redis
@@ -250,7 +239,6 @@ services:
     restart: on-failure
 
 volumes:
-  mongo-data:
   pg-data:
 
 networks:
