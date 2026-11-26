@@ -11,10 +11,19 @@ import {
   VNPAY_PARTNER_CODE,
 } from "./vnpay.service";
 import { clampLimit, creditWallet, debitWallet, earnPoints, pointsForAmount } from "./wallet.service";
-import { and, eq, sql } from "drizzle-orm";
-import { guardDb, hasNul } from "../db/pgErrors";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { getDb } from "../db/client";
+import { guardDb, hasNul, isLockTimeout, rethrowDb } from "../db/pgErrors";
 import { FulfillmentStatus, paymentItems, payments } from "../db/schema";
-import { findPayment, listPayments } from "./payment.store";
+import {
+  findPayment,
+  insertPayment,
+  listPayments,
+  loadDoc,
+  PaymentDoc,
+  PaymentGateway,
+  updatePayment,
+} from "./payment.store";
 
 type CreatePaymentItemInput = {
   productId: string;
@@ -314,62 +323,103 @@ const normalizeSellerOrder = (payment: any, sellerId: string) => {
   return { ...base, items: sellerItems, sellerSubtotal };
 };
 
-// Shared by every gateway's success callback: trừ tồn kho, ghi activity, cộng
-// điểm (idempotent qua pointsAwarded) rồi đánh dấu paid. Caller tự save().
-const applyPaymentSuccess = async (payment: any) => {
-  if (payment.items.length > 0) {
-    await buyInventoryByList(
-      payment.items.map((item: { productId: string; quantity: number }) => ({
-        inventoryId: item.productId,
-        quantity: item.quantity,
-      })),
-    );
+const stockLines = (payment: PaymentDoc) =>
+  payment.items.map((item) => ({ inventoryId: item.productId, quantity: item.quantity }));
+
+// Shared by every gateway's success callback:
+// (1) trừ tồn kho qua HTTP (khác database, không gom vào transaction được);
+// (2) một transaction: cộng điểm (idempotent qua pointsAwarded) + đánh dấu paid;
+// (3) transaction lỗi → trả lại kho rồi ném lỗi, để caller nhả claim và callback
+//     gửi lại không trừ kho hai lần. Activity chỉ ghi khi đơn đã paid.
+const applyPaymentSuccess = async (
+  payment: PaymentDoc,
+  gatewayPatch: Partial<PaymentGateway>,
+): Promise<PaymentDoc> => {
+  const stock = stockLines(payment);
+  if (stock.length > 0) {
+    await buyInventoryByList(stock);
+  }
+
+  let updated: PaymentDoc;
+  try {
+    updated = await getDb().transaction(async (tx) => {
+      // Award loyalty points for purchases only. A re-fired callback sees
+      // pointsAwarded already set and skips.
+      let pointsAwarded = payment.pointsAwarded;
+      if (payment.items.length > 0 && !pointsAwarded) {
+        const earned = pointsForAmount(payment.amount);
+        if (earned > 0) {
+          await earnPoints(payment.userId, earned, payment.orderId, tx);
+          pointsAwarded = earned;
+        }
+      }
+      return updatePayment(tx, payment.id, {
+        status: "paid",
+        fulfillmentStatus: "to_confirm",
+        paidAt: sql`now()`,
+        failedAt: null,
+        pointsAwarded,
+        gateway: gatewayPatch,
+      });
+    });
+  } catch (error) {
+    if (stock.length > 0) {
+      try {
+        await restoreInventoryByList(stock);
+      } catch (restoreError) {
+        // Do not hide the original error behind the compensation failure.
+        console.error("[applyPaymentSuccess] stock restore failed", restoreError);
+      }
+    }
+    throw error;
+  }
+
+  if (stock.length > 0) {
     await recordBuyActivities(payment.userId, payment.items);
   }
-
-  // Award loyalty points for purchases (not wallet top-ups). Idempotent: a
-  // re-fired callback sees pointsAwarded already set and skips.
-  if (payment.items.length > 0 && !payment.pointsAwarded) {
-    const earned = pointsForAmount(payment.amount);
-    if (earned > 0) {
-      await earnPoints(payment.userId, earned, payment.orderId);
-      payment.pointsAwarded = earned;
-    }
-  }
-
-  payment.status = "paid";
-  payment.fulfillmentStatus = "to_confirm";
-  payment.paidAt = new Date();
-  payment.failedAt = null;
+  return updated;
 };
 
 // Claim nguyên tử cho callback của cổng (IPN/return): chỉ callback đầu tiên
-// thấy callbackPayload còn null mới được xử lý, nên chỉ một lần trừ kho.
+// thấy callbackPayload còn NULL mới được xử lý, nên chỉ một lần trừ kho.
 // Trả về null nếu đơn đã được callback khác xử lý.
-const claimCallback = (paymentId: unknown, payload: unknown) =>
-  PaymentModel.findOneAndUpdate(
-    { _id: paymentId, status: "pending", "gateway.callbackPayload": null },
-    {
-      $set: {
-        "gateway.callbackPayload": payload,
-        "gateway.callbackAt": new Date(),
-      },
-    },
-    { new: true },
-  );
+// Mongo: findOneAndUpdate({ _id, status: "pending", "gateway.callbackPayload": null }, { $set })
+export const claimCallback = async (
+  paymentId: string,
+  payload: unknown,
+): Promise<PaymentDoc | null> => {
+  try {
+    const [row] = await getDb()
+      .update(payments)
+      .set({ gwCallbackPayload: payload, gwCallbackAt: sql`now()`, updatedAt: sql`now()` })
+      .where(
+        and(
+          eq(payments.id, paymentId),
+          eq(payments.status, "pending"),
+          isNull(payments.gwCallbackPayload),
+        ),
+      )
+      .returning();
+    return row ? loadDoc(getDb(), row) : null;
+  } catch (error) {
+    if (isLockTimeout(error)) throw new Error("Order is busy, retry");
+    return rethrowDb(error);
+  }
+};
 
 // Nhả claim khi xử lý lỗi, để cổng gửi lại callback có thể xử lý tiếp.
-const releaseCallback = (paymentId: unknown) =>
-  PaymentModel.updateOne(
-    { _id: paymentId },
-    { $set: { "gateway.callbackPayload": null, "gateway.callbackAt": null } },
-  );
+// Mongo: updateOne({ _id }, { $set: { "gateway.callbackPayload": null, … } })
+const releaseCallback = (paymentId: string) =>
+  getDb()
+    .update(payments)
+    .set({ gwCallbackPayload: null, gwCallbackAt: null, updatedAt: sql`now()` })
+    .where(eq(payments.id, paymentId));
 
 // ==================== MOMO ====================
 
-export const createMomoPaymentSession = async (
+export const createMomoPaymentSession = guardDb(async (
   userId: string,
-  payload: CreatePaymentInput & { walletId?: string },
+  payload: CreatePaymentInput,
 ) => {
   console.log("[createMomoPaymentSession] start", { userId, payload });
 
@@ -391,11 +441,11 @@ export const createMomoPaymentSession = async (
   console.log("[createMomoPaymentSession] resolvedItems", { amount, items });
 
   // Tạo payment record, chưa trừ tồn kho — sẽ trừ khi IPN confirm paid
+  // Mongo: PaymentModel.create({...})
   console.log("[createMomoPaymentSession] creating payment record...");
   const partnerCode = getMomoPartnerCode();
-  const payment = await PaymentModel.create({
+  const payment = await insertPayment(getDb(), {
     userId,
-    walletId: payload.walletId || null,
     provider: "momo",
     orderId,
     amount,
@@ -408,15 +458,11 @@ export const createMomoPaymentSession = async (
     gateway: { returnUrl: redirectUrl },
   });
   console.log("[createMomoPaymentSession] payment record created", {
-    paymentId: payment._id,
+    paymentId: payment.id,
   });
 
-  const extraData = buildExtraData(
-    payment._id.toString(),
-    userId,
-    payload.extraData,
-  );
-  payment.gateway.meta = {
+  const extraData = buildExtraData(payment.id, userId, payload.extraData);
+  const meta = {
     partnerCode,
     requestId,
     requestType,
@@ -455,62 +501,60 @@ export const createMomoPaymentSession = async (
 
     console.log("[createMomoPaymentSession] MoMo response", momoResponse);
 
-    const gateway = payment.gateway;
-    gateway.createRequest = {
-      requestId,
-      orderId,
-      amount,
-      orderInfo,
-      redirectUrl,
-      ipnUrl,
-      extraData,
-      lang,
-      requestType,
-      autoCapture,
+    const gateway: Partial<PaymentGateway> = {
+      meta,
+      createRequest: {
+        requestId,
+        orderId,
+        amount,
+        orderInfo,
+        redirectUrl,
+        ipnUrl,
+        extraData,
+        lang,
+        requestType,
+        autoCapture,
+      },
+      createResponse: momoResponse as Record<string, unknown>,
+      payUrl: typeof momoResponse.payUrl === "string" ? momoResponse.payUrl : null,
+      deeplink: typeof momoResponse.deeplink === "string" ? momoResponse.deeplink : null,
+      qrCodeUrl: typeof momoResponse.qrCodeUrl === "string" ? momoResponse.qrCodeUrl : null,
+      resultCode: typeof momoResponse.resultCode === "number" ? String(momoResponse.resultCode) : null,
+      message: typeof momoResponse.message === "string" ? momoResponse.message : null,
     };
-    gateway.createResponse = momoResponse;
-    gateway.payUrl =
-      typeof momoResponse.payUrl === "string" ? momoResponse.payUrl : null;
-    gateway.deeplink =
-      typeof momoResponse.deeplink === "string" ? momoResponse.deeplink : null;
-    gateway.qrCodeUrl =
-      typeof momoResponse.qrCodeUrl === "string"
-        ? momoResponse.qrCodeUrl
-        : null;
-    gateway.resultCode =
-      typeof momoResponse.resultCode === "number"
-        ? String(momoResponse.resultCode)
-        : null;
-    gateway.message =
-      typeof momoResponse.message === "string" ? momoResponse.message : null;
 
-    if (gateway.resultCode !== null && gateway.resultCode !== "0") {
+    const rejected = gateway.resultCode !== null && gateway.resultCode !== "0";
+    if (rejected) {
       console.log("[createMomoPaymentSession] MoMo rejected", {
         resultCode: gateway.resultCode,
       });
-      payment.status = "failed";
-      payment.failedAt = new Date();
     } else {
       console.log("[createMomoPaymentSession] MoMo accepted, waiting for IPN", {
         payUrl: gateway.payUrl,
       });
     }
 
-    await payment.save();
+    // Mongo: payment.save()
+    const saved = await updatePayment(getDb(), payment.id, {
+      gateway,
+      ...(rejected ? { status: "failed" as const, failedAt: sql`now()` } : {}),
+    });
+    return normalizePaymentResponse(saved);
   } catch (error) {
     console.log("[createMomoPaymentSession] error", error);
-    payment.status = "failed";
-    payment.gateway.message =
-      error instanceof Error ? error.message : "Failed to create MoMo payment";
-    payment.failedAt = new Date();
-    await payment.save();
+    await updatePayment(getDb(), payment.id, {
+      status: "failed",
+      failedAt: sql`now()`,
+      gateway: {
+        meta,
+        message: error instanceof Error ? error.message : "Failed to create MoMo payment",
+      },
+    });
     throw error;
   }
+});
 
-  return normalizePaymentResponse(payment);
-};
-
-export const processMomoIpn = async (payload: any) => {
+export const processMomoIpn = guardDb(async (payload: any) => {
   if (!payload || typeof payload !== "object") {
     throw new Error("Invalid IPN payload");
   }
@@ -523,10 +567,11 @@ export const processMomoIpn = async (payload: any) => {
     throw new Error("Invalid MoMo IPN signature");
   }
 
-  const existing = await PaymentModel.findOne({
-    orderId: payload.orderId,
-    provider: "momo",
-  });
+  // Mongo: PaymentModel.findOne({ orderId, provider: "momo" })
+  const existing =
+    typeof payload.orderId === "string"
+      ? await findPayment({ orderId: payload.orderId, provider: "momo" })
+      : null;
   if (!existing) {
     throw new Error("Payment not found");
   }
@@ -540,46 +585,41 @@ export const processMomoIpn = async (payload: any) => {
   }
 
   // IPN gửi lại khi đơn đã xử lý → bỏ qua, không trừ kho lần nữa
-  const payment = await claimCallback(existing._id, payload);
+  const payment = await claimCallback(existing.id, payload);
   if (!payment) {
     return existing;
   }
 
-  payment.gateway.resultCode = String(payload.resultCode);
-  payment.gateway.message = String(payload.message || "");
-  payment.gateway.transactionId =
-    payload.transId !== undefined && payload.transId !== null
-      ? String(payload.transId)
-      : null;
+  const gatewayPatch: Partial<PaymentGateway> = {
+    resultCode: String(payload.resultCode),
+    message: String(payload.message || ""),
+    transactionId:
+      payload.transId !== undefined && payload.transId !== null
+        ? String(payload.transId)
+        : null,
+  };
 
   try {
     if (Number(payload.resultCode) === 0) {
-      // Flow nạp ví → cộng số dư
-      if (payment.walletId && payment.items.length === 0) {
-        await creditWallet(payment.userId, payment.amount);
-      }
-
-      // Flow mua hàng trực tiếp → trừ tồn kho + ghi activity + cộng điểm
-      await applyPaymentSuccess(payment);
-    } else {
-      // Thất bại → không cần restore vì chưa trừ tồn kho
-      payment.status = "failed";
-      payment.failedAt = new Date();
+      // Trừ tồn kho + cộng điểm + đặt paid (B1: không còn nhánh nạp ví).
+      return await applyPaymentSuccess(payment, gatewayPatch);
     }
-
-    await payment.save();
+    // Thất bại → không cần restore vì chưa trừ tồn kho
+    return await updatePayment(getDb(), payment.id, {
+      status: "failed",
+      failedAt: sql`now()`,
+      gateway: gatewayPatch,
+    });
   } catch (error) {
     // Nhả claim để MoMo gửi lại IPN có thể xử lý tiếp
-    await releaseCallback(payment._id);
+    await releaseCallback(payment.id);
     throw error;
   }
-
-  return payment;
-};
+});
 
 // ==================== VNPAY ====================
 
-export const createVnpayPaymentSession = async (
+export const createVnpayPaymentSession = guardDb(async (
   userId: string,
   payload: CreatePaymentInput,
   ipAddr: string,
@@ -596,7 +636,8 @@ export const createVnpayPaymentSession = async (
 
   // Tạo payment record pending, chưa trừ tồn kho — trừ khi VNPay xác nhận
   // VNPay's IPN URL is configured in the merchant portal, not per request.
-  const payment = await PaymentModel.create({
+  // Mongo: PaymentModel.create({...})
+  const payment = await insertPayment(getDb(), {
     userId,
     provider: "vnpay",
     orderId,
@@ -623,20 +664,22 @@ export const createVnpayPaymentSession = async (
       locale: payload.lang,
     });
 
-    payment.gateway.createRequest = params;
-    payment.gateway.payUrl = payUrl;
-    await payment.save();
+    // Mongo: payment.save()
+    const saved = await updatePayment(getDb(), payment.id, {
+      gateway: { createRequest: params, payUrl },
+    });
+    return normalizePaymentResponse(saved);
   } catch (error) {
-    payment.status = "failed";
-    payment.gateway.message =
-      error instanceof Error ? error.message : "Failed to create VNPay payment";
-    payment.failedAt = new Date();
-    await payment.save();
+    await updatePayment(getDb(), payment.id, {
+      status: "failed",
+      failedAt: sql`now()`,
+      gateway: {
+        message: error instanceof Error ? error.message : "Failed to create VNPay payment",
+      },
+    });
     throw error;
   }
-
-  return normalizePaymentResponse(payment);
-};
+});
 
 // RspCode theo đặc tả IPN của VNPay.
 type VnpayCallbackResult = {
@@ -647,8 +690,8 @@ type VnpayCallbackResult = {
 
 // Handles both the IPN (server-to-server) and the return URL (browser) — both
 // carry the same VNPay-signed query, so either may confirm the order. The
-// atomic claim on ipnPayload ensures only the first one deducts stock.
-export const processVnpayCallback = async (
+// atomic claim on gw_callback_payload ensures only the first one deducts stock.
+export const processVnpayCallback = guardDb(async (
   query: Record<string, string>,
 ): Promise<VnpayCallbackResult> => {
   if (!verifyVnpaySignature(query)) {
@@ -656,7 +699,9 @@ export const processVnpayCallback = async (
   }
 
   const orderId = query.vnp_TxnRef;
-  const existing = await PaymentModel.findOne({ orderId, provider: "vnpay" });
+  // Mongo: PaymentModel.findOne({ orderId, provider: "vnpay" })
+  const existing =
+    typeof orderId === "string" ? await findPayment({ orderId, provider: "vnpay" }) : null;
   if (!existing) {
     return { RspCode: "01", Message: "Order not found" };
   }
@@ -665,7 +710,7 @@ export const processVnpayCallback = async (
     return { RspCode: "04", Message: "Invalid amount" };
   }
 
-  const payment = await claimCallback(existing._id, query);
+  const payment = await claimCallback(existing.id, query);
   if (!payment) {
     return {
       RspCode: "02",
@@ -674,36 +719,40 @@ export const processVnpayCallback = async (
     };
   }
 
-  payment.gateway.resultCode = query.vnp_ResponseCode ?? null;
-  payment.gateway.message = `VNPay response ${query.vnp_ResponseCode}`;
-  payment.gateway.transactionId = query.vnp_TransactionNo || null;
+  const gatewayPatch: Partial<PaymentGateway> = {
+    resultCode: query.vnp_ResponseCode ?? null,
+    message: `VNPay response ${query.vnp_ResponseCode}`,
+    transactionId: query.vnp_TransactionNo || null,
+  };
 
+  let saved: PaymentDoc;
   try {
     if (
       query.vnp_ResponseCode === "00" &&
       query.vnp_TransactionStatus === "00"
     ) {
-      await applyPaymentSuccess(payment);
+      saved = await applyPaymentSuccess(payment, gatewayPatch);
     } else {
       // Thất bại → không cần restore vì chưa trừ tồn kho
-      payment.status = "failed";
-      payment.failedAt = new Date();
+      saved = await updatePayment(getDb(), payment.id, {
+        status: "failed",
+        failedAt: sql`now()`,
+        gateway: gatewayPatch,
+      });
     }
-
-    await payment.save();
   } catch (error) {
     // Nhả claim để VNPay gửi lại IPN có thể xử lý tiếp
     console.log("[processVnpayCallback] error", error);
-    await releaseCallback(payment._id);
+    await releaseCallback(payment.id);
     return { RspCode: "99", Message: "Unknown error" };
   }
 
   return {
     RspCode: "00",
     Message: "Confirm Success",
-    payment: normalizePaymentResponse(payment),
+    payment: normalizePaymentResponse(saved),
   };
-};
+});
 
 // ==================== WALLET CHECKOUT ====================
 

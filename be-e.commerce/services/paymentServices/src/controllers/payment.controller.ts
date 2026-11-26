@@ -22,7 +22,6 @@ export const createMomoPaymentController = async (c: Context) => {
       extraData?: string;
       lang?: string;
       items?: Array<{ productId: string; quantity: number }>;
-      walletId?: string;
     };
     const payment = await createMomoPaymentSession(user.id, body);
 

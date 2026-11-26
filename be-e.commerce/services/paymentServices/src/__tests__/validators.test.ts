@@ -3,11 +3,48 @@ import "./helpers/db";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Hono } from "hono";
-import { validateCreditWallet, validateRedeemPoints } from "../middleware/validatePayment";
+import {
+  validateCreateMomoPayment,
+  validateCreditWallet,
+  validateRedeemPoints,
+} from "../middleware/validatePayment";
 
 const app = new Hono();
 app.post("/credit", validateCreditWallet, (c) => c.json({ ok: true }));
 app.post("/redeem", validateRedeemPoints, (c) => c.json({ ok: true }));
+app.post("/create", validateCreateMomoPayment, (c) => c.json({ ok: true }));
+
+const createErrors = async (body: unknown) => {
+  const res = await post("/create", body);
+  assert.equal(res.status, 400, JSON.stringify(body));
+  return ((await res.json()) as any).errors as string[];
+};
+
+test("validator rejects fractional amounts", async () => {
+  assert.ok((await createErrors({ amount: 1000.5 })).includes("amount must be a positive integer"));
+  assert.ok((await createErrors({ amount: 1e300 })).includes("amount must be a positive integer"));
+  assert.equal((await post("/create", { amount: 1000 })).status, 200);
+});
+
+test("validator rejects non-string and NUL fields", async () => {
+  assert.ok((await createErrors({ amount: 1000, orderInfo: 5 })).includes("orderInfo must be a string without NUL"));
+  assert.ok(
+    (await createErrors({ items: [{ productId: "a\u0000", quantity: 1 }] })).includes(
+      "items[0].productId must be a string without NUL",
+    ),
+  );
+  assert.ok((await createErrors({ amount: 1000, shippingAddress: "x" })).includes("shippingAddress must be an object"));
+  assert.ok(
+    (await createErrors({ amount: 1000, shippingAddress: { fullName: "a\u0000" } })).includes(
+      "shippingAddress.fullName must be a string without NUL",
+    ),
+  );
+  assert.ok((await createErrors({ amount: 1000, shippingMethod: 3 })).includes("shippingMethod must be a string without NUL"));
+  assert.equal(
+    (await post("/create", { amount: 1000, shippingAddress: { fullName: "B", city: "HCM" }, orderInfo: "x" })).status,
+    200,
+  );
+});
 
 const post = (url: string, body: unknown) =>
   app.request(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
