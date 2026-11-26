@@ -2,6 +2,7 @@
 // shape (`gateway{}`, `shippingAddress`, `items[]`) so the response
 // normalizers in payment.service keep their bodies.
 import { and, asc, desc, eq, inArray, SQL, sql } from "drizzle-orm";
+import { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { Conn, getDb } from "../db/client";
 import { hasNul } from "../db/pgErrors";
 import {
@@ -295,7 +296,7 @@ export const updatePayment = async (
   const { gateway, ...rest } = patch;
   const [row] = await db
     .update(payments)
-    .set({ ...rest, ...flattenGateway(gateway), updatedAt: sql`now()` } as Partial<typeof payments.$inferInsert>)
+    .set({ ...rest, ...flattenGateway(gateway), updatedAt: sql`now()` } as PgUpdateSetSource<typeof payments>)
     .where(eq(payments.id, id))
     .returning();
   if (!row) throw new Error("Payment not found");

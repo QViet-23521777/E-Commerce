@@ -333,7 +333,7 @@ const normalizePaymentResponse = (payment: any) => ({
 const normalizeSellerOrder = (payment: any, sellerId: string) => {
   const base = normalizePaymentResponse(payment);
   const sellerItems = (payment.items || []).filter(
-    (i: { sellerId?: string }) => String(i.sellerId) === String(sellerId),
+    (i: { sellerId?: string | null }) => String(i.sellerId) === String(sellerId),
   );
   const sellerSubtotal = sellerItems.reduce(
     (sum: number, i: { totalPrice: number }) => sum + (i.totalPrice || 0),
@@ -943,7 +943,7 @@ export const getSellerOrderById = guardDb(async (
   }
 
   const ownsItem = (payment.items || []).some(
-    (i: { sellerId?: string }) => String(i.sellerId) === String(sellerId),
+    (i: { sellerId?: string | null }) => String(i.sellerId) === String(sellerId),
   );
   if (!ownsItem) {
     throw new Error("Payment not found");

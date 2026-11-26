@@ -136,7 +136,8 @@ services:
       - "3005:3005"
     env_file: ./services/paymentServices/.env.docker
     depends_on:
-      - mongodb
+      postgres:
+        condition: service_healthy
     networks:
       - ecommerce-net
     restart: on-failure

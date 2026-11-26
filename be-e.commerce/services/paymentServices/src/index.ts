@@ -1,7 +1,8 @@
 import "dotenv/config";
 import { Hono } from "hono";
 import { serve } from "@hono/node-server";
-import mongoose from "mongoose";
+import { pingDb } from "./db/client";
+import { runMigrations } from "./db/migrate";
 import paymentRoutes from "./routes/payment.routes";
 import walletRouter from "./routes/wallet.routes";
 
@@ -15,29 +16,26 @@ app.use("*", async (c, next) => {
 app.route("/api/payments", paymentRoutes);
 app.route("/api/wallets", walletRouter);
 
-app.get("/health", (c) => {
+app.get("/health", async (c) => {
   return c.json({
-    status: "ok",
+    // Was always "ok"; now reflects whether Postgres answers.
+    status: (await pingDb()) ? "ok" : "error",
     service: "payment-service",
     timestamp: new Date().toISOString(),
   });
 });
 
 const port = Number(process.env.PORT || 3005);
-const mongoUri =
-  process.env.MONGODB_URI || "mongodb://localhost:27017/payment";
 
-mongoose
-  .connect(mongoUri)
+runMigrations()
   .then(() => {
-    console.log("Connected to MongoDB");
-    console.log(`Payment service is running on http://localhost:${port}`);
     serve({
       fetch: app.fetch.bind(app),
       port,
     });
+    console.log(`Payment service is running on http://localhost:${port}`);
   })
   .catch((error) => {
-    console.error("MongoDB connection error:", error);
+    console.error("Startup error:", error);
     process.exit(1);
   });
