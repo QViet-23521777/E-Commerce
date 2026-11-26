@@ -67,3 +67,13 @@ test("rethrowDb keeps the code but drops the SQL", async () => {
   const conn = Object.assign(new Error("connect ECONNREFUSED 127.0.0.1:1"), { code: "ECONNREFUSED" });
   await assert.rejects(Promise.resolve().then(() => rethrowDb(conn)), { message: "Database unavailable" });
 });
+
+test("points and balance limits", async () => {
+  await getDb().insert(wallets).values({ userId: "big", points: 3000000000, lifetimePoints: 3000000000 });
+  const err = await catchErr(getDb().insert(wallets).values({ userId: "huge", balance: 9007199254740992 }));
+  assert.equal(err.cause?.code ?? err.code, "23514");
+});
+
+test("pool allows 20 connections", () => {
+  assert.equal((getDb() as any).$client.options.max, 20);
+});

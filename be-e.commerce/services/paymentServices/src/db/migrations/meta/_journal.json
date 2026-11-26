@@ -8,6 +8,13 @@
       "when": 1795697969076,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795706522464,
+      "tag": "0001_bigint_points_balance_cap",
+      "breakpoints": true
     }
   ]
 }

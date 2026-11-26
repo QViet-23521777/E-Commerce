@@ -217,3 +217,19 @@ test("claimCallback is atomic under direct race", async () => {
   const results = await Promise.all([1, 2, 3, 4, 5].map((n) => claimCallback(doc.id, { n })));
   assert.equal(results.filter((r) => r !== null).length, 1);
 });
+
+test("a callback payload with NUL is rejected", async () => {
+  inv = mockInventory(shop());
+  const order = await momoOrder();
+  await assert.rejects(processMomoIpn(ipn(order, { message: "a\u0000" })), { message: "Invalid IPN payload" });
+  assert.equal((await findPayment({ orderId: order.orderId }))!.status, "pending");
+  assert.equal(await callbackIsNull(order.orderId), true);
+
+  const v: any = await createVnpayPaymentSession("u1", { amount: 120000 }, "127.0.0.1");
+  const q = signVnpayQuery({
+    vnp_TxnRef: v.orderId, vnp_Amount: "12000000", vnp_ResponseCode: "00",
+    vnp_TransactionStatus: "00", vnp_OrderInfo: "a\u0000",
+  });
+  assert.equal((await processVnpayCallback(q)).RspCode, "99");
+  assert.equal(await callbackIsNull(v.orderId), true);
+});

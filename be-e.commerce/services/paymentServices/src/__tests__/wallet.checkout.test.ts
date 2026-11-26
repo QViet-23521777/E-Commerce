@@ -109,3 +109,12 @@ test("fetchWithTimeout aborts a hung call", async () => {
     h.mock.restore();
   }
 });
+
+test("a deleted catalog product is a clean 400", async () => {
+  inv = mockInventory({ inventories: { inv1: { price: 1, name: "Gone", quantity: 5, deletedProduct: true } } });
+  await creditWallet("u1", 1000);
+  await assert.rejects(checkoutWithWallet("u1", { items: [{ productId: "inv1", quantity: 1 }] }), {
+    message: "Product not found",
+  });
+  assert.equal(inv.calls.buy, 0);
+});

@@ -106,3 +106,9 @@ test("huge or fractional amounts are rejected before SQL", async () => {
     await assert.rejects(p, { message: "amount must be a positive number" });
   }
 });
+
+test("credit past the safe-integer limit is rejected", async () => {
+  await creditWallet("u", Number.MAX_SAFE_INTEGER);
+  await assert.rejects(creditWallet("u", 1), { message: "Balance limit exceeded" });
+  assert.equal((await findWallet("u"))?.balance, Number.MAX_SAFE_INTEGER);
+});

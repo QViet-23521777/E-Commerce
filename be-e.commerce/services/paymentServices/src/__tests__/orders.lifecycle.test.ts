@@ -164,3 +164,13 @@ test("trackingNo must be a clean string", async () => {
     assert.equal(((await res.json()) as any).message, "trackingNo must be a string without NUL");
   }
 });
+
+test("slow restores do not block a second cancel forever", async () => {
+  inv = mockInventory(shop({ restoreDelayMs: 300 }));
+  const o = await walletOrder();
+  const [a, b]: any[] = await Promise.all([cancelOrder(o.orderId, "u1"), cancelOrder(o.orderId, "u1")]);
+  assert.equal(a.fulfillmentStatus, "cancelled");
+  assert.equal(b.fulfillmentStatus, "cancelled");
+  assert.equal(inv.calls.restore, 1);
+  assert.equal((await findWallet("u1"))!.balance, 200000);
+});

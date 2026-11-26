@@ -18,6 +18,9 @@ export const getDb = () => {
       connectionTimeoutMillis: 5000,
       statement_timeout: 10000,
       lock_timeout: 5000,
+      // A wallet cancel holds a connection while it waits on inventory (up to
+      // INVENTORY_TIMEOUT_MS); room for 20 such waits before others queue (Y1).
+      max: 20,
     });
     // Without a listener, an idle client dropped by the server (DB restart)
     // emits an unhandled 'error' and crashes the process.

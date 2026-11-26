@@ -16,6 +16,16 @@ export type PointsTransactionRow = typeof pointsTransactions.$inferSelect;
 export const pointsForAmount = (amount: number): number =>
   Math.floor((Number(amount) || 0) * POINTS_EARN_PER_VND);
 
+// The wallets_balance_max check (balance <= 2^53 - 1) fired: the sum would
+// no longer read back exactly as a JS number (Y3).
+const mapBalanceCap = (err: unknown): never => {
+  const e = err as { constraint?: string; cause?: { constraint?: string } } | null;
+  if ((e?.cause?.constraint ?? e?.constraint) === "wallets_balance_max") {
+    throw new Error("Balance limit exceeded");
+  }
+  throw err;
+};
+
 // VND has no fractions, and bigint holds at most MAX_SAFE_INTEGER here (B7).
 const assertAmount = (amount: number) => {
   if (!Number.isSafeInteger(amount) || amount <= 0) {
@@ -51,7 +61,8 @@ export const creditWallet = guardDb(
         target: wallets.userId,
         set: { balance: sql`${wallets.balance} + ${amount}`, updatedAt: sql`now()` },
       })
-      .returning();
+      .returning()
+      .catch(mapBalanceCap);
     return row;
   },
 );
@@ -129,7 +140,8 @@ export const redeemPoints = guardDb(async (userId: string, points: number): Prom
         updatedAt: sql`now()`,
       })
       .where(and(eq(wallets.userId, userId), gte(wallets.points, points)))
-      .returning();
+      .returning()
+      .catch(mapBalanceCap);
     if (!row) throw new Error("Insufficient points");
     await tx.insert(pointsTransactions).values({
       userId,

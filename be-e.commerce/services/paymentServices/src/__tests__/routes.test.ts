@@ -75,3 +75,13 @@ test("rejects NUL and non-string checkout strings", async () => {
   assert.equal(res.status, 404);
   assert.equal((await json(res)).message, "Payment not found");
 });
+
+test("admin credit with a NUL userId is 400", async () => {
+  const res = await app.request("/api/wallets/admin/credit", {
+    method: "POST",
+    headers: H(),
+    body: JSON.stringify({ userId: "u\u0000", amount: 1000 }),
+  });
+  assert.equal(res.status, 400);
+  assert.equal((await json(res)).message, "Invalid userId");
+});

@@ -87,7 +87,8 @@ export const payments = pgTable(
     paidAt: ts("paid_at"),
     failedAt: ts("failed_at"),
     // Points already credited for this order (guards a re-fired callback).
-    pointsAwarded: integer("points_awarded").notNull().default(0),
+    // bigint: a huge order or a long-time buyer could pass int4 (Y2).
+    pointsAwarded: bigint("points_awarded", { mode: "number" }).notNull().default(0),
     gwPayUrl: text("gw_pay_url"),
     gwDeeplink: text("gw_deeplink"),
     gwQrCodeUrl: text("gw_qr_code_url"),
@@ -152,13 +153,15 @@ export const wallets = pgTable(
     userId: text("user_id").notNull().unique(),
     balance: money("balance").notNull().default(0),
     // Spendable points (decrease on redeem).
-    points: integer("points").notNull().default(0),
+    points: bigint("points", { mode: "number" }).notNull().default(0),
     // Never decreases: drives the loyalty tier.
-    lifetimePoints: integer("lifetime_points").notNull().default(0),
+    lifetimePoints: bigint("lifetime_points", { mode: "number" }).notNull().default(0),
     ...timestamps(),
   },
   (t) => [
     check("wallets_balance_nonneg", sql`${t.balance} >= 0`),
+    // Read back as a JS number: past 2^53 it would silently lose precision (Y3).
+    check("wallets_balance_max", sql`${t.balance} <= 9007199254740991`),
     check("wallets_points_nonneg", sql`${t.points} >= 0`),
     check("wallets_lifetime_points_nonneg", sql`${t.lifetimePoints} >= 0`),
   ],
@@ -171,7 +174,7 @@ export const pointsTransactions = pgTable(
     userId: text("user_id").notNull(),
     type: text("type", { enum: POINTS_TXN_TYPES }).notNull(),
     // Always positive; `type` gives the direction.
-    points: integer("points").notNull(),
+    points: bigint("points", { mode: "number" }).notNull(),
     valueVnd: money("value_vnd"),
     orderId: text("order_id"),
     note: text("note").notNull().default(""),

@@ -226,6 +226,11 @@ const resolveItemsAndAmount = async (payload: CreatePaymentInput) => {
 
   const items = payload.items.map((item, index) => {
     const goods = inventory[index];
+    // The catalog product was deleted (inventory answers productId: null):
+    // used to crash on `.price` with a TypeError (I3).
+    if (!goods?.productId) {
+      throw new Error("Product not found");
+    }
     const unitPrice = Number(goods.productId.price);
     const totalPrice = unitPrice * item.quantity;
 
@@ -382,6 +387,8 @@ const applyPaymentSuccess = async (
       });
     });
   } catch (error) {
+    // Y5 (accepted, spec §5): if COMMIT actually succeeded but the client only
+    // saw a dropped connection, stock is restored for an order that is paid.
     if (stock.length > 0) {
       try {
         await restoreInventoryByList(stock);
@@ -587,8 +594,13 @@ export const createMomoPaymentSession = guardDb(async (
   }
 });
 
+// The callback payload is stored as jsonb, which rejects NUL (22P05) — that
+// would fail the claim with a database error instead of a clean answer (Y6).
+// JSON.stringify writes NUL as the 6-character escape "\u0000".
+const carriesNul = (payload: unknown) => JSON.stringify(payload).includes("\\u0000");
+
 export const processMomoIpn = guardDb(async (payload: any) => {
-  if (!payload || typeof payload !== "object") {
+  if (!payload || typeof payload !== "object" || carriesNul(payload)) {
     throw new Error("Invalid IPN payload");
   }
 
@@ -734,6 +746,9 @@ export const processVnpayCallback = guardDb(async (
 ): Promise<VnpayCallbackResult> => {
   if (!verifyVnpaySignature(query)) {
     return { RspCode: "97", Message: "Invalid signature" };
+  }
+  if (carriesNul(query)) {
+    return { RspCode: "99", Message: "Invalid callback" };
   }
 
   const orderId = query.vnp_TxnRef;
@@ -1084,6 +1099,8 @@ export const cancelOrder = async (orderId: string, actorId: string) => {
       // a failed write then never leaves restored stock behind an active order
       // (which the next cancel would restore again). An HTTP failure here
       // still rolls everything back. Only a failed COMMIT is left (spec §5).
+      // Y7 (accepted, spec §5): restore succeeded but COMMIT then fails → the
+      // order stays active and a later cancel restores the stock again.
       if (refund && payment.items.length > 0) {
         await restoreInventoryByList(stockLines(payment));
       }

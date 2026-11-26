@@ -9,6 +9,8 @@ export type FakeInventory = {
   quantity: number;
   imageUrl?: string;
   catalogId?: string;
+  // Catalog product deleted: inventory answers productId: null.
+  deletedProduct?: boolean;
 };
 
 export type MockInventoryOptions = {
@@ -18,6 +20,8 @@ export type MockInventoryOptions = {
   // Hold `buy/batch` (or `restore/batch`) replies until this many calls have
   // arrived, then answer them one after another — forces a real race.
   barrier?: { buy?: number; restore?: number };
+  // Delay every restore/batch reply by this many ms (a slow inventory).
+  restoreDelayMs?: number;
 };
 
 type Item = { inventoryId: string; quantity: number };
@@ -86,6 +90,7 @@ export const mockInventory = (opts: MockInventoryOptions) => {
       calls.restore++;
       inits.restore.push(init);
       await gate("restore");
+      if (opts.restoreDelayMs) await new Promise((r) => setTimeout(r, opts.restoreDelayMs));
       return serial(() => restore(body.items));
     }
     const m = path.match(/^\/api\/inventory\/([^/]+)$/);
@@ -100,12 +105,14 @@ export const mockInventory = (opts: MockInventoryOptions) => {
           name: inv.name,
           quantity: stock[id],
           sellerId: inv.sellerId ?? null,
-          productId: {
-            _id: inv.catalogId ?? `cat-${id}`,
-            price: inv.price,
-            name: inv.name,
-            imageUrl: inv.imageUrl ?? null,
-          },
+          productId: inv.deletedProduct
+            ? null
+            : {
+                _id: inv.catalogId ?? `cat-${id}`,
+                price: inv.price,
+                name: inv.name,
+                imageUrl: inv.imageUrl ?? null,
+              },
         },
       });
     }
