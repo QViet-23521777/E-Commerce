@@ -1,4 +1,5 @@
 import { Context } from "hono";
+import { ValidationError } from "../utils/text";
 import {
   getCart,
   replaceCart,
@@ -21,6 +22,9 @@ export const getCartController = async (c: Context) => {
     const data = await getCart(userId);
     return c.json({ success: true, data });
   } catch (error) {
+    if (error instanceof ValidationError) {
+      return c.json({ success: false, message: error.message }, 400);
+    }
     console.error("getCart error:", error);
     return c.json({ success: false, message: "Lỗi khi lấy giỏ hàng" }, 500);
   }
@@ -34,6 +38,9 @@ export const replaceCartController = async (c: Context) => {
     const data = await replaceCart(userId, body.items, body.couponCode);
     return c.json({ success: true, data });
   } catch (error) {
+    if (error instanceof ValidationError) {
+      return c.json({ success: false, message: error.message }, 400);
+    }
     console.error("replaceCart error:", error);
     return c.json({ success: false, message: "Lỗi khi lưu giỏ hàng" }, 500);
   }
@@ -46,6 +53,9 @@ export const clearCartController = async (c: Context) => {
     const data = await clearCart(userId);
     return c.json({ success: true, data });
   } catch (error) {
+    if (error instanceof ValidationError) {
+      return c.json({ success: false, message: error.message }, 400);
+    }
     console.error("clearCart error:", error);
     return c.json({ success: false, message: "Lỗi khi xóa giỏ hàng" }, 500);
   }
@@ -59,6 +69,9 @@ export const mergeCartController = async (c: Context) => {
     const data = await mergeCart(userId, body.items, body.couponCode);
     return c.json({ success: true, data });
   } catch (error) {
+    if (error instanceof ValidationError) {
+      return c.json({ success: false, message: error.message }, 400);
+    }
     console.error("mergeCart error:", error);
     return c.json({ success: false, message: "Lỗi khi hợp nhất giỏ hàng" }, 500);
   }
@@ -74,6 +87,9 @@ export const saveSnapshotController = async (c: Context) => {
     if (!data) return c.json({ success: false, message: "orderId là bắt buộc" }, 400);
     return c.json({ success: true });
   } catch (error) {
+    if (error instanceof ValidationError) {
+      return c.json({ success: false, message: error.message }, 400);
+    }
     console.error("saveSnapshot error:", error);
     return c.json({ success: false, message: "Lỗi khi lưu đơn hàng" }, 500);
   }
@@ -88,6 +104,9 @@ export const getSnapshotController = async (c: Context) => {
     if (!data) return c.json({ success: false, message: "Không tìm thấy đơn hàng" }, 404);
     return c.json({ success: true, data });
   } catch (error) {
+    if (error instanceof ValidationError) {
+      return c.json({ success: false, message: error.message }, 400);
+    }
     console.error("getSnapshot error:", error);
     return c.json({ success: false, message: "Lỗi khi lấy đơn hàng" }, 500);
   }

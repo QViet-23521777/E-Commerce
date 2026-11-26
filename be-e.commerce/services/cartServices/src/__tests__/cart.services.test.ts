@@ -133,3 +133,11 @@ test("concurrent mergeCart calls do not lose quantities", async () => {
   const view = await getCart("u1");
   assert.equal(view.items.find((i) => i.productId === "p1")!.qty, 2);
 });
+
+test("non-finite qty and price are stored as numbers", async () => {
+  await replaceCart("u1", [{ productId: "p1", qty: "1e400", price: "1e400" }, { productId: "p2", price: 1e20 }], null);
+  const items = (await getCart("u1")).items;
+  assert.equal(items[0].qty, 1);
+  assert.equal(items[0].price, 0);
+  assert.equal(items[1].price, Number.MAX_SAFE_INTEGER);
+});

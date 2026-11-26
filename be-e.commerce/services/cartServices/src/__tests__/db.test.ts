@@ -28,3 +28,10 @@ test("order_snapshots rejects a negative total", async () => {
     getDb().insert(orderSnapshots).values({ userId: "u1", orderId: "o1", total: -1 }),
   );
 });
+
+test("pool sets statement and lock timeouts", async () => {
+  const r = await getDb().execute(
+    sql`select current_setting('statement_timeout') as s, current_setting('lock_timeout') as l`,
+  );
+  assert.deepEqual(r.rows[0], { s: "10s", l: "5s" });
+});

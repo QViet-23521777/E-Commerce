@@ -1,6 +1,8 @@
 import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { carts, CartItem, orderSnapshots } from "../db/schema";
+import { guardDb, hasNul } from "../db/pgErrors";
+import { ValidationError } from "../utils/text";
 
 type ICartItem = CartItem;
 
@@ -13,16 +15,28 @@ const EMPTY: CartView = { items: [], couponCode: null };
 
 // Strip to the known item fields and coerce qty so a malformed client payload
 // can't write junk into the document.
+// Whole number in [min, MAX_SAFE_INTEGER]; non-finite input ("1e400" →
+// Infinity) falls back, since jsonb would store Infinity as null (C1).
+const finiteInt = (v: unknown, fallback: number, min: number) => {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(Math.max(Math.floor(n), min), Number.MAX_SAFE_INTEGER);
+};
+
+const ITEM_TEXT = ["productId", "name", "image", "variant", "inventoryId", "sellerId"] as const;
+
 const sanitizeItem = (raw: any): ICartItem | null => {
   if (!raw || typeof raw.productId !== "string" || !raw.productId.trim()) {
     return null;
   }
-  const qty = Math.max(1, Math.floor(Number(raw.qty) || 1));
+  // Postgres text (and jsonb) rejects NUL: a 400, not a 500 (T2).
+  if (ITEM_TEXT.some((k) => hasNul(raw[k]))) throw new ValidationError("Invalid cart item");
+  const qty = finiteInt(raw.qty, 1, 1);
   return {
     productId: raw.productId,
     name: typeof raw.name === "string" ? raw.name : "",
     image: typeof raw.image === "string" ? raw.image : "",
-    price: Math.max(0, Math.floor(Number(raw.price) || 0)),
+    price: finiteInt(raw.price, 0, 0),
     qty,
     variant: typeof raw.variant === "string" ? raw.variant : undefined,
     inventoryId: typeof raw.inventoryId === "string" ? raw.inventoryId : undefined,
@@ -67,10 +81,15 @@ const toView = (doc: { items: ICartItem[]; couponCode: string | null } | null | 
 };
 
 /** The user's current cart (empty view if none stored yet). */
-export const getCart = async (userId: string): Promise<CartView> => {
+const cleanCoupon = (raw: unknown): string | null => {
+  if (hasNul(raw)) throw new ValidationError("Invalid coupon code");
+  return typeof raw === "string" && raw.trim() ? raw.trim() : null;
+};
+
+export const getCart = guardDb(async (userId: string): Promise<CartView> => {
   const [row] = await getDb().select().from(carts).where(eq(carts.userId, userId)).limit(1);
   return toView(row);
-};
+});
 
 // Insert-or-overwrite the user's single cart row (user_id is unique).
 const upsertCart = async (userId: string, items: ICartItem[], couponCode: string | null) => {
@@ -87,22 +106,21 @@ const upsertCart = async (userId: string, items: ICartItem[], couponCode: string
 };
 
 /** Replace the whole cart with the supplied state. */
-export const replaceCart = async (
+export const replaceCart = guardDb(async (
   userId: string,
   rawItems: any,
   rawCoupon: any,
 ): Promise<CartView> => {
   const items = sanitizeItems(rawItems);
-  const couponCode =
-    typeof rawCoupon === "string" && rawCoupon.trim() ? rawCoupon.trim() : null;
+  const couponCode = cleanCoupon(rawCoupon);
   return toView(await upsertCart(userId, items, couponCode));
-};
+});
 
 /** Clear the cart (items + coupon). */
-export const clearCart = async (userId: string): Promise<CartView> => {
+export const clearCart = guardDb(async (userId: string): Promise<CartView> => {
   await upsertCart(userId, [], null);
   return { ...EMPTY };
-};
+});
 
 /**
  * Merge a set of local (guest) items into the account's stored cart, summing
@@ -110,14 +128,13 @@ export const clearCart = async (userId: string): Promise<CartView> => {
  * guest never loses what they added before signing in. The incoming coupon
  * only fills an empty slot — an existing account coupon wins.
  */
-export const mergeCart = async (
+export const mergeCart = guardDb(async (
   userId: string,
   rawItems: any,
   rawCoupon: any,
 ): Promise<CartView> => {
   const incoming = sanitizeItems(rawItems);
-  const incomingCoupon =
-    typeof rawCoupon === "string" && rawCoupon.trim() ? rawCoupon.trim() : null;
+  const incomingCoupon = cleanCoupon(rawCoupon);
 
   // Read-modify-write in one transaction with the cart row locked, so two
   // concurrent merges (e.g. login in two tabs) can't overwrite each other.
@@ -152,7 +169,7 @@ export const mergeCart = async (
     return updated;
   });
   return toView(row);
-};
+});
 
 // ── Order snapshots ──────────────────────────────────────────────────────────
 
@@ -172,9 +189,14 @@ export type SnapshotInput = {
 const money = (v: unknown) =>
   Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.floor(Number(v) || 0)));
 
-export const saveSnapshot = async (userId: string, input: SnapshotInput) => {
+export const saveSnapshot = guardDb(async (userId: string, input: SnapshotInput) => {
+  if (hasNul(input.orderId)) throw new ValidationError("Invalid orderId");
   const orderId = String(input.orderId || "").trim();
   if (!orderId) return null;
+  if (hasNul(input.couponCode)) throw new ValidationError("Invalid coupon code");
+  // Was String(5) → "5": a non-string coupon is not a coupon (T7).
+  const couponCode =
+    typeof input.couponCode === "string" && input.couponCode ? input.couponCode : null;
   const fields = {
     items: sanitizeItems(input.items),
     subtotal: money(input.subtotal),
@@ -184,7 +206,7 @@ export const saveSnapshot = async (userId: string, input: SnapshotInput) => {
   };
   const [row] = await getDb()
     .insert(orderSnapshots)
-    .values({ userId, orderId, ...fields, couponCode: input.couponCode || null })
+    .values({ userId, orderId, ...fields, couponCode })
     .onConflictDoUpdate({
       target: [orderSnapshots.userId, orderSnapshots.orderId],
       set: {
@@ -197,9 +219,11 @@ export const saveSnapshot = async (userId: string, input: SnapshotInput) => {
     })
     .returning();
   return row;
-};
+});
 
-export const getSnapshot = async (userId: string, orderId: string) => {
+export const getSnapshot = guardDb(async (userId: string, orderId: string) => {
+  // A NUL id can never match a row.
+  if (hasNul(orderId)) return null;
   const [row] = await getDb()
     .select()
     .from(orderSnapshots)
@@ -222,4 +246,4 @@ export const getSnapshot = async (userId: string, orderId: string) => {
     method: row.method,
     createdAt: row.createdAt,
   };
-};
+});

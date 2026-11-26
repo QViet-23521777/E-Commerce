@@ -40,3 +40,39 @@ test("snapshot POST without body still answers 200 and GET of an unknown order a
   const missing = await app.request("/api/cart/orders/NOPE/snapshot", { headers: user });
   assert.equal(missing.status, 404);
 });
+
+const send = (method: string, url: string, body: unknown) =>
+  app.request(url, { method, headers: user, body: JSON.stringify(body) });
+const snap = { items: [{ productId: "p1", qty: 1, price: 5 }], subtotal: 5, discount: 0, total: 5, method: "wallet" };
+
+test("snapshot round-trips createdAt and couponCode over HTTP", async () => {
+  assert.equal((await send("POST", "/api/cart/orders/o1/snapshot", { ...snap, couponCode: "FROST10" })).status, 200);
+  const body: any = await (await app.request("/api/cart/orders/o1/snapshot", { headers: user })).json();
+  assert.equal(body.data.couponCode, "FROST10");
+  assert.match(body.data.createdAt, /^\d{4}-\d{2}-\d{2}T/);
+});
+
+test("non-string snapshot couponCode is stored as null", async () => {
+  await send("POST", "/api/cart/orders/o2/snapshot", { ...snap, couponCode: 5 });
+  const body: any = await (await app.request("/api/cart/orders/o2/snapshot", { headers: user })).json();
+  assert.ok(!("couponCode" in body.data), JSON.stringify(body.data));
+});
+
+test("rejects NUL in cart items", async () => {
+  const res = await send("PUT", "/api/cart", { items: [{ productId: "p1", name: "a\u0000b", qty: 1 }] });
+  assert.equal(res.status, 400);
+  assert.equal(((await res.json()) as any).message, "Invalid cart item");
+});
+
+test("rejects NUL in snapshot orderId and couponCode", async () => {
+  const bad = await send("POST", "/api/cart/orders/o%00/snapshot", snap);
+  assert.equal(bad.status, 400);
+  const coupon = await send("POST", "/api/cart/orders/o3/snapshot", { ...snap, couponCode: "F\u0000" });
+  assert.equal(coupon.status, 400);
+  assert.equal(((await coupon.json()) as any).message, "Invalid coupon code");
+});
+
+test("accepts cart item names longer than 256 characters", async () => {
+  const res = await send("PUT", "/api/cart", { items: [{ productId: "p1", name: "x".repeat(400), qty: 1 }] });
+  assert.equal(res.status, 200);
+});
