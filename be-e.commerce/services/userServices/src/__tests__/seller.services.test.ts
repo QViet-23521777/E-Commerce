@@ -1,6 +1,7 @@
 import { USER_TABLES, resetTables, setupTestDb, teardownTestDb } from "./helpers/db";
 
-import { after, before, beforeEach, test } from "node:test";
+import { after, before, beforeEach, mock, test } from "node:test";
+import * as roleServices from "../services/role.services";
 import assert from "node:assert/strict";
 import { eq } from "drizzle-orm";
 import { getDb } from "../db/client";
@@ -80,6 +81,22 @@ test("verifySeller rejects a missing otp when none is stored", async () => {
     await assert.rejects(verifySeller(user.id, otp as any), { message: "INVALID_OTP" });
   }
   assert.equal(await getRoleName((await row(user.id)).roleId), "user");
+});
+
+test("verifySeller answers USER_NOT_FOUND when the user is deleted mid-call", async () => {
+  const user = await newUser();
+  const { otp } = await createSellerAccount({ userId: user.id, address: "A", phone: "P" });
+  // Delete the account after verifySeller has loaded it but before its transaction.
+  const realGetRoleId = roleServices.getRoleId;
+  const spy = mock.method(roleServices, "getRoleId", async (...args: Parameters<typeof realGetRoleId>) => {
+    await getDb().delete(users).where(eq(users.id, user.id));
+    return realGetRoleId(...args);
+  });
+  try {
+    await assert.rejects(verifySeller(user.id, otp), { message: "USER_NOT_FOUND" });
+  } finally {
+    spy.mock.restore();
+  }
 });
 
 test("profile view keeps the Mongo shape", async () => {

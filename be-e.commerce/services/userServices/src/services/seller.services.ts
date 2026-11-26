@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { eq, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
-import { guardDb } from "../db/pgErrors";
+import { guardDb, isForeignKeyViolation } from "../db/pgErrors";
 import { SavedAddress, userProfiles, users } from "../db/schema";
 import { JwtService } from "../utils/jwtService";
 import { getRoleId, getRoleName } from "./role.services";
@@ -96,16 +96,26 @@ export const verifySeller = guardDb(async (userId: string, otp: string) => {
   const tokens = JwtService.generateTokenPair({ userId: user.id, email: user.email, role: "seller" });
 
   // was findOne → create profile (could race into two, B2) + user.save()
-  await getDb().transaction(async (tx) => {
-    await ensureProfile(user.id, tx);
-    await tx
-      .update(users)
-      .set({ roleId: sellerRoleId, otp: null, refreshToken: tokens.refreshToken, updatedAt: sql`now()` })
-      .where(eq(users.id, user.id));
-  });
-
-  const profile = await findProfile(user.id);
-  return { userProfile: toProfileView(profile!, await listWishlist(user.id)), tokens };
+  try {
+    return await getDb().transaction(async (tx) => {
+      await ensureProfile(user.id, tx);
+      const updated = await tx
+        .update(users)
+        .set({ roleId: sellerRoleId, otp: null, refreshToken: tokens.refreshToken, updatedAt: sql`now()` })
+        .where(eq(users.id, user.id))
+        .returning({ id: users.id });
+      // Account deleted since we loaded it.
+      if (updated.length === 0) throw new Error("USER_NOT_FOUND");
+      // Read the profile in the same transaction so it cannot vanish in between.
+      const [profile] = await tx.select().from(userProfiles).where(eq(userProfiles.userId, user.id)).limit(1);
+      if (!profile) throw new Error("USER_PROFILE_NOT_FOUND");
+      return { userProfile: toProfileView(profile, await listWishlist(user.id, tx)), tokens };
+    });
+  } catch (err) {
+    // ensureProfile's FK fails when the user was deleted mid-call.
+    if (isForeignKeyViolation(err)) throw new Error("USER_NOT_FOUND");
+    throw err;
+  }
 });
 
 export const getSellerProfile = guardDb(async (userId: string) => {
