@@ -191,7 +191,8 @@ export const handleBuyProductByList = async (c: Context) => {
       );
     }
     for (const item of items) {
-      if (!item.inventoryId || item.quantity === undefined) {
+      // items: [null] used to throw a TypeError → 500 (I1).
+      if (!item || typeof item !== "object" || !item.inventoryId || item.quantity === undefined) {
         return c.json(
           {
             success: false,
@@ -230,7 +231,8 @@ export const handleCheckInventory = async (c: Context) => {
       );
     }
     for (const item of items) {
-      if (!item.inventoryId || item.quantity === undefined) {
+      // items: [null] used to throw a TypeError → 500 (I1).
+      if (!item || typeof item !== "object" || !item.inventoryId || item.quantity === undefined) {
         return c.json(
           {
             success: false,
@@ -289,7 +291,8 @@ export const handleRestoreInventoryByList = async (c: Context) => {
       );
     }
     for (const item of items) {
-      if (!item.inventoryId || item.quantity === undefined) {
+      // items: [null] used to throw a TypeError → 500 (I1).
+      if (!item || typeof item !== "object" || !item.inventoryId || item.quantity === undefined) {
         return c.json(
           {
             success: false,

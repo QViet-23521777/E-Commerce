@@ -49,12 +49,35 @@ test("ping times out after 3 s when connect hangs", async () => {
   assert.ok(Date.now() - started < 4500);
 });
 
-test("ping always disconnects the admin client", async () => {
+const waitFor = async (cond: () => boolean, ms = 2000) => {
+  const end = Date.now() + ms;
+  while (!cond() && Date.now() < end) await new Promise((r) => setTimeout(r, 20));
+};
+
+test("ping disconnects the admin client after answering", async () => {
   const ok = fakeAdmin();
   await kafkaConsumerService.ping();
+  await waitFor(() => ok.disconnect === 1);
   assert.equal(ok.disconnect, 1);
+});
 
-  const hung = fakeAdmin(() => new Promise(() => {}));
-  await kafkaConsumerService.ping().catch(() => {});
-  assert.equal(hung.disconnect, 1);
+// I2: disconnecting while connect is still pending left a connection that
+// completes late open. Close it once connect settles.
+test("a late connect is disconnected", async () => {
+  let connectedAt = 0;
+  const calls = fakeAdmin(async () => {
+    await new Promise((r) => setTimeout(r, 3200));
+    connectedAt = Date.now();
+  });
+  let disconnectedAt = 0;
+  const admin = svc.pingKafka.admin();
+  const realDisconnect = admin.disconnect;
+  admin.disconnect = async () => {
+    disconnectedAt = Date.now();
+    return realDisconnect();
+  };
+  await assert.rejects(kafkaConsumerService.ping(), { message: "Kafka ping timeout" });
+  await waitFor(() => calls.disconnect === 1, 1500);
+  assert.equal(calls.disconnect, 1);
+  assert.ok(connectedAt > 0 && disconnectedAt >= connectedAt, "disconnect only after the late connect resolved");
 });

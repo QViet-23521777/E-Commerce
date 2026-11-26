@@ -12,6 +12,7 @@ import {
   buyProductByList,
   createInventory,
   getInventoryBySellerId,
+  restoreInventory,
   restoreInventoryByList,
 } from "../services/inventory.services";
 import {
@@ -113,4 +114,14 @@ test("createInventory requires a seller id", async () => {
     await assert.rejects(createInventory(sellerId as any, "x", p.id, 1), { message: "Missing required fields" });
   }
   assert.equal((await getDb().select().from(inventories)).length, 0);
+});
+
+test("a restore that would overflow quantity is rejected", async () => {
+  const a = await makeInventory((await makeProduct()).id, "s1", 2147483600);
+  await assert.rejects(restoreInventoryByList([{ inventoryId: a.id, quantity: 100 }]), { message: "Invalid quantity" });
+  assert.equal(await qty(a.id), 2147483600);
+  await assert.rejects(restoreInventory(a.id, 100), { message: "Invalid quantity" });
+  assert.equal(await qty(a.id), 2147483600);
+  // A missing listing still answers "not found".
+  await assert.rejects(restoreInventory("01a21739-0000-7000-8000-000000000000", 1), { message: "Inventory not found" });
 });

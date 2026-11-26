@@ -86,3 +86,11 @@ test("search with NUL returns no items", async () => {
   assert.equal(res.status, 200);
   assert.deepEqual((await json(res)).items, []);
 });
+
+test("null items are rejected with 400", async () => {
+  for (const url of ["/api/inventory/restore/batch", "/api/inventory/buy/batch", "/api/inventory/check"]) {
+    const res = await post(url, { items: [null] });
+    assert.equal(res.status, 400, url);
+    assert.equal((await json(res)).message, "Mỗi item phải có inventoryId và quantity", url);
+  }
+});

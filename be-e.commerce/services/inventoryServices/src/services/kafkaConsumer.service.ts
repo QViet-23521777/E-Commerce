@@ -76,9 +76,10 @@ class KafkaConsumerService {
   async ping(): Promise<string> {
     const admin = this.pingKafka.admin();
     let timer: NodeJS.Timeout | undefined;
+    const conn = admin.connect().then(() => admin.describeCluster());
     try {
       await Promise.race([
-        admin.connect().then(() => admin.describeCluster()),
+        conn,
         new Promise<never>((_, reject) => {
           timer = setTimeout(() => reject(new Error("Kafka ping timeout")), PING_TIMEOUT_MS);
         }),
@@ -89,7 +90,11 @@ class KafkaConsumerService {
       throw error;
     } finally {
       clearTimeout(timer);
-      await admin.disconnect().catch(() => {});
+      // Close only once connect has settled: disconnecting while it is still
+      // pending left a connection that completes late open (I2).
+      void conn
+        .catch(() => {})
+        .finally(() => admin.disconnect().catch(() => {}));
     }
   }
 }

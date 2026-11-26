@@ -122,15 +122,21 @@ const decrement = async (db: Conn, inventoryId: string, qty: number) => {
   return row ?? null;
 };
 
+const INT4_MAX = 2147483647;
+
 const increment = async (db: Conn, inventoryId: string, qty: number) => {
   if (!isUuid(inventoryId)) return null;
-  // was findByIdAndUpdate(id, { $inc: { quantity: q } })
+  // was findByIdAndUpdate(id, { $inc: { quantity: q } }). The guard keeps the
+  // sum inside the integer column: overflow used to fail as 22003 → 500 (I1).
   const [row] = await db
     .update(inventories)
     .set({ quantity: sql`${inventories.quantity} + ${qty}`, updatedAt: sql`now()` })
-    .where(eq(inventories.id, inventoryId))
+    .where(and(eq(inventories.id, inventoryId), sql`${inventories.quantity} <= ${INT4_MAX - qty}`))
     .returning();
-  return row ?? null;
+  if (row) return row;
+  // No row updated: either the listing is missing or the sum would overflow.
+  if (await findRow(inventoryId, db)) throw new Error("Invalid quantity");
+  return null;
 };
 
 export const buyProduct = guardDb(async (inventoryId: string, quantity: number) => {
