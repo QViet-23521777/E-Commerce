@@ -4,6 +4,18 @@ import { Product, PProduct, ProductSchema } from "../models/product.model";
 import Inventory from "../models/inventory.model";
 import { redisService } from "./redis.service";
 import { PipelineStage, Types } from "mongoose";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { getDb } from "../db/client";
+import { guardDb, isUuid } from "../db/pgErrors";
+import { PRODUCT_STATUSES, ProductStatus, inventories, products } from "../db/schema";
+import { loadReviews, toProductView, toPublicReview, withReviews } from "./product.view";
+
+/** Lower-case, accent-stripped text used for the `normalize` column and search. */
+export const normalizeQuery = (s: unknown) =>
+  String(s ?? "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase();
 const track: {
   price: number;
   sale: number;
@@ -75,58 +87,40 @@ export const createProduct = async (
     imageUrl = placeholderImage(name);
   }
 
-  const normalize = name
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
-
-  const product = await Product.create({
-    name,
-    normalize,
-    description,
-    price,
-    imageUrl,
-    type,
-    point,
-    ...(sale !== undefined && { sale }),
-    ...(numPurchases !== undefined && { numPurchases }),
-  });
-
-  return product;
+  // was Product.create({ \u2026 })
+  return guardDb(async () => {
+    const [row] = await getDb()
+      .insert(products)
+      .values({
+        name,
+        normalize: normalizeQuery(name),
+        description,
+        // VND has no fractions (B7); integer columns get whole numbers.
+        price: Math.round(Number(price) || 0),
+        imageUrl,
+        type,
+        point: Math.trunc(Number(point) || 0),
+        ...(sale !== undefined && { sale: Number(sale) || 0 }),
+        ...(numPurchases !== undefined && { numPurchases: Math.trunc(Number(numPurchases) || 0) }),
+      })
+      .returning();
+    return toProductView(row, []);
+  })();
 };
 
-export const getProductById = async (productId: string) => {
-  const product = await Product.findOne({
-    _id: productId,
-    status: "approved",
-  }).lean();
-  if (!product) throw new Error("Product does not exists");
-  // Hide moderated reviews from the storefront, but stamp each surviving review
-  // with its original array position so the client can address it (report) even
-  // though the list has gaps.
-  const reviews = ((product.reviews ?? []) as ReviewEntry[])
-    .map((r, index) => ({ r, index }))
-    .filter(({ r }) => !r.hidden)
-    .map(({ r, index }) => ({
-      author: r.author,
-      rating: r.rating,
-      text: r.text,
-      date: r.date,
-      reply: r.reply ?? null,
-      index,
-    }));
-  return { ...product, reviews };
-};
-
-export const getTopByField = async (field: string, value: unknown) => {
-  const exist = await Product.exists({ field: { $exist: true } });
-  if (!exist) throw new Error("Field does not exists");
-  const rs = await Product.find({ [field]: value })
-    .sort({ field: -1 })
-    .limit(10);
-  if (!rs.length) throw new Error(`Field "${field}" does not exist`);
-  return rs;
-};
+export const getProductById = guardDb(async (productId: string) => {
+  // was Product.findOne({ _id, status: "approved" }); a non-uuid id cannot exist.
+  if (!isUuid(productId)) throw new Error("Product does not exists");
+  const [row] = await getDb()
+    .select()
+    .from(products)
+    .where(and(eq(products.id, productId), eq(products.status, "approved")))
+    .limit(1);
+  if (!row) throw new Error("Product does not exists");
+  // Moderated (hidden) reviews never reach the storefront; each keeps its id.
+  const reviews = await loadReviews([row.id], { visibleOnly: true });
+  return toProductView(row, (reviews.get(row.id) ?? []).map(toPublicReview));
+});
 
 export const getTopProductPurchases = async (
   limit: number = 10,
@@ -767,26 +761,28 @@ export const trackingWithoutData = async (
   };
 };
 
-export const listProductsByStatus = async (
-  status: string = "pending",
-  limit: number = 50,
-) => {
-  const products = await Product.find({ status })
-    .sort({ createdAt: -1 })
-    .limit(limit)
-    .lean();
-  const ids = products.map((p) => p._id);
-  const invs = await Inventory.find({ productId: { $in: ids } })
-    .select("productId sellerId")
-    .lean();
-  const sellerByProduct = new Map(
-    invs.map((i) => [String(i.productId), String(i.sellerId)]),
-  );
-  return products.map((p) => ({
-    ...p,
-    sellerId: sellerByProduct.get(String(p._id)) ?? null,
-  }));
-};
+export const listProductsByStatus = guardDb(async (status: string = "pending", limit: number = 50) => {
+  const take = Math.min(Math.max(Math.trunc(Number(limit)) || 50, 1), 200);
+  if (!(PRODUCT_STATUSES as readonly string[]).includes(status)) return [];
+  // was find({ status }).sort({ createdAt: -1 }).limit(limit)
+  const rows = await getDb()
+    .select()
+    .from(products)
+    .where(eq(products.status, status as ProductStatus))
+    .orderBy(desc(products.createdAt), desc(products.id))
+    .limit(take);
+  if (rows.length === 0) return [];
+  // One query for the page's sellers: the first listing of each product.
+  const listings = await getDb()
+    .select({ productId: inventories.productId, sellerId: inventories.sellerId })
+    .from(inventories)
+    .where(inArray(inventories.productId, rows.map((r) => r.id)))
+    .orderBy(asc(inventories.createdAt), asc(inventories.id));
+  const sellerByProduct = new Map<string, string>();
+  for (const l of listings) if (!sellerByProduct.has(l.productId)) sellerByProduct.set(l.productId, l.sellerId);
+  const views = await withReviews(rows);
+  return views.map((v) => ({ ...v, sellerId: sellerByProduct.get(v._id) ?? null }));
+});
 
 // Recompute a product's aggregate rating from its NON-hidden reviews. Used by
 // both the add-review and moderation paths so a hidden review never skews the
@@ -978,14 +974,16 @@ export const listReportedReviews = async (): Promise<SellerReviewRow[]> => {
 };
 
 // Catalog counts by moderation status — feeds the admin dashboard headline stats.
-export const getProductStats = async () => {
-  const rows = await Product.aggregate<{ _id: string; count: number }>([
-    { $group: { _id: "$status", count: { $sum: 1 } } },
-  ]);
+export const getProductStats = guardDb(async () => {
+  // was aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }])
+  const rows = await getDb()
+    .select({ status: products.status, count: sql<number>`count(*)::int` })
+    .from(products)
+    .groupBy(products.status);
   const byStatus: Record<string, number> = {};
   let total = 0;
   for (const r of rows) {
-    byStatus[r._id] = r.count;
+    byStatus[r.status] = r.count;
     total += r.count;
   }
   return {
@@ -994,21 +992,24 @@ export const getProductStats = async () => {
     approved: byStatus.approved ?? 0,
     rejected: byStatus.rejected ?? 0,
   };
-};
+});
 
-export const setProductStatus = async (
-  productId: string,
-  status: string,
-  reason?: string,
-) => {
-  if (!["approved", "rejected", "pending"].includes(status)) {
+export const setProductStatus = guardDb(async (productId: string, status: string, reason?: string) => {
+  if (!(PRODUCT_STATUSES as readonly string[]).includes(status)) {
     throw new Error("INVALID_STATUS");
   }
-  const update: Record<string, unknown> = { status };
-  update.rejectionReason = status === "rejected" ? reason ?? "" : undefined;
-  const product = await Product.findByIdAndUpdate(productId, update, {
-    new: true,
-  });
-  if (!product) throw new Error("Product does not exists");
-  return product;
-};
+  if (!isUuid(productId)) throw new Error("Product does not exists");
+  // was findByIdAndUpdate(id, { status, rejectionReason }, { new: true })
+  const [row] = await getDb()
+    .update(products)
+    .set({
+      status: status as ProductStatus,
+      // A reason only makes sense while rejected; otherwise the key disappears.
+      rejectionReason: status === "rejected" ? String(reason ?? "") : null,
+      updatedAt: sql`now()`,
+    })
+    .where(eq(products.id, productId))
+    .returning();
+  if (!row) throw new Error("Product does not exists");
+  return (await withReviews([row]))[0];
+});
