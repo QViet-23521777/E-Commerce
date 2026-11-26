@@ -59,6 +59,10 @@ test("inventory routes answer 400/404/409 instead of 500", async () => {
 
   const dup = await post("/api/inventory", { name: "again", productId: p.id, quantity: 2, sellerId: "s1" });
   assert.equal(dup.status, 409);
+
+  const other = await makeProduct();
+  const noSeller = await post("/api/inventory", { name: "x", productId: other.id, quantity: 2 });
+  assert.equal(noSeller.status, 400);
 });
 
 test("rejects NUL and non-string review text", async () => {

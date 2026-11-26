@@ -50,12 +50,22 @@ const findRow = async (inventoryId: unknown, db: Conn = getDb()) => {
 
 export const createInventory = async (sellerId: string, name: string, productId: string, quantity: number) => {
   try {
+    // Mongo's `required` rejected a missing seller; String(undefined) would store "undefined".
+    if (typeof sellerId !== "string" || !sellerId.trim() || sellerId.includes("\u0000")) {
+      throw new Error("Missing required fields");
+    }
     if (!isUuid(productId)) throw new Error("Product does not exists");
     const qty = assertQty(quantity, true);
     // was new Inventory({ … }).save()
     const [row] = await getDb()
       .insert(inventories)
-      .values({ name: normalizeQuery(name), sellerId: String(sellerId), productId, quantity: qty })
+      .values({
+        // NUL bytes cannot be stored in text; drop them from the display name.
+        name: normalizeQuery(String(name ?? "").replace(/\u0000/g, "")),
+        sellerId,
+        productId,
+        quantity: qty,
+      })
       .returning();
     return toCreatedView(row);
   } catch (err) {
@@ -78,6 +88,8 @@ const withProducts = async (rows: InventoryRow[]) => {
 };
 
 export const getInventoryBySellerId = guardDb(async (sellerId: string) => {
+  // A NUL byte can't be a stored seller id (and would make Postgres throw).
+  if (String(sellerId ?? "").includes("\u0000")) return [];
   const rows = await getDb()
     .select()
     .from(inventories)
@@ -128,11 +140,28 @@ export const buyProduct = guardDb(async (inventoryId: string, quantity: number) 
 });
 
 /**
+ * Validated batch, one entry per listing (repeats summed) in inventoryId order.
+ * Every transaction then locks rows in the same order, so two orders holding
+ * the same listings in opposite order can no longer deadlock (40P01 → 500).
+ */
+const lockOrder = (items: Item[]) => {
+  const byId = new Map<string, number>();
+  for (const i of items) {
+    const q = assertQty(i?.quantity);
+    const id = String(i?.inventoryId ?? "");
+    byId.set(id, (byId.get(id) ?? 0) + q);
+  }
+  return [...byId.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([inventoryId, quantity]) => ({ inventoryId, quantity: assertQty(quantity) }));
+};
+
+/**
  * B5: the whole batch in ONE transaction — if any item is short, everything
  * rolls back (was item-by-item with a hand-written "restore" on failure).
  */
 export const buyProductByList = guardDb(async (items: Item[]) => {
-  const list = items.map((i) => ({ inventoryId: i.inventoryId, quantity: assertQty(i.quantity) }));
+  const list = lockOrder(items);
   return getDb().transaction(async (tx) => {
     const results = [];
     for (const item of list) {
@@ -145,7 +174,7 @@ export const buyProductByList = guardDb(async (items: Item[]) => {
 });
 
 export const restoreInventoryByList = guardDb(async (items: Item[]) => {
-  const list = items.map((i) => ({ inventoryId: i.inventoryId, quantity: assertQty(i.quantity) }));
+  const list = lockOrder(items);
   // Atomic too: a missing listing leaves every other one untouched.
   return getDb().transaction(async (tx) => {
     const results = [];

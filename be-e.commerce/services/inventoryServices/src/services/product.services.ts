@@ -13,6 +13,22 @@ export const normalizeQuery = (s: unknown) =>
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase();
+
+// ─── Input guards: keep client values inside what the columns can hold ───────
+const INT4_MAX = 2147483647;
+const INT4_MIN = -2147483648;
+/** VND amount for a bigint column (B7): whole, 0 … MAX_SAFE_INTEGER. */
+const money = (v: unknown) => Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.round(Number(v) || 0)));
+/** A whole number that fits an integer column. */
+const int4 = (v: unknown) => Math.min(INT4_MAX, Math.max(INT4_MIN, Math.trunc(Number(v) || 0)));
+/** NUL bytes can't be stored in text: drop them from free text the user wrote. */
+const stripNul = (v: unknown) => String(v ?? "").replace(/\u0000/g, "");
+/** Equality on a text column; a NUL-containing value can't match any row. */
+const textEq = (col: AnyPgColumn, v: unknown) => {
+  const s = String(v ?? "");
+  return s.includes("\u0000") ? sql`false` : eq(col, s);
+};
+
 const track: {
   price: number;
   sale: number;
@@ -87,13 +103,13 @@ export const createProduct = async (
         name,
         normalize: normalizeQuery(name),
         description,
-        // VND has no fractions (B7); integer columns get whole numbers.
-        price: Math.round(Number(price) || 0),
+        // VND has no fractions (B7); integer columns get whole numbers in range.
+        price: money(price),
         imageUrl,
         type,
-        point: Math.trunc(Number(point) || 0),
+        point: int4(point),
         ...(sale !== undefined && { sale: Number(sale) || 0 }),
-        ...(numPurchases !== undefined && { numPurchases: Math.trunc(Number(numPurchases) || 0) }),
+        ...(numPurchases !== undefined && { numPurchases: int4(numPurchases) }),
       })
       .returning();
     return toProductView(row, []);
@@ -118,11 +134,13 @@ export const getProductById = guardDb(async (productId: string) => {
 const clampLimit = (n: unknown, fallback: number) =>
   Math.min(Math.max(Math.abs(Math.trunc(Number(n))) || fallback, 1), 100);
 
-// A cursor value we can bind safely: a finite number (whole for integer columns).
+// A cursor value we can bind safely: a finite number (whole and in int4 range
+// for integer columns) — anything else means "no cursor".
 const cursorValue = (v: unknown, integer: boolean): number | undefined => {
   if (v === undefined || v === null || v === "") return undefined;
   const n = Number(v);
-  if (!Number.isFinite(n) || (integer && !Number.isInteger(n))) return undefined;
+  if (!Number.isFinite(n)) return undefined;
+  if (integer && (!Number.isInteger(n) || n > INT4_MAX || n < INT4_MIN)) return undefined;
   return n;
 };
 
@@ -183,7 +201,7 @@ export const getTopByType = guardDb(async (limit: number = 10, lastId: string, t
     .where(
       and(
         approvedOwned(),
-        eq(products.type, String(type ?? "")),
+        textEq(products.type, type),
         isUuid(lastId) ? gt(products.id, lastId) : undefined,
       ),
     )
@@ -352,14 +370,22 @@ export interface SearchOptions {
 }
 
 const finite = (v: unknown) => (v !== undefined && v !== null && Number.isFinite(Number(v)) ? Number(v) : undefined);
+/** A price bound for the bigint column: min rounds up, max rounds down, both clamped. */
+const priceBound = (v: unknown, side: "min" | "max") => {
+  const n = finite(v);
+  if (n === undefined) return undefined;
+  const whole = side === "min" ? Math.ceil(n) : Math.floor(n);
+  return Math.min(Number.MAX_SAFE_INTEGER, Math.max(-Number.MAX_SAFE_INTEGER, whole));
+};
 
 export const searchProductsAdvanced = guardDb(async (opts: SearchOptions) => {
   const page = Math.min(Math.max(1, Math.trunc(Number(opts.page)) || 1), 1_000_000);
   const limit = Math.min(Math.max(1, Math.trunc(Number(opts.limit)) || 12), 48);
   const skip = (page - 1) * limit;
 
-  const minPrice = finite(opts.minPrice);
-  const maxPrice = finite(opts.maxPrice);
+  // price is bigint: 1.5 or 1e20 would be a 22P02/22003 error, so bound first.
+  const minPrice = priceBound(opts.minPrice, "min");
+  const maxPrice = priceBound(opts.maxPrice, "max");
   const minRating = finite(opts.minRating);
   const where = and(
     approvedOwned(),
@@ -368,7 +394,7 @@ export const searchProductsAdvanced = guardDb(async (opts: SearchOptions) => {
       ? sql`(select coalesce(sum(i.quantity), 0) from ${inventories} i where i.product_id = ${products.id}) > 0`
       : undefined,
     typeof opts.q === "string" && opts.q.trim() ? nameContains(opts.q) : undefined,
-    opts.type ? eq(products.type, String(opts.type)) : undefined,
+    opts.type ? textEq(products.type, opts.type) : undefined,
     minPrice !== undefined ? gte(products.price, minPrice) : undefined,
     maxPrice !== undefined ? lte(products.price, maxPrice) : undefined,
     minRating !== undefined ? gte(products.rating, minRating) : undefined,
@@ -776,7 +802,7 @@ export const replyToReview = guardDb(
       : [];
     if (!owns) throw new Error("FORBIDDEN");
 
-    const text = String(body || "").trim();
+    const text = stripNul(body || "").trim();
     if (!text) throw new Error("EMPTY_REPLY");
 
     if (!(await productExists(productId))) throw new Error("Product does not exists");
@@ -842,6 +868,8 @@ const toSellerRow = (r: typeof productReviews.$inferSelect, p: { name: string; i
 // All reviews across the products a seller carries (incl. hidden + reported),
 // each tagged with its product and review id so the seller can reply.
 export const listSellerReviews = guardDb(async (sellerId: string): Promise<SellerReviewRow[]> => {
+  // A NUL byte can't be a stored seller id (and would make Postgres throw).
+  if (String(sellerId ?? "").includes("\u0000")) return [];
   const rows = await getDb()
     .select({ review: productReviews, name: products.name, imageUrl: products.imageUrl })
     .from(productReviews)
@@ -897,7 +925,7 @@ export const setProductStatus = guardDb(async (productId: string, status: string
     .set({
       status: status as ProductStatus,
       // A reason only makes sense while rejected; otherwise the key disappears.
-      rejectionReason: status === "rejected" ? String(reason ?? "") : null,
+      rejectionReason: status === "rejected" ? stripNul(reason) : null,
       updatedAt: sql`now()`,
     })
     .where(eq(products.id, productId))

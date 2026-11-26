@@ -17,7 +17,8 @@ import {
 export const handleCreateInventory = async (c: Context) => {
   try {
     const { name, productId, quantity, sellerId } = await c.req.json();
-    if (!name || !productId || !quantity || !sellerId === undefined) {
+    // Was `!sellerId === undefined` (always false), so a missing seller slipped through.
+    if (!name || !productId || !quantity || !sellerId) {
       return c.json(
         { success: false, message: "Missing required fields" },
         400,
@@ -32,6 +33,9 @@ export const handleCreateInventory = async (c: Context) => {
     return c.json(inventory);
   } catch (error: any) {
     if (error.message === "Invalid quantity") {
+      return c.json({ success: false, message: error.message }, 400);
+    }
+    if (error.message === "Missing required fields") {
       return c.json({ success: false, message: error.message }, 400);
     }
     if (error.message === "Inventory already exists for this product") {
