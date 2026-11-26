@@ -47,9 +47,9 @@ router.get("/stats", handleProductStats);
 // Review replies & moderation (specific routes before the catch-all /:productId)
 router.get("/reviews/seller", handleListSellerReviews);
 router.get("/reviews/reported", handleListReportedReviews);
-router.post("/:productId/reviews/:index/reply", handleReplyToReview);
-router.patch("/:productId/reviews/:index/moderate", handleModerateReview);
-router.post("/:productId/reviews/:index/report", handleReportReview);
+router.post("/:productId/reviews/:reviewId/reply", handleReplyToReview);
+router.patch("/:productId/reviews/:reviewId/moderate", handleModerateReview);
+router.post("/:productId/reviews/:reviewId/report", handleReportReview);
 
 router.patch("/:productId/status", handleSetProductStatus);
 router.post("/:productId/reviews", handleAddReview);

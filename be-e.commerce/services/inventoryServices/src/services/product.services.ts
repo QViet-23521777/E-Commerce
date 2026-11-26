@@ -1,15 +1,11 @@
-import { moveMessagePortToContext } from "node:worker_threads";
 import cloudinary from "../config/cloudinary";
-import { Product, PProduct, ProductSchema } from "../models/product.model";
-import Inventory from "../models/inventory.model";
 import { redisService } from "./redis.service";
-import { PipelineStage, Types } from "mongoose";
 import { and, asc, desc, eq, getTableColumns, gt, gte, ilike, inArray, lt, lte, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
-import { getDb } from "../db/client";
+import { Conn, getDb } from "../db/client";
 import { escapeLike, guardDb, isUuid } from "../db/pgErrors";
-import { PRODUCT_STATUSES, ProductStatus, inventories, products } from "../db/schema";
-import { ProductView, TRACK_SQL, loadReviews, ownedFilter, toProductView, toPublicReview, withReviews } from "./product.view";
+import { PRODUCT_STATUSES, ProductStatus, inventories, productReviews, products } from "../db/schema";
+import { ProductView, Reply, TRACK_SQL, loadReviews, ownedFilter, toProductView, toPublicReview, toReply, toReviewView, withReviews } from "./product.view";
 
 /** Lower-case, accent-stripped text used for the `normalize` column and search. */
 export const normalizeQuery = (s: unknown) =>
@@ -28,11 +24,6 @@ const track: {
   numPurchases: 1.5,
   point: 10,
 };
-
-// Distinct product ids that at least one shop carries in inventory. Used to keep
-// orphan products (no owning shop) off the public storefront / homepage feeds.
-const getOwnedProductIds = async (): Promise<Types.ObjectId[]> =>
-  Inventory.distinct("productId") as Promise<Types.ObjectId[]>;
 
 // Deterministic placeholder used when no usable image is supplied.
 const placeholderImage = (name: string) =>
@@ -88,7 +79,7 @@ export const createProduct = async (
     imageUrl = placeholderImage(name);
   }
 
-  // was Product.create({ \u2026 })
+  // was Product.create({ ... })
   return guardDb(async () => {
     const [row] = await getDb()
       .insert(products)
@@ -698,194 +689,180 @@ export const listProductsByStatus = guardDb(async (status: string = "pending", l
   return views.map((v) => ({ ...v, sellerId: sellerByProduct.get(v._id) ?? null }));
 });
 
-// Recompute a product's aggregate rating from its NON-hidden reviews. Used by
-// both the add-review and moderation paths so a hidden review never skews the
-// average or the count.
-type ReviewEntry = NonNullable<PProduct["reviews"]>[number];
-const recomputeRating = (
-  reviews: ReviewEntry[],
-): { count: number; avg: number } => {
-  const visible = reviews.filter((r) => !r.hidden);
-  const count = visible.length;
-  const avg = count
-    ? visible.reduce((sum, r) => sum + (r.rating || 0), 0) / count
-    : 0;
-  return { count, avg: Math.round(avg * 10) / 10 };
+// Recompute a product's aggregate rating from its NON-hidden reviews (same rule
+// as before: rounded to one decimal). Used by add-review and moderation so a
+// hidden review never skews the average or the count.
+export const recomputeRating = async (tx: Conn, productId: string) => {
+  const [{ count, avg }] = await tx
+    .select({
+      count: sql<number>`count(*)::int`,
+      avg: sql<number>`coalesce(avg(${productReviews.rating}), 0)::float8`,
+    })
+    .from(productReviews)
+    .where(and(eq(productReviews.productId, productId), eq(productReviews.hidden, false)));
+  const rating = Math.round(avg * 10) / 10;
+  await tx
+    .update(products)
+    .set({ numReviews: count, rating, updatedAt: sql`now()` })
+    .where(eq(products.id, productId));
+  return { count, avg: rating };
 };
 
-// Append a buyer review to a product and recompute its aggregate rating. The
-// product already carries an embedded `reviews[]` (seeded data) — this is the
+/** Lock the product row for this transaction, or throw "Product does not exists". */
+const lockProduct = async (tx: Conn, productId: string) => {
+  if (!isUuid(productId)) throw new Error("Product does not exists");
+  const [row] = await tx.select({ id: products.id }).from(products).where(eq(products.id, productId)).for("update");
+  if (!row) throw new Error("Product does not exists");
+};
+
+const productExists = async (productId: string) => {
+  if (!isUuid(productId)) return false;
+  const [row] = await getDb().select({ id: products.id }).from(products).where(eq(products.id, productId)).limit(1);
+  return Boolean(row);
+};
+
+// Append a buyer review to a product and recompute its aggregate rating — the
 // write path the storefront review form posts to.
-export const addReview = async (
-  productId: string,
-  review: { author?: string; rating?: number; text?: string },
-) => {
-  const rating = Math.max(0, Math.min(5, Math.floor(Number(review.rating) || 0)));
-  const entry = {
-    author: String(review.author || "Anonymous").trim() || "Anonymous",
-    rating,
-    text: String(review.text || "").trim(),
-    date: new Date(),
-  };
+export const addReview = guardDb(
+  async (productId: string, review: { author?: string; rating?: number; text?: string }) => {
+    const rating = Math.max(0, Math.min(5, Math.floor(Number(review.rating) || 0)));
+    const author = String(review.author || "Anonymous").trim() || "Anonymous";
+    const text = String(review.text || "").trim();
 
-  const product = await Product.findById(productId);
-  if (!product) throw new Error("Product does not exists");
-
-  product.reviews = [...(product.reviews ?? []), entry];
-  const { count, avg } = recomputeRating(product.reviews);
-  product.numReviews = count;
-  product.rating = avg;
-  await product.save();
-
-  return {
-    rating: product.rating,
-    numReviews: product.numReviews,
-    review: entry,
-  };
-};
+    // was findById → reviews.push → recompute in JS → save()
+    return getDb().transaction(async (tx) => {
+      await lockProduct(tx, productId);
+      const [row] = await tx.insert(productReviews).values({ productId, author, rating, text }).returning();
+      const { count, avg } = await recomputeRating(tx, productId);
+      return {
+        rating: avg,
+        numReviews: count,
+        review: { id: row.id, author: row.author, rating: row.rating, text: row.text, date: row.date },
+      };
+    });
+  },
+);
 
 // ─── REVIEW REPLIES & MODERATION ────────────────────────────────────────────
 export interface SellerReviewRow {
   productId: string;
   productName: string;
   productImage?: string;
-  index: number;
+  // Was `index` (array position); reviews now have their own id (spec §6).
+  id: string;
   author: string;
   rating: number;
   text: string;
   date: Date;
-  reply?: { body: string; author: string; at: Date } | null;
+  reply?: Reply | null;
   hidden: boolean;
   reportedCount: number;
 }
 
+const REVIEW_NOT_FOUND = () => new Error("REVIEW_NOT_FOUND");
+
 // A seller replies to a review on one of their own products. Ownership is
-// verified against the inventory the seller carries (seller's userId === the
-// inventory.sellerId used everywhere else).
-export const replyToReview = async (
-  productId: string,
-  index: number,
-  body: string,
-  sellerId: string,
-) => {
-  const owns = await Inventory.exists({ productId, sellerId });
-  if (!owns) throw new Error("FORBIDDEN");
+// verified against the inventory the seller carries.
+export const replyToReview = guardDb(
+  async (productId: string, reviewId: string, body: string, sellerId: string) => {
+    // was Inventory.exists({ productId, sellerId })
+    const [owns] = isUuid(productId)
+      ? await getDb()
+          .select({ id: inventories.id })
+          .from(inventories)
+          .where(and(eq(inventories.productId, productId), eq(inventories.sellerId, String(sellerId ?? ""))))
+          .limit(1)
+      : [];
+    if (!owns) throw new Error("FORBIDDEN");
 
-  const text = String(body || "").trim();
-  if (!text) throw new Error("EMPTY_REPLY");
+    const text = String(body || "").trim();
+    if (!text) throw new Error("EMPTY_REPLY");
 
-  const product = await Product.findById(productId);
-  if (!product) throw new Error("Product does not exists");
-  const reviews = product.reviews ?? [];
-  if (index < 0 || index >= reviews.length) throw new Error("REVIEW_NOT_FOUND");
+    if (!(await productExists(productId))) throw new Error("Product does not exists");
+    if (!isUuid(reviewId)) throw REVIEW_NOT_FOUND();
 
-  reviews[index].reply = { body: text, author: "Shop", at: new Date() };
-  product.markModified("reviews");
-  await product.save();
-  return reviews[index];
-};
+    // was reviews[index].reply = { … }; save()
+    const [row] = await getDb()
+      .update(productReviews)
+      .set({ replyBody: text, replyAuthor: "Shop", replyAt: sql`now()` })
+      .where(and(eq(productReviews.productId, productId), eq(productReviews.id, reviewId)))
+      .returning();
+    if (!row) throw REVIEW_NOT_FOUND();
+    return toReviewView(row);
+  },
+);
 
 // Admin hides/unhides a review. Unhiding also clears its report flags.
-export const moderateReview = async (
-  productId: string,
-  index: number,
-  hidden: boolean,
-) => {
-  const product = await Product.findById(productId);
-  if (!product) throw new Error("Product does not exists");
-  const reviews = product.reviews ?? [];
-  if (index < 0 || index >= reviews.length) throw new Error("REVIEW_NOT_FOUND");
-
-  reviews[index].hidden = !!hidden;
-  if (!hidden) reviews[index].reportedCount = 0;
-  const { count, avg } = recomputeRating(reviews);
-  product.numReviews = count;
-  product.rating = avg;
-  product.markModified("reviews");
-  await product.save();
-  return reviews[index];
-};
+export const moderateReview = guardDb(async (productId: string, reviewId: string, hidden: boolean) =>
+  getDb().transaction(async (tx) => {
+    await lockProduct(tx, productId);
+    if (!isUuid(reviewId)) throw REVIEW_NOT_FOUND();
+    const [row] = await tx
+      .update(productReviews)
+      .set(hidden ? { hidden: true } : { hidden: false, reportedCount: 0 })
+      .where(and(eq(productReviews.productId, productId), eq(productReviews.id, reviewId)))
+      .returning();
+    if (!row) throw REVIEW_NOT_FOUND();
+    await recomputeRating(tx, productId);
+    return toReviewView(row);
+  }),
+);
 
 // Any buyer can flag a review; this surfaces it in the admin moderation queue.
-export const reportReview = async (productId: string, index: number) => {
-  const product = await Product.findById(productId);
-  if (!product) throw new Error("Product does not exists");
-  const reviews = product.reviews ?? [];
-  if (index < 0 || index >= reviews.length) throw new Error("REVIEW_NOT_FOUND");
+// One atomic UPDATE, so concurrent reports all count (Mongo read-modify-save could lose one).
+export const reportReview = guardDb(async (productId: string, reviewId: string) => {
+  const [row] =
+    isUuid(productId) && isUuid(reviewId)
+      ? await getDb()
+          .update(productReviews)
+          .set({ reportedCount: sql`${productReviews.reportedCount} + 1` })
+          .where(and(eq(productReviews.productId, productId), eq(productReviews.id, reviewId)))
+          .returning({ reportedCount: productReviews.reportedCount })
+      : [];
+  if (row) return { reportedCount: row.reportedCount };
+  if (!(await productExists(productId))) throw new Error("Product does not exists");
+  throw REVIEW_NOT_FOUND();
+});
 
-  reviews[index].reportedCount = (reviews[index].reportedCount || 0) + 1;
-  product.markModified("reviews");
-  await product.save();
-  return { reportedCount: reviews[index].reportedCount };
-};
+const toSellerRow = (r: typeof productReviews.$inferSelect, p: { name: string; imageUrl: string | null }): SellerReviewRow => ({
+  productId: r.productId,
+  productName: p.name,
+  ...(p.imageUrl !== null ? { productImage: p.imageUrl } : {}),
+  id: r.id,
+  author: r.author,
+  rating: r.rating,
+  text: r.text,
+  date: r.date,
+  reply: toReply(r),
+  hidden: r.hidden,
+  reportedCount: r.reportedCount,
+});
 
 // All reviews across the products a seller carries (incl. hidden + reported),
-// each tagged with the product + its stable index so the seller can reply.
-export const listSellerReviews = async (
-  sellerId: string,
-): Promise<SellerReviewRow[]> => {
-  const invs = await Inventory.find({ sellerId }).select("productId").lean();
-  const ids = invs.map((i) => i.productId);
-  if (ids.length === 0) return [];
-
-  const products = await Product.find({ _id: { $in: ids } })
-    .select("name imageUrl reviews")
-    .lean();
-
-  const out: SellerReviewRow[] = [];
-  for (const p of products) {
-    ((p.reviews ?? []) as ReviewEntry[]).forEach((r, index) => {
-      out.push({
-        productId: String(p._id),
-        productName: p.name,
-        productImage: p.imageUrl,
-        index,
-        author: r.author,
-        rating: r.rating,
-        text: r.text,
-        date: r.date,
-        reply: r.reply ?? null,
-        hidden: !!r.hidden,
-        reportedCount: r.reportedCount || 0,
-      });
-    });
-  }
-  out.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-  return out;
-};
+// each tagged with its product and review id so the seller can reply.
+export const listSellerReviews = guardDb(async (sellerId: string): Promise<SellerReviewRow[]> => {
+  const rows = await getDb()
+    .select({ review: productReviews, name: products.name, imageUrl: products.imageUrl })
+    .from(productReviews)
+    .innerJoin(products, eq(products.id, productReviews.productId))
+    .where(
+      sql`exists (select 1 from ${inventories} i where i.product_id = ${productReviews.productId} and i.seller_id = ${String(sellerId ?? "")})`,
+    )
+    .orderBy(desc(productReviews.date), asc(productReviews.id));
+  return rows.map((r) => toSellerRow(r.review, r));
+});
 
 // Reported (or already-hidden) reviews across the whole catalogue — the admin
-// moderation queue.
-export const listReportedReviews = async (): Promise<SellerReviewRow[]> => {
-  const products = await Product.find({
-    $or: [{ "reviews.reportedCount": { $gt: 0 } }, { "reviews.hidden": true }],
-  })
-    .select("name imageUrl reviews")
-    .lean();
-
-  const out: SellerReviewRow[] = [];
-  for (const p of products) {
-    ((p.reviews ?? []) as ReviewEntry[]).forEach((r, index) => {
-      if ((r.reportedCount || 0) > 0 || r.hidden) {
-        out.push({
-          productId: String(p._id),
-          productName: p.name,
-          productImage: p.imageUrl,
-          index,
-          author: r.author,
-          rating: r.rating,
-          text: r.text,
-          date: r.date,
-          reply: r.reply ?? null,
-          hidden: !!r.hidden,
-          reportedCount: r.reportedCount || 0,
-        });
-      }
-    });
-  }
-  out.sort((a, b) => b.reportedCount - a.reportedCount);
-  return out;
-};
+// moderation queue, most reported first.
+export const listReportedReviews = guardDb(async (): Promise<SellerReviewRow[]> => {
+  const rows = await getDb()
+    .select({ review: productReviews, name: products.name, imageUrl: products.imageUrl })
+    .from(productReviews)
+    .innerJoin(products, eq(products.id, productReviews.productId))
+    .where(or(gt(productReviews.reportedCount, 0), eq(productReviews.hidden, true)))
+    .orderBy(desc(productReviews.reportedCount), desc(productReviews.date), asc(productReviews.id));
+  return rows.map((r) => toSellerRow(r.review, r));
+});
 
 // Catalog counts by moderation status — feeds the admin dashboard headline stats.
 export const getProductStats = guardDb(async () => {

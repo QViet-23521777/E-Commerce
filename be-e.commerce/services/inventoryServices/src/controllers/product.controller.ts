@@ -346,10 +346,10 @@ const reviewErrorStatus = (msg: string): number => {
 export const handleReplyToReview = async (c: Context) => {
   try {
     const productId = c.req.param("productId") || "";
-    const index = Number(c.req.param("index"));
+    const reviewId = c.req.param("reviewId") || "";
     const sellerId = c.req.header("x-user-id") || "";
     const body = await c.req.json().catch(() => ({}));
-    const data = await replyToReview(productId, index, body.body, sellerId);
+    const data = await replyToReview(productId, reviewId, body.body, sellerId);
     return c.json({ success: true, data });
   } catch (error: any) {
     const msg = error?.message || "Internal server error";
@@ -360,9 +360,9 @@ export const handleReplyToReview = async (c: Context) => {
 export const handleModerateReview = async (c: Context) => {
   try {
     const productId = c.req.param("productId") || "";
-    const index = Number(c.req.param("index"));
+    const reviewId = c.req.param("reviewId") || "";
     const body = await c.req.json().catch(() => ({}));
-    const data = await moderateReview(productId, index, !!body.hidden);
+    const data = await moderateReview(productId, reviewId, !!body.hidden);
     return c.json({ success: true, data });
   } catch (error: any) {
     const msg = error?.message || "Internal server error";
@@ -373,8 +373,8 @@ export const handleModerateReview = async (c: Context) => {
 export const handleReportReview = async (c: Context) => {
   try {
     const productId = c.req.param("productId") || "";
-    const index = Number(c.req.param("index"));
-    const data = await reportReview(productId, index);
+    const reviewId = c.req.param("reviewId") || "";
+    const data = await reportReview(productId, reviewId);
     return c.json({ success: true, data });
   } catch (error: any) {
     const msg = error?.message || "Internal server error";
