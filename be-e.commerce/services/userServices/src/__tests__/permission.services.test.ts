@@ -71,6 +71,14 @@ test("checkPermission grants and denies by role", async () => {
   assert.equal(await checkPermission(buyer.id, "product:create"), false);
 });
 
+test("checkPermission denies an action Postgres cannot store", async () => {
+  await seedRoles();
+  await seedPermissions();
+  const seller = await userWithRole("seller", "nul@b.c");
+  assert.equal(await checkPermission(seller.id, "product:\u0000create"), false);
+  assert.equal(await checkPermission(seller.id, 5 as any), false);
+});
+
 test("checkPermission guards the user id", async () => {
   await seedRoles();
   await assert.rejects(checkPermission("65f0a1b2c3d4e5f6a7b8c9d0", "product:create"), {
