@@ -1,0 +1,157 @@
+import { INVENTORY_TABLES, resetTables, setupTestDb, teardownTestDb } from "./helpers/db";
+
+import { after, before, beforeEach, test } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { getDb } from "../db/client";
+import { inventories } from "../db/schema";
+import { redisService } from "../services/redis.service";
+import {
+  buyProduct,
+  buyProductByList,
+  checkInventory,
+  createInventory,
+  findInventoriesByName,
+  findInventoryById,
+  getInventoryBySellerId,
+  getShopByProductId,
+  restoreInventory,
+  restoreInventoryByList,
+  updateInventoryQuantity,
+} from "../services/inventory.services";
+import { makeInventory, makeProduct } from "./helpers/fixtures";
+
+before(setupTestDb);
+beforeEach(() => resetTables(...INVENTORY_TABLES));
+after(teardownTestDb);
+after(() => redisService.disconnect());
+
+const qty = async (id: string) =>
+  (await getDb().select({ q: inventories.quantity }).from(inventories).where(eq(inventories.id, id)))[0].q;
+
+test("buyProduct is atomic under contention", async () => {
+  const p = await makeProduct();
+  const inv = await makeInventory(p.id, "s1", 1);
+  const results = await Promise.allSettled([buyProduct(inv.id, 1), buyProduct(inv.id, 1)]);
+  assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+  assert.equal(await qty(inv.id), 0);
+});
+
+test("buyProductByList rolls back the whole batch", async () => {
+  const a = await makeInventory((await makeProduct()).id, "s1", 5);
+  const b = await makeInventory((await makeProduct()).id, "s1", 5);
+  const c = await makeInventory((await makeProduct()).id, "s1", 0);
+  await assert.rejects(
+    buyProductByList([
+      { inventoryId: a.id, quantity: 1 },
+      { inventoryId: b.id, quantity: 1 },
+      { inventoryId: c.id, quantity: 1 },
+    ]),
+    { message: `Insufficient inventory or not found for ${c.id}` },
+  );
+  assert.equal(await qty(a.id), 5);
+  assert.equal(await qty(b.id), 5);
+
+  const ok: any[] = await buyProductByList([{ inventoryId: a.id, quantity: 2 }]);
+  assert.equal(ok[0].quantity, 3);
+  assert.deepEqual(Object.keys(ok[0]), ["_id", "name", "sellerId", "productId", "quantity", "createdAt", "updatedAt"]);
+});
+
+test("bad quantities are rejected", async () => {
+  const inv = await makeInventory((await makeProduct()).id, "s1", 5);
+  for (const q of [-1, 0, 1.5, "x"]) {
+    const items = [{ inventoryId: inv.id, quantity: q as any }];
+    await assert.rejects(buyProduct(inv.id, q as any), { message: "Invalid quantity" });
+    await assert.rejects(buyProductByList(items), { message: "Invalid quantity" });
+    await assert.rejects(restoreInventory(inv.id, q as any), { message: "Invalid quantity" });
+    await assert.rejects(restoreInventoryByList(items), { message: "Invalid quantity" });
+    await assert.rejects(checkInventory(items), { message: "Invalid quantity" });
+  }
+  await assert.rejects(updateInventoryQuantity(inv.id, -1), { message: "Invalid quantity" });
+  await assert.rejects(updateInventoryQuantity(inv.id, 1.5), { message: "Invalid quantity" });
+  assert.equal(await qty(inv.id), 5);
+  const zero: any = await updateInventoryQuantity(inv.id, 0);
+  assert.equal(zero.quantity, 0);
+});
+
+test("restoreInventoryByList is atomic", async () => {
+  const inv = await makeInventory((await makeProduct()).id, "s1", 5);
+  await assert.rejects(
+    restoreInventoryByList([
+      { inventoryId: inv.id, quantity: 2 },
+      { inventoryId: randomUUID(), quantity: 1 },
+    ]),
+    (e: Error) => e.message.startsWith("Inventory not found"),
+  );
+  assert.equal(await qty(inv.id), 5);
+  const back: any = await restoreInventory(inv.id, 3);
+  assert.equal(back.quantity, 8);
+  await assert.rejects(restoreInventory("junk", 1), { message: "Inventory not found" });
+});
+
+test("createInventory enforces one listing per seller and product", async () => {
+  const p = await makeProduct();
+  const created: any = await createInventory("s1", "Điện Thoại", p.id, 3);
+  assert.deepEqual(Object.keys(created), ["name", "sellerId", "productId", "quantity", "_id", "createdAt", "updatedAt"]);
+  assert.equal(created.name, "đien thoai");
+  await assert.rejects(createInventory("s1", "again", p.id, 1), { message: "Inventory already exists for this product" });
+  await assert.rejects(createInventory("s1", "x", randomUUID(), 1), { message: "Product does not exists" });
+  await assert.rejects(createInventory("s1", "x", "junk", 1), { message: "Product does not exists" });
+});
+
+test("views keep the Mongo shape", async () => {
+  const p = await makeProduct({ imageUrl: "https://x/p.png" });
+  const inv = await makeInventory(p.id, "s1", 4);
+
+  const one: any = await findInventoryById(inv.id);
+  assert.deepEqual(Object.keys(one.productId), ["_id", "name", "price", "imageUrl"]);
+  assert.equal(one.productId._id, p.id);
+  assert.deepEqual(Object.keys(one), ["_id", "name", "sellerId", "productId", "quantity", "createdAt", "updatedAt"]);
+
+  const mine: any[] = await getInventoryBySellerId("s1");
+  assert.equal(mine[0].productId._id, p.id);
+  assert.ok(Array.isArray(mine[0].productId.reviews));
+  assert.deepEqual(await getInventoryBySellerId("nobody"), []);
+
+  await assert.rejects(findInventoryById(randomUUID()), { message: "Inventory not found" });
+  await assert.rejects(findInventoryById("65f0a1b2c3d4e5f6a7b8c9d0"), { message: "Inventory not found" });
+});
+
+test("findInventoriesByName matches literally", async () => {
+  const p1 = await makeProduct();
+  const p2 = await makeProduct();
+  await getDb().insert(inventories).values([
+    { productId: p1.id, sellerId: "s1", name: "sale 50% off", quantity: 1 },
+    { productId: p2.id, sellerId: "s1", name: "plain", quantity: 1 },
+  ]);
+  const hit: any[] = await findInventoriesByName("50%");
+  assert.deepEqual(hit.map((i) => i.name), ["sale 50% off"]);
+  await assert.rejects(findInventoriesByName("nothing"), { message: "Inventory not found" });
+});
+
+test("getShopByProductId", async () => {
+  const a = await makeProduct({ numPurchases: 7 });
+  const b = await makeProduct({ numPurchases: 5 });
+  const inv = await makeInventory(a.id, "s1");
+  await makeInventory(b.id, "s1");
+  assert.deepEqual(await getShopByProductId(a.id), {
+    sellerId: "s1",
+    inventoryId: inv.id,
+    productCount: 2,
+    unitsSold: 12,
+  });
+  await assert.rejects(getShopByProductId("junk"), { message: "SHOP_NOT_FOUND" });
+});
+
+test("checkInventory", async () => {
+  const inv = await makeInventory((await makeProduct()).id, "s1", 1);
+  assert.equal(await checkInventory([{ inventoryId: inv.id, quantity: 1 }]), true);
+  await assert.rejects(checkInventory([{ inventoryId: inv.id, quantity: 2 }]), {
+    message: `Insufficient inventory for ${inv.name}`,
+  });
+  const missing = randomUUID();
+  await assert.rejects(checkInventory([{ inventoryId: missing, quantity: 1 }]), {
+    message: `Inventory not found for ${missing}`,
+  });
+});

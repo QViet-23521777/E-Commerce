@@ -31,6 +31,15 @@ export const handleCreateInventory = async (c: Context) => {
     );
     return c.json(inventory);
   } catch (error: any) {
+    if (error.message === "Invalid quantity") {
+      return c.json({ success: false, message: error.message }, 400);
+    }
+    if (error.message === "Inventory already exists for this product") {
+      return c.json({ success: false, message: error.message }, 409);
+    }
+    if (error.message === "Product does not exists") {
+      return c.json({ success: false, message: error.message }, 404);
+    }
     console.error(error);
     return c.json({ success: false, message: "Internal server error" }, 500);
   }
@@ -45,6 +54,9 @@ export const handleGetInventoryBySellerId = async (c: Context) => {
     }
     return c.json(inventories);
   } catch (error: any) {
+    if (error.message === "Invalid quantity") {
+      return c.json({ success: false, message: error.message }, 400);
+    }
     console.error(error);
     return c.json({ success: false, message: "Internal server error" }, 500);
   }
@@ -63,6 +75,9 @@ export const handleUpdateInventoryQuantity = async (c: Context) => {
     const inventory = await updateInventoryQuantity(inventoryId, quantity);
     return c.json(inventory);
   } catch (error: any) {
+    if (error.message === "Invalid quantity") {
+      return c.json({ success: false, message: error.message }, 400);
+    }
     if (error.message === "Inventory not found") {
       return c.json({ success: false, message: error.message }, 404);
     }
@@ -83,6 +98,9 @@ export const handleBuyProduct = async (c: Context) => {
     const inventory = await buyProduct(inventoryId, quantity);
     return c.json(inventory);
   } catch (error: any) {
+    if (error.message === "Invalid quantity") {
+      return c.json({ success: false, message: error.message }, 400);
+    }
     if (error.message === "Inventory not found") {
       return c.json({ success: false, message: error.message }, 404);
     }
@@ -97,6 +115,9 @@ export const handleGetInventoryById = async (c: Context) => {
     const inventory = await findInventoryById(inventoryId);
     return c.json({ success: true, data: inventory }); // ✅
   } catch (error: any) {
+    if (error.message === "Invalid quantity") {
+      return c.json({ success: false, message: error.message }, 400);
+    }
     if (error.message === "Inventory not found") {
       return c.json({ success: false, message: error.message }, 404);
     }
@@ -111,6 +132,9 @@ export const handleSearchInventoriesByName = async (c: Context) => {
     const inventories = await findInventoriesByName(name);
     return c.json(inventories);
   } catch (error: any) {
+    if (error.message === "Invalid quantity") {
+      return c.json({ success: false, message: error.message }, 400);
+    }
     if (error.message === "Inventory not found") {
       return c.json({ success: false, message: error.message }, 404);
     }
@@ -125,6 +149,9 @@ export const handleDeleteInventory = async (c: Context) => {
     await deleteInventory(inventoryId);
     return c.json({ success: true, message: "Inventory deleted successfully" });
   } catch (error: any) {
+    if (error.message === "Invalid quantity") {
+      return c.json({ success: false, message: error.message }, 400);
+    }
     if (error.message === "Inventory not found") {
       return c.json({ success: false, message: error.message }, 404);
     }
@@ -139,6 +166,9 @@ export const handleGetShopByProductId = async (c: Context) => {
     const shop = await getShopByProductId(productId);
     return c.json({ success: true, data: shop });
   } catch (error: any) {
+    if (error.message === "Invalid quantity") {
+      return c.json({ success: false, message: error.message }, 400);
+    }
     if (error.message === "SHOP_NOT_FOUND") {
       return c.json({ success: false, message: error.message }, 404);
     }
@@ -172,6 +202,9 @@ export const handleBuyProductByList = async (c: Context) => {
     const result = await buyProductByList(items);
     return c.json({ success: true, data: result });
   } catch (error: any) {
+    if (error.message === "Invalid quantity") {
+      return c.json({ success: false, message: error.message }, 400);
+    }
     if (
       error.message.includes("Insufficient inventory") ||
       error.message.includes("Inventory not found")
@@ -207,6 +240,9 @@ export const handleCheckInventory = async (c: Context) => {
     await checkInventory(items);
     return c.json({ success: true, message: "Inventory đủ điều kiện" });
   } catch (error: any) {
+    if (error.message === "Invalid quantity") {
+      return c.json({ success: false, message: error.message }, 400);
+    }
     if (
       error.message.includes("Inventory not found") ||
       error.message.includes("Insufficient inventory")
@@ -228,6 +264,9 @@ export const handleRestoreInventory = async (c: Context) => {
     const inventory = await restoreInventory(inventoryId, quantity);
     return c.json({ success: true, data: inventory });
   } catch (error: any) {
+    if (error.message === "Invalid quantity") {
+      return c.json({ success: false, message: error.message }, 400);
+    }
     if (error.message === "Inventory not found") {
       return c.json({ success: false, message: error.message }, 404);
     }
@@ -259,6 +298,9 @@ export const handleRestoreInventoryByList = async (c: Context) => {
     const result = await restoreInventoryByList(items);
     return c.json({ success: true, data: result });
   } catch (error: any) {
+    if (error.message === "Invalid quantity") {
+      return c.json({ success: false, message: error.message }, 400);
+    }
     if (error.message.includes("Inventory not found")) {
       return c.json({ success: false, message: error.message }, 404);
     }

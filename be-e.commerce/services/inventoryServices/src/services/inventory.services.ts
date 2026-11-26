@@ -1,186 +1,233 @@
-import Inventory from "../models/inventory.model";
+import { and, asc, eq, ilike, inArray, sql } from "drizzle-orm";
+import { Conn, getDb } from "../db/client";
+import { escapeLike, guardDb, isForeignKeyViolation, isUniqueViolation, isUuid, rethrowDb } from "../db/pgErrors";
+import { inventories, products } from "../db/schema";
+import { normalizeQuery } from "./product.services";
+import { ProductView, withReviews } from "./product.view";
 
-export const createInventory = async (
-  sellerId: string,
-  name: string,
-  productId: string,
-  quantity: number,
-) => {
-  const normalize = name
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
-  const inventoryData = {
-    name: normalize,
-    sellerId: sellerId,
-    productId: productId,
-    quantity: quantity,
-  };
-  const inventory = new Inventory(inventoryData);
-  await inventory.save();
-  return inventory;
-};
+type InventoryRow = typeof inventories.$inferSelect;
+type Item = { inventoryId: string; quantity: number };
 
-export const getInventoryBySellerId = async (sellerId: string) => {
-  const products = await Inventory.find({ sellerId: sellerId }).populate(
-    "productId",
-  );
-  return products;
-};
-
-export const updateInventoryQuantity = async (
-  inventoryId: string,
-  quantity: number,
-) => {
-  const inventory = await Inventory.findById(inventoryId);
-  if (!inventory) {
-    throw new Error("Inventory not found");
+/**
+ * A stock quantity from a request: a whole number, > 0 (>= 0 when `allowZero`).
+ * Was unchecked — a negative "buy" added stock, a fraction broke the integer column.
+ */
+export const assertQty = (q: unknown, allowZero = false): number => {
+  const n = Number(q);
+  if (typeof q === "boolean" || q === null || q === "" || !Number.isInteger(n) || n < (allowZero ? 0 : 1) || n > 2147483647) {
+    throw new Error("Invalid quantity");
   }
-  inventory.quantity = quantity;
-  await inventory.save();
-  return inventory;
+  return n;
 };
 
-export const buyProduct = async (inventoryId: string, quantity: number) => {
-  const inventory = await Inventory.findOneAndUpdate(
-    { _id: inventoryId, quantity: { $gte: quantity } },
-    { $inc: { quantity: -quantity } },
-    { new: true },
-  );
+/** The listing as Mongo returned a loaded document (minus __v): `_id` first. */
+const toInventoryView = (row: InventoryRow, productId: unknown = row.productId) => ({
+  _id: row.id,
+  name: row.name,
+  sellerId: row.sellerId,
+  productId,
+  quantity: row.quantity,
+  createdAt: row.createdAt,
+  updatedAt: row.updatedAt,
+});
 
-  if (!inventory) {
-    throw new Error("Insufficient inventory or Inventory not found");
+/** A freshly created listing: Mongo emitted the given fields first, then _id and timestamps. */
+const toCreatedView = (row: InventoryRow) => ({
+  name: row.name,
+  sellerId: row.sellerId,
+  productId: row.productId,
+  quantity: row.quantity,
+  _id: row.id,
+  createdAt: row.createdAt,
+  updatedAt: row.updatedAt,
+});
+
+const findRow = async (inventoryId: unknown, db: Conn = getDb()) => {
+  if (!isUuid(inventoryId)) return null;
+  const [row] = await db.select().from(inventories).where(eq(inventories.id, inventoryId)).limit(1);
+  return row ?? null;
+};
+
+export const createInventory = async (sellerId: string, name: string, productId: string, quantity: number) => {
+  try {
+    if (!isUuid(productId)) throw new Error("Product does not exists");
+    const qty = assertQty(quantity, true);
+    // was new Inventory({ … }).save()
+    const [row] = await getDb()
+      .insert(inventories)
+      .values({ name: normalizeQuery(name), sellerId: String(sellerId), productId, quantity: qty })
+      .returning();
+    return toCreatedView(row);
+  } catch (err) {
+    // B8: one listing per (seller, product).
+    if (isUniqueViolation(err)) throw new Error("Inventory already exists for this product");
+    if (isForeignKeyViolation(err)) throw new Error("Product does not exists");
+    return rethrowDb(err);
   }
-
-  return inventory;
 };
 
-export const buyProductByList = async (
-  items: { inventoryId: string; quantity: number }[],
-) => {
-  const results = [];
+/** Listings with their product populated (was .populate("productId")). */
+const withProducts = async (rows: InventoryRow[]) => {
+  if (rows.length === 0) return [];
+  const productRows = await getDb()
+    .select()
+    .from(products)
+    .where(inArray(products.id, [...new Set(rows.map((r) => r.productId))]));
+  const views = new Map<string, ProductView>((await withReviews(productRows)).map((v) => [v._id, v]));
+  return rows.map((r) => toInventoryView(r, views.get(r.productId) ?? null));
+};
 
-  for (const item of items) {
-    const inventory = await Inventory.findOneAndUpdate(
-      { _id: item.inventoryId, quantity: { $gte: item.quantity } },
-      { $inc: { quantity: -item.quantity } },
-      { new: true },
-    );
+export const getInventoryBySellerId = guardDb(async (sellerId: string) => {
+  const rows = await getDb()
+    .select()
+    .from(inventories)
+    .where(eq(inventories.sellerId, String(sellerId ?? "")))
+    .orderBy(asc(inventories.createdAt), asc(inventories.id));
+  return withProducts(rows);
+});
 
-    if (!inventory) {
-      const purchased = results.map((r) => ({
-        inventoryId: r._id.toString(),
-        quantity: items.find((i) => i.inventoryId === r._id.toString())!
-          .quantity,
-      }));
-      await restoreInventoryByList(purchased);
+export const updateInventoryQuantity = guardDb(async (inventoryId: string, quantity: number) => {
+  const qty = assertQty(quantity, true);
+  if (!isUuid(inventoryId)) throw new Error("Inventory not found");
+  const [row] = await getDb()
+    .update(inventories)
+    .set({ quantity: qty, updatedAt: sql`now()` })
+    .where(eq(inventories.id, inventoryId))
+    .returning();
+  if (!row) throw new Error("Inventory not found");
+  return toInventoryView(row);
+});
 
-      throw new Error(
-        `Insufficient inventory or not found for ${item.inventoryId}`,
-      );
+/** One conditional decrement — never below zero, safe under concurrent buyers. */
+const decrement = async (db: Conn, inventoryId: string, qty: number) => {
+  if (!isUuid(inventoryId)) return null;
+  // was findOneAndUpdate({ _id, quantity: { $gte: q } }, { $inc: { quantity: -q } })
+  const [row] = await db
+    .update(inventories)
+    .set({ quantity: sql`${inventories.quantity} - ${qty}`, updatedAt: sql`now()` })
+    .where(and(eq(inventories.id, inventoryId), sql`${inventories.quantity} >= ${qty}`))
+    .returning();
+  return row ?? null;
+};
+
+const increment = async (db: Conn, inventoryId: string, qty: number) => {
+  if (!isUuid(inventoryId)) return null;
+  // was findByIdAndUpdate(id, { $inc: { quantity: q } })
+  const [row] = await db
+    .update(inventories)
+    .set({ quantity: sql`${inventories.quantity} + ${qty}`, updatedAt: sql`now()` })
+    .where(eq(inventories.id, inventoryId))
+    .returning();
+  return row ?? null;
+};
+
+export const buyProduct = guardDb(async (inventoryId: string, quantity: number) => {
+  const row = await decrement(getDb(), inventoryId, assertQty(quantity));
+  if (!row) throw new Error("Insufficient inventory or Inventory not found");
+  return toInventoryView(row);
+});
+
+/**
+ * B5: the whole batch in ONE transaction — if any item is short, everything
+ * rolls back (was item-by-item with a hand-written "restore" on failure).
+ */
+export const buyProductByList = guardDb(async (items: Item[]) => {
+  const list = items.map((i) => ({ inventoryId: i.inventoryId, quantity: assertQty(i.quantity) }));
+  return getDb().transaction(async (tx) => {
+    const results = [];
+    for (const item of list) {
+      const row = await decrement(tx, item.inventoryId, item.quantity);
+      if (!row) throw new Error(`Insufficient inventory or not found for ${item.inventoryId}`);
+      results.push(toInventoryView(row));
     }
-
-    results.push(inventory);
-  }
-
-  return results;
-};
-
-export const restoreInventoryByList = async (
-  items: { inventoryId: string; quantity: number }[],
-) => {
-  const results = [];
-
-  for (const item of items) {
-    const inventory = await Inventory.findByIdAndUpdate(
-      item.inventoryId,
-      { $inc: { quantity: item.quantity } },
-      { new: true },
-    );
-
-    if (!inventory) {
-      throw new Error(`Inventory not found for ${item.inventoryId}`);
-    }
-
-    results.push(inventory);
-  }
-
-  return results;
-};
-
-export const restoreInventory = async (
-  inventoryId: string,
-  quantity: number,
-) => {
-  const inventory = await Inventory.findByIdAndUpdate(
-    inventoryId,
-    { $inc: { quantity: quantity } },
-    { new: true },
-  );
-
-  if (!inventory) {
-    throw new Error("Inventory not found");
-  }
-
-  return inventory;
-};
-
-export const findInventoryById = async (inventoryId: string) => {
-  const inventory = await Inventory.findById(inventoryId).populate(
-    "productId",
-    "price name imageUrl",
-  );
-  if (!inventory) {
-    throw new Error("Inventory not found");
-  }
-  return inventory;
-};
-
-export const findInventoriesByName = async (name: string) => {
-  const inventories = await Inventory.find({
-    name: { $regex: name, $options: "i" },
+    return results;
   });
-  if (!inventories.length) {
-    throw new Error("Inventory not found");
-  }
-  return inventories;
-};
+});
 
-export const checkInventory = async (
-  items: { inventoryId: string; quantity: number }[],
-) => {
+export const restoreInventoryByList = guardDb(async (items: Item[]) => {
+  const list = items.map((i) => ({ inventoryId: i.inventoryId, quantity: assertQty(i.quantity) }));
+  // Atomic too: a missing listing leaves every other one untouched.
+  return getDb().transaction(async (tx) => {
+    const results = [];
+    for (const item of list) {
+      const row = await increment(tx, item.inventoryId, item.quantity);
+      if (!row) throw new Error(`Inventory not found for ${item.inventoryId}`);
+      results.push(toInventoryView(row));
+    }
+    return results;
+  });
+});
+
+export const restoreInventory = guardDb(async (inventoryId: string, quantity: number) => {
+  const row = await increment(getDb(), inventoryId, assertQty(quantity));
+  if (!row) throw new Error("Inventory not found");
+  return toInventoryView(row);
+});
+
+export const findInventoryById = guardDb(async (inventoryId: string) => {
+  const row = await findRow(inventoryId);
+  if (!row) throw new Error("Inventory not found");
+  // was .populate("productId", "price name imageUrl")
+  const [p] = await getDb()
+    .select({ id: products.id, name: products.name, price: products.price, imageUrl: products.imageUrl })
+    .from(products)
+    .where(eq(products.id, row.productId))
+    .limit(1);
+  const product = p
+    ? { _id: p.id, name: p.name, price: p.price, ...(p.imageUrl !== null ? { imageUrl: p.imageUrl } : {}) }
+    : null;
+  return toInventoryView(row, product);
+});
+
+export const findInventoriesByName = guardDb(async (name: string) => {
+  const q = String(name ?? "");
+  // B6: literal match (was an unescaped $regex). NUL can't be stored → no match.
+  const rows = q.includes("\u0000")
+    ? []
+    : await getDb()
+        .select()
+        .from(inventories)
+        .where(ilike(inventories.name, `%${escapeLike(q)}%`))
+        .orderBy(asc(inventories.createdAt), asc(inventories.id));
+  if (!rows.length) throw new Error("Inventory not found");
+  return rows.map((r) => toInventoryView(r));
+});
+
+export const checkInventory = guardDb(async (items: Item[]) => {
   for (const item of items) {
-    const inventory = await Inventory.findById(item.inventoryId);
-    if (!inventory) {
-      throw new Error(`Inventory not found for ${item.inventoryId}`);
-    }
-    if (inventory.quantity < item.quantity) {
-      throw new Error(`Insufficient inventory for ${inventory.name}`);
-    }
+    const qty = assertQty(item.quantity);
+    const row = await findRow(item.inventoryId);
+    if (!row) throw new Error(`Inventory not found for ${item.inventoryId}`);
+    if (row.quantity < qty) throw new Error(`Insufficient inventory for ${row.name}`);
   }
   return true;
-};
+});
 
-export const deleteInventory = async (inventoryId: string) => {
-  const inventory = await Inventory.findById(inventoryId);
-  if (!inventory) {
-    throw new Error("Inventory not found");
-  }
-  await Inventory.findByIdAndDelete(inventoryId);
-  return inventory;
-};
+export const deleteInventory = guardDb(async (inventoryId: string) => {
+  if (!isUuid(inventoryId)) throw new Error("Inventory not found");
+  const [row] = await getDb().delete(inventories).where(eq(inventories.id, inventoryId)).returning();
+  if (!row) throw new Error("Inventory not found");
+  return toInventoryView(row);
+});
 
-export const getShopByProductId = async (productId: string) => {
-  const inv = await Inventory.findOne({ productId });
+export const getShopByProductId = guardDb(async (productId: string) => {
+  if (!isUuid(productId)) throw new Error("SHOP_NOT_FOUND");
+  // was Inventory.findOne({ productId })
+  const [inv] = await getDb()
+    .select()
+    .from(inventories)
+    .where(eq(inventories.productId, productId))
+    .orderBy(asc(inventories.createdAt), asc(inventories.id))
+    .limit(1);
   if (!inv) throw new Error("SHOP_NOT_FOUND");
-  const sellerId = String(inv.sellerId);
-  const sellerInventories = await Inventory.find({ sellerId }).populate(
-    "productId",
-  );
-  const productCount = sellerInventories.length;
-  const unitsSold = sellerInventories.reduce((sum, it) => {
-    const p = it.productId as unknown as { numPurchases?: number } | null;
-    return sum + (p?.numPurchases ?? 0);
-  }, 0);
-  return { sellerId, inventoryId: String(inv._id), productCount, unitsSold };
-};
+  // was find({ sellerId }).populate("productId") + a JS sum of numPurchases
+  const [{ productCount, unitsSold }] = await getDb()
+    .select({
+      productCount: sql<number>`count(*)::int`,
+      unitsSold: sql<number>`coalesce(sum(${products.numPurchases}), 0)::int`,
+    })
+    .from(inventories)
+    .leftJoin(products, eq(products.id, inventories.productId))
+    .where(eq(inventories.sellerId, inv.sellerId));
+  return { sellerId: inv.sellerId, inventoryId: inv.id, productCount, unitsSold };
+});
