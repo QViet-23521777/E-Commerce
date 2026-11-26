@@ -22,6 +22,7 @@ import { closeDb, getDb } from "../db/client";
 import { runMigrations } from "../db/migrate";
 import { inventories, productReviews, products } from "../db/schema";
 import { normalizeQuery } from "../services/product.services";
+import { redisService } from "../services/redis.service";
 
 const DATASETS_DIR = path.resolve(__dirname, "../../../../datasets");
 const MANIFEST_PATH = path.join(DATASETS_DIR, "seeded-shops.json");
@@ -203,5 +204,7 @@ if (require.main === module) {
       console.error("[seedShopProducts] error:", err);
       process.exitCode = 1;
     })
-    .finally(closeDb);
+    // product.services opens an ioredis client at import; close it too or the
+    // process never exits.
+    .finally(() => Promise.all([closeDb(), redisService.disconnect().catch(() => {})]));
 }
