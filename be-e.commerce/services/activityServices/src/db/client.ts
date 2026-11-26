@@ -18,6 +18,9 @@ export const getDb = () => {
       connectionTimeoutMillis: 5000,
       statement_timeout: 10000,
       lock_timeout: 5000,
+      // Client-side cap: statement_timeout is enforced by the server, so a
+      // hung server (paused, partitioned) would otherwise never answer.
+      query_timeout: 10000,
     });
     // Without a listener, an idle client dropped by the server (DB restart)
     // emits an unhandled 'error' and crashes the process.

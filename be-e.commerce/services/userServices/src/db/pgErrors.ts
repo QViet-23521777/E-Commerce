@@ -17,6 +17,8 @@ const SQLSTATE = /^[0-9A-Z]{5}$/;
 const CONNECTION_MESSAGES = [
   "timeout exceeded when trying to connect",
   "Connection terminated",
+  // pg client-side query_timeout (hung server).
+  "Query read timeout",
 ];
 
 /**
