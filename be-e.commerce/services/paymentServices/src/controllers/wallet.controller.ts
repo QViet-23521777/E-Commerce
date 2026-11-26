@@ -11,7 +11,7 @@ import {
 } from "../services/wallet.service";
 
 const normalizeWallet = (wallet: any) => ({
-  id: wallet._id,
+  id: wallet.id,
   userId: wallet.userId,
   balance: wallet.balance,
   points: wallet.points ?? 0,
@@ -29,7 +29,7 @@ const loyaltyTier = (lifetimePoints: number): string => {
 };
 
 const normalizePointsTxn = (t: any) => ({
-  id: t._id,
+  id: t.id,
   type: t.type,
   points: t.points,
   valueVnd: t.valueVnd ?? null,

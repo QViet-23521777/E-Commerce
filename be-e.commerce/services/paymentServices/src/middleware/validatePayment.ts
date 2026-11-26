@@ -71,7 +71,12 @@ export const validateRedeemPoints = async (c: Context, next: Next) => {
 
   if (body.points === undefined) {
     errors.push("points is required");
-  } else if (!Number.isInteger(body.points) || Number(body.points) <= 0) {
+  } else if (
+    !Number.isInteger(body.points) ||
+    Number(body.points) <= 0 ||
+    // points is an `integer` column.
+    Number(body.points) > 2147483647
+  ) {
     errors.push("points must be a positive integer");
   }
 
@@ -89,8 +94,9 @@ export const validateCreditWallet = async (c: Context, next: Next) => {
 
   if (body.amount === undefined) {
     errors.push("amount is required");
-  } else if (!Number.isFinite(body.amount) || Number(body.amount) <= 0) {
-    errors.push("amount must be a positive number");
+  } else if (!Number.isSafeInteger(body.amount) || Number(body.amount) <= 0) {
+    // VND has no fractions; bigint stops at MAX_SAFE_INTEGER here (B7).
+    errors.push("amount must be a positive integer");
   }
 
   if (errors.length > 0) {
