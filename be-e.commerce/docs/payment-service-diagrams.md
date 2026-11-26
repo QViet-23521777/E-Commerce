@@ -39,7 +39,7 @@ flowchart TD
     G --> H[Recalculate total from product prices and quantities]
     H --> I{Provided amount matches computed amount?}
     I -->|No| I1[Reject request]
-    I -->|Yes| J[Create pending payment record in MongoDB]
+    I -->|Yes| J[Create pending payment record in PostgreSQL]
 
     F -->|No| K[Use provided amount]
     K --> J
@@ -82,7 +82,7 @@ sequenceDiagram
     participant GW as API Gateway
     participant PS as Payment Service
     participant INV as Inventory Service
-    participant DB as MongoDB
+    participant DB as PostgreSQL
     participant MOMO as MoMo Gateway
 
     Customer->>FE: Choose payment method and checkout
