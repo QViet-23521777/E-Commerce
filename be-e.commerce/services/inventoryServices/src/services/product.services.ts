@@ -4,12 +4,12 @@ import { Product, PProduct, ProductSchema } from "../models/product.model";
 import Inventory from "../models/inventory.model";
 import { redisService } from "./redis.service";
 import { PipelineStage, Types } from "mongoose";
-import { and, asc, desc, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gt, gte, ilike, inArray, lt, lte, or, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { getDb } from "../db/client";
-import { guardDb, isUuid } from "../db/pgErrors";
+import { escapeLike, guardDb, isUuid } from "../db/pgErrors";
 import { PRODUCT_STATUSES, ProductStatus, inventories, products } from "../db/schema";
-import { ProductView, loadReviews, ownedFilter, toProductView, toPublicReview, withReviews } from "./product.view";
+import { ProductView, TRACK_SQL, loadReviews, ownedFilter, toProductView, toPublicReview, withReviews } from "./product.view";
 
 /** Lower-case, accent-stripped text used for the `normalize` column and search. */
 export const normalizeQuery = (s: unknown) =>
@@ -308,70 +308,39 @@ export const getTopByListType = guardDb(async (limit: number = 2, type: string[]
   };
 });
 
-export const findProduct = async (
-  find: string,
-  limit: number = 10,
-  lastTrack?: number,
-  lastId?: string,
-) => {
-  const normalizedFind = find
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
-
-  const pipeline: PipelineStage[] = [
-    {
-      $match: {
-        normalize: { $regex: normalizedFind, $options: "i" },
-        status: "approved",
-        _id: { $in: await getOwnedProductIds() },
-      },
-    },
-    {
-      $addFields: {
-        track: {
-          $add: [
-            { $multiply: ["$price", track.price] },
-            { $multiply: [{ $ifNull: ["$sale", 0] }, track.sale] },
-            {
-              $multiply: [
-                { $ifNull: ["$numPurchases", 0] },
-                track.numPurchases,
-              ],
-            },
-            { $multiply: ["$point", track.point] },
-          ],
-        },
-      },
-    },
-    {
-      $sort: { track: -1, _id: 1 },
-    },
-  ];
-
-  if (lastTrack !== undefined && lastId) {
-    pipeline.push({
-      $match: {
-        $or: [
-          { track: { $lt: lastTrack } },
-          { track: lastTrack, _id: { $gt: new Types.ObjectId(lastId) } },
-        ],
-      },
-    });
-  }
-
-  pipeline.push({ $limit: limit });
-
-  const items = await Product.aggregate(pipeline);
-
-  const lastItem = items[items.length - 1];
-  return {
-    items,
-    nextCursor: lastItem
-      ? { lastTrack: lastItem.track, lastId: lastItem._id }
-      : null,
-  };
+// Literal "contains" match on the normalized name (B6: was an unescaped $regex,
+// so ".*" listed the whole catalogue and "(" threw). NUL can't be stored → no match.
+const nameContains = (q: string) => {
+  const needle = normalizeQuery(q);
+  return needle.includes("\u0000") ? sql`false` : ilike(products.normalize, `%${escapeLike(needle)}%`);
 };
+
+export const findProduct = guardDb(
+  async (find: string, limit: number = 10, lastTrack?: number, lastId?: string) => {
+    const trackCursor = cursorValue(lastTrack, false);
+    // was aggregate([$match regex, $addFields track, $sort {track:-1,_id:1}, $match keyset, $limit])
+    const rows = await getDb()
+      .select({ ...getTableColumns(products), track: TRACK_SQL })
+      .from(products)
+      .where(
+        and(
+          nameContains(String(find ?? "")),
+          approvedOwned(),
+          trackCursor !== undefined && isUuid(lastId)
+            ? or(lt(TRACK_SQL, trackCursor), and(eq(TRACK_SQL, trackCursor), gt(products.id, lastId)))
+            : undefined,
+        ),
+      )
+      .orderBy(desc(TRACK_SQL), asc(products.id))
+      .limit(clampLimit(limit, 10));
+    const items = await withReviews(rows);
+    const lastItem = items[items.length - 1];
+    return {
+      items,
+      nextCursor: lastItem ? { lastTrack: lastItem.track, lastId: lastItem._id } : null,
+    };
+  },
+);
 
 // ─── STOREFRONT SEARCH (filters + sort + pagination) ────────────────────────
 // A faceted search for the storefront /search page. Distinct from `findProduct`
@@ -391,82 +360,55 @@ export interface SearchOptions {
   limit?: number;
 }
 
-export const searchProductsAdvanced = async (opts: SearchOptions) => {
-  const page = Math.max(1, Number(opts.page) || 1);
-  const limit = Math.min(Math.max(1, Number(opts.limit) || 12), 48);
+const finite = (v: unknown) => (v !== undefined && v !== null && Number.isFinite(Number(v)) ? Number(v) : undefined);
+
+export const searchProductsAdvanced = guardDb(async (opts: SearchOptions) => {
+  const page = Math.min(Math.max(1, Math.trunc(Number(opts.page)) || 1), 1_000_000);
+  const limit = Math.min(Math.max(1, Math.trunc(Number(opts.limit)) || 12), 48);
   const skip = (page - 1) * limit;
 
-  // Restrict to products an actual shop carries. When `inStock` is requested,
-  // narrow further to those with summed quantity > 0 (a subset of owned ids).
-  let allowedIds = await getOwnedProductIds();
-  if (opts.inStock) {
-    const rows = await Inventory.aggregate<{ _id: Types.ObjectId }>([
-      { $group: { _id: "$productId", qty: { $sum: "$quantity" } } },
-      { $match: { qty: { $gt: 0 } } },
-    ]);
-    allowedIds = rows.map((r) => r._id);
-  }
+  const minPrice = finite(opts.minPrice);
+  const maxPrice = finite(opts.maxPrice);
+  const minRating = finite(opts.minRating);
+  const where = and(
+    approvedOwned(),
+    // was _id ∈ Inventory.aggregate($group sum(quantity) > 0)
+    opts.inStock
+      ? sql`(select coalesce(sum(i.quantity), 0) from ${inventories} i where i.product_id = ${products.id}) > 0`
+      : undefined,
+    typeof opts.q === "string" && opts.q.trim() ? nameContains(opts.q) : undefined,
+    opts.type ? eq(products.type, String(opts.type)) : undefined,
+    minPrice !== undefined ? gte(products.price, minPrice) : undefined,
+    maxPrice !== undefined ? lte(products.price, maxPrice) : undefined,
+    minRating !== undefined ? gte(products.rating, minRating) : undefined,
+    opts.onSale ? gt(products.sale, 0) : undefined,
+  );
 
-  const match: Record<string, unknown> = {
-    status: "approved",
-    _id: { $in: allowedIds },
-  };
-
-  if (opts.q && opts.q.trim()) {
-    const normalizedFind = opts.q
-      .normalize("NFD")
-      .replace(/[̀-ͯ]/g, "")
-      .toLowerCase();
-    match.normalize = { $regex: normalizedFind, $options: "i" };
-  }
-  if (opts.type) match.type = opts.type;
-
-  const price: Record<string, number> = {};
-  if (opts.minPrice !== undefined) price.$gte = opts.minPrice;
-  if (opts.maxPrice !== undefined) price.$lte = opts.maxPrice;
-  if (Object.keys(price).length) match.price = price;
-
-  if (opts.minRating !== undefined) match.rating = { $gte: opts.minRating };
-  if (opts.onSale) match.sale = { $gt: 0 };
-
-  const sortStage: Record<string, 1 | -1> =
+  const sortBy =
     opts.sort === "price_asc"
-      ? { price: 1, _id: 1 }
+      ? asc(products.price)
       : opts.sort === "price_desc"
-        ? { price: -1, _id: 1 }
+        ? desc(products.price)
         : opts.sort === "newest"
-          ? { createdAt: -1, _id: 1 }
+          ? desc(products.createdAt)
           : opts.sort === "rating"
-            ? { rating: -1, _id: 1 }
+            ? desc(products.rating)
             : opts.sort === "popular"
-              ? { numPurchases: -1, _id: 1 }
-              : { track: -1, _id: 1 }; // relevance (default)
+              ? desc(products.numPurchases)
+              : desc(TRACK_SQL); // relevance (default)
 
-  const pipeline: PipelineStage[] = [
-    { $match: match },
-    {
-      $addFields: {
-        track: {
-          $add: [
-            { $multiply: ["$price", track.price] },
-            { $multiply: [{ $ifNull: ["$sale", 0] }, track.sale] },
-            { $multiply: [{ $ifNull: ["$numPurchases", 0] }, track.numPurchases] },
-            { $multiply: ["$point", track.point] },
-          ],
-        },
-      },
-    },
-    {
-      $facet: {
-        items: [{ $sort: sortStage }, { $skip: skip }, { $limit: limit }],
-        total: [{ $count: "count" }],
-      },
-    },
-  ];
-
-  const [result] = await Product.aggregate(pipeline);
-  const items = result?.items ?? [];
-  const total = result?.total?.[0]?.count ?? 0;
+  // was one $facet { items, total } — now two queries in parallel.
+  const [rows, [{ total }]] = await Promise.all([
+    getDb()
+      .select({ ...getTableColumns(products), track: TRACK_SQL })
+      .from(products)
+      .where(where)
+      .orderBy(sortBy, asc(products.id))
+      .offset(skip)
+      .limit(limit),
+    getDb().select({ total: sql<number>`count(*)::int` }).from(products).where(where),
+  ]);
+  const items = await withReviews(rows);
 
   return {
     items,
@@ -475,7 +417,7 @@ export const searchProductsAdvanced = async (opts: SearchOptions) => {
     limit,
     totalPages: Math.max(1, Math.ceil(total / limit)),
   };
-};
+});
 
 const ACTIVITY = {
   view: 1500,
@@ -501,9 +443,9 @@ export const trackRecommendation = async (data: {
     events,
   );
 
-  const listItemsMap = new Map<string, PProduct>();
+  const listItemsMap = new Map<string, ProductView>();
 
-  const pushItems = (items: PProduct[]) => {
+  const pushItems = (items: ProductView[]) => {
     for (const item of items) {
       const id = item._id.toString();
       if (!listItemsMap.has(id)) {
@@ -560,9 +502,10 @@ export const trackRecommendation = async (data: {
 
     // ─── LẤY TYPE NẾU CHƯA CÓ ───
     if (!type && productId) {
-      const product = await Product.findById(productId);
-      if (product) {
-        type = product.type;
+      // was Product.findById(productId)
+      if (isUuid(productId)) {
+        const [row] = await getDb().select({ type: products.type }).from(products).where(eq(products.id, productId)).limit(1);
+        if (row?.type) type = row.type;
       }
     }
 
@@ -669,7 +612,7 @@ export const trackingWithoutData = async (
   lastPointId = "",
   lastPointNum = 0,
 ) => {
-  const listItems: PProduct[] = [];
+  const listItems: ProductView[] = [];
 
   const resultPurchases = await getTopProductPurchases(
     2,

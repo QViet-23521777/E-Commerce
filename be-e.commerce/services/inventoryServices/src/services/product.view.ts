@@ -91,7 +91,27 @@ export const loadReviews = async (
   return byProduct;
 };
 
-export type ProductView = Record<string, unknown> & { _id: string };
+/** The product as the API returns it (Mongo document shape minus __v). */
+export interface ProductView {
+  _id: string;
+  name: string;
+  normalize: string;
+  description: string;
+  price: number;
+  sale: number;
+  imageUrl?: string;
+  type?: string;
+  point: number;
+  numPurchases: number;
+  status: ProductRow["status"];
+  rejectionReason?: string;
+  rating: number;
+  numReviews: number;
+  reviews: (ReviewView | PublicReview)[];
+  createdAt: Date;
+  updatedAt: Date;
+  track?: number;
+}
 
 /**
  * The product as the Mongo document looked (minus __v): `_id`, key order of
@@ -125,7 +145,7 @@ export const toProductView = (
   for (const [key, value] of fields) {
     if (value !== null && value !== undefined) view[key] = value;
   }
-  return view as ProductView;
+  return view as unknown as ProductView;
 };
 
 /** Product views with their full review lists, loading reviews once for the page. */

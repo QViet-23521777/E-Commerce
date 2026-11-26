@@ -56,4 +56,4 @@ export const guardDb =
 
 // Escape LIKE wildcards so user input is matched literally (B6: was an unescaped regex).
 export const escapeLike = (value: string) =>
-  value.replace(/[\%_]/g, (m) => `\${m}`);
+  value.replace(/[\\%_]/g, (m) => `\\${m}`);
