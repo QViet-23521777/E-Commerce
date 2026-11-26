@@ -1,7 +1,23 @@
 import { asc, count, eq } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { categories } from "../db/schema";
-import { isUuid } from "../db/pgErrors";
+import { guardDb, hasNul, isUuid } from "../db/pgErrors";
+import { ValidationError } from "../utils/text";
+
+// `order` is an integer column: fractions and values past int32 used to reach
+// Postgres and fail as 500 (S1). Numeric strings ("3") still work as before.
+const parseOrder = (v: unknown): number => {
+  if (v === undefined || v === null || v === "") return 0;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 0 || n > 2147483647) {
+    throw new ValidationError("order must be an integer");
+  }
+  return n;
+};
+
+const rejectNul = (...values: unknown[]) => {
+  if (values.some(hasNul)) throw new ValidationError("Invalid category");
+};
 
 // The real product taxonomy (capitalized `type` strings the catalog filters on).
 // Categories are seeded from this so the managed list starts consistent with the
@@ -40,21 +56,23 @@ export const seedCategories = async () => {
 };
 
 /** All categories, ordered. Public (storefront + admin read it). */
-export const listCategories = async () => {
+export const listCategories = guardDb(async () => {
   const rows = await getDb()
     .select()
     .from(categories)
     .orderBy(asc(categories.order), asc(categories.createdAt), asc(categories.id));
   return rows.map(view);
-};
+});
 
-export const createCategory = async (input: {
+export const createCategory = guardDb(async (input: {
   label?: string;
   slug?: string;
   iconName?: string;
   productType?: string;
   order?: number;
 }) => {
+  rejectNul(input.label, input.slug, input.iconName, input.productType);
+  const order = parseOrder(input.order);
   const label = String(input.label || "").trim();
   if (!label) return null;
   const slug = (input.slug && slugify(input.slug)) || slugify(label);
@@ -67,16 +85,17 @@ export const createCategory = async (input: {
       slug,
       iconName: String(input.iconName || "ShoppingBag"),
       productType: String(input.productType || label).trim(),
-      order: Number(input.order) || 0,
+      order,
     })
     .returning();
   return view(row);
-};
+});
 
-export const updateCategory = async (
+export const updateCategory = guardDb(async (
   id: string,
   patch: { label?: string; iconName?: string; productType?: string; order?: number },
 ) => {
+  rejectNul(patch.label, patch.iconName, patch.productType);
   const set: Partial<typeof categories.$inferInsert> = {};
   if (typeof patch.label === "string" && patch.label.trim()) {
     set.label = patch.label.trim();
@@ -84,7 +103,7 @@ export const updateCategory = async (
   }
   if (typeof patch.iconName === "string") set.iconName = patch.iconName;
   if (typeof patch.productType === "string") set.productType = patch.productType.trim();
-  if (patch.order !== undefined) set.order = Number(patch.order) || 0;
+  if (patch.order !== undefined) set.order = parseOrder(patch.order);
   if (Object.keys(set).length === 0) return null;
   if (!isUuid(id)) return null;
 
@@ -94,13 +113,13 @@ export const updateCategory = async (
     .where(eq(categories.id, id))
     .returning();
   return row ? view(row) : null;
-};
+});
 
-export const deleteCategory = async (id: string) => {
+export const deleteCategory = guardDb(async (id: string) => {
   if (!isUuid(id)) return false;
   const rows = await getDb()
     .delete(categories)
     .where(eq(categories.id, id))
     .returning({ id: categories.id });
   return rows.length > 0;
-};
+});

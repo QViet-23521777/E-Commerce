@@ -38,3 +38,10 @@ test("isUniqueViolation reads the code from the error or its cause", () => {
 test("escapeLike escapes LIKE wildcards", () => {
   assert.equal(escapeLike("50%_off\\"), "50\\%\\_off\\\\");
 });
+
+test("pool sets statement and lock timeouts", async () => {
+  const r = await getDb().execute(
+    sql`select current_setting('statement_timeout') as s, current_setting('lock_timeout') as l`,
+  );
+  assert.deepEqual(r.rows[0], { s: "10s", l: "5s" });
+});

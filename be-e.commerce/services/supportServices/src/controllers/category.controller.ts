@@ -1,4 +1,5 @@
 import { Context } from "hono";
+import { ValidationError } from "../utils/text";
 import {
   createCategory,
   deleteCategory,
@@ -17,6 +18,9 @@ export const listCategoriesController = async (c: Context) => {
     const data = await listCategories();
     return c.json({ success: true, data });
   } catch (error) {
+    if (error instanceof ValidationError) {
+      return c.json({ success: false, message: error.message }, 400);
+    }
     console.error("listCategories error:", error);
     return c.json({ success: false, message: "Lỗi khi tải danh mục" }, 500);
   }
@@ -30,6 +34,9 @@ export const createCategoryController = async (c: Context) => {
     if (!data) return c.json({ success: false, message: "label là bắt buộc" }, 400);
     return c.json({ success: true, data }, 201);
   } catch (error) {
+    if (error instanceof ValidationError) {
+      return c.json({ success: false, message: error.message }, 400);
+    }
     if (isUniqueViolation(error)) {
       return c.json({ success: false, message: "Slug danh mục đã tồn tại" }, 409);
     }
@@ -47,6 +54,9 @@ export const updateCategoryController = async (c: Context) => {
     if (!data) return c.json({ success: false, message: "Không tìm thấy danh mục" }, 404);
     return c.json({ success: true, data });
   } catch (error) {
+    if (error instanceof ValidationError) {
+      return c.json({ success: false, message: error.message }, 400);
+    }
     if (isUniqueViolation(error)) {
       return c.json({ success: false, message: "Slug danh mục đã tồn tại" }, 409);
     }
@@ -63,6 +73,9 @@ export const deleteCategoryController = async (c: Context) => {
     if (!ok) return c.json({ success: false, message: "Không tìm thấy danh mục" }, 404);
     return c.json({ success: true });
   } catch (error) {
+    if (error instanceof ValidationError) {
+      return c.json({ success: false, message: error.message }, 400);
+    }
     console.error("deleteCategory error:", error);
     return c.json({ success: false, message: "Lỗi khi xóa danh mục" }, 500);
   }

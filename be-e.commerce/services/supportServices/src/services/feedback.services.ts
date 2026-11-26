@@ -1,7 +1,8 @@
 import { desc, eq } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { feedback } from "../db/schema";
-import { isUuid } from "../db/pgErrors";
+import { guardDb, hasNul, isUuid } from "../db/pgErrors";
+import { ValidationError } from "../utils/text";
 
 export type FeedbackInput = {
   author?: string;
@@ -32,7 +33,11 @@ const view = (row: FeedbackRow) => ({
 });
 
 /** Create a feedback entry. Urgent is derived from a low rating. */
-export const createFeedback = async (userId: string | null, input: FeedbackInput) => {
+export const createFeedback = guardDb(async (userId: string | null, input: FeedbackInput) => {
+  // Free text has no length cap, but Postgres text rejects NUL.
+  if ([input.author, input.email, input.subject, input.message].some(hasNul)) {
+    throw new ValidationError("Invalid feedback");
+  }
   const subject = String(input.subject || "").trim();
   const message = String(input.message || "").trim();
   if (!subject || !message) return null;
@@ -52,10 +57,10 @@ export const createFeedback = async (userId: string | null, input: FeedbackInput
     })
     .returning();
   return view(row);
-};
+});
 
 /** List feedback, newest first, optionally filtered by status. */
-export const listFeedback = async (status?: string) => {
+export const listFeedback = guardDb(async (status?: string) => {
   const s = asStatus(status);
   const rows = await getDb()
     .select()
@@ -63,13 +68,14 @@ export const listFeedback = async (status?: string) => {
     .where(s ? eq(feedback.status, s) : undefined)
     .orderBy(desc(feedback.createdAt), desc(feedback.id));
   return rows.map(view);
-};
+});
 
 /** Patch a feedback entry: resolve/reopen and/or set a reply. */
-export const updateFeedback = async (
+export const updateFeedback = guardDb(async (
   id: string,
   patch: { status?: string; reply?: string },
 ) => {
+  if (hasNul(patch.reply)) throw new ValidationError("Invalid feedback");
   const set: Partial<typeof feedback.$inferInsert> = {};
   const s = asStatus(patch.status);
   if (s) set.status = s;
@@ -83,4 +89,4 @@ export const updateFeedback = async (
     .where(eq(feedback.id, id))
     .returning();
   return row ? view(row) : null;
-};
+});

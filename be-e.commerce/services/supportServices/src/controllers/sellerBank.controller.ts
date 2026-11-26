@@ -1,4 +1,5 @@
 import { Context } from "hono";
+import { ValidationError } from "../utils/text";
 import { getSellerBank, saveSellerBank } from "../services/sellerBank.services";
 
 const sellerId = (c: Context) => {
@@ -13,6 +14,9 @@ export const getSellerBankController = async (c: Context) => {
     const data = await getSellerBank(id);
     return c.json({ success: true, data });
   } catch (error) {
+    if (error instanceof ValidationError) {
+      return c.json({ success: false, message: error.message }, 400);
+    }
     console.error("getSellerBank error:", error);
     return c.json({ success: false, message: "Lỗi khi tải tài khoản ngân hàng" }, 500);
   }
@@ -26,6 +30,9 @@ export const saveSellerBankController = async (c: Context) => {
     const data = await saveSellerBank(id, body);
     return c.json({ success: true, data });
   } catch (error) {
+    if (error instanceof ValidationError) {
+      return c.json({ success: false, message: error.message }, 400);
+    }
     console.error("saveSellerBank error:", error);
     return c.json({ success: false, message: "Lỗi khi lưu tài khoản ngân hàng" }, 500);
   }

@@ -1,4 +1,5 @@
 import { Context } from "hono";
+import { ValidationError } from "../utils/text";
 import {
   createFeedback,
   listFeedback,
@@ -24,6 +25,9 @@ export const createFeedbackController = async (c: Context) => {
     }
     return c.json({ success: true, data }, 201);
   } catch (error) {
+    if (error instanceof ValidationError) {
+      return c.json({ success: false, message: error.message }, 400);
+    }
     console.error("createFeedback error:", error);
     return c.json({ success: false, message: "Lỗi khi gửi phản hồi" }, 500);
   }
@@ -36,6 +40,9 @@ export const listFeedbackController = async (c: Context) => {
     const data = await listFeedback(status);
     return c.json({ success: true, data });
   } catch (error) {
+    if (error instanceof ValidationError) {
+      return c.json({ success: false, message: error.message }, 400);
+    }
     console.error("listFeedback error:", error);
     return c.json({ success: false, message: "Lỗi khi tải phản hồi" }, 500);
   }
@@ -50,6 +57,9 @@ export const updateFeedbackController = async (c: Context) => {
     if (!data) return c.json({ success: false, message: "Không tìm thấy phản hồi" }, 404);
     return c.json({ success: true, data });
   } catch (error) {
+    if (error instanceof ValidationError) {
+      return c.json({ success: false, message: error.message }, 400);
+    }
     console.error("updateFeedback error:", error);
     return c.json({ success: false, message: "Lỗi khi cập nhật phản hồi" }, 500);
   }
