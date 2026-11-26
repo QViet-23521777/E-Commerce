@@ -1,5 +1,4 @@
 import crypto from "crypto";
-import { IPayment, PaymentModel } from "../models/payment.model";
 import {
   createMomoPayment,
   getMomoPartnerCode,
@@ -18,7 +17,7 @@ import {
   findWallet,
   pointsForAmount,
 } from "./wallet.service";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, SQL, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { guardDb, hasNul, isLockTimeout, rethrowDb } from "../db/pgErrors";
 import { FulfillmentStatus, paymentItems, payments } from "../db/schema";
@@ -953,6 +952,13 @@ export const getSellerOrderById = guardDb(async (
   return normalizeSellerOrder(payment, sellerId);
 });
 
+// lock_timeout (55P03): another request holds the order's row lock (e.g. a
+// cancel waiting on inventory) — answer a stable message, not the PG text.
+const lockedOrRethrow = (error: unknown): never => {
+  if (isLockTimeout(error)) throw new Error("Order is busy, retry");
+  return rethrowDb(error);
+};
+
 export const advanceFulfillment = async (
   orderId: string,
   sellerId: string,
@@ -964,84 +970,98 @@ export const advanceFulfillment = async (
     throw new Error("Invalid fulfillment action");
   }
 
-  const payment = await PaymentModel.findOne({ orderId });
-  if (!payment) {
-    throw new Error("Payment not found");
-  }
+  try {
+    return await getDb().transaction(async (tx) => {
+      // Mongo: PaymentModel.findOne({ orderId }) — now row-locked until commit.
+      const payment = await findPayment({ orderId }, { db: tx, forUpdate: true });
+      if (!payment) {
+        throw new Error("Payment not found");
+      }
 
-  const ownsItem = (payment.items || []).some(
-    (i: { sellerId?: string }) => String(i.sellerId) === String(sellerId),
-  );
-  if (!ownsItem) {
-    throw new Error("Payment not found");
-  }
+      const ownsItem = (payment.items || []).some(
+        (i: { sellerId?: string | null }) => String(i.sellerId) === String(sellerId),
+      );
+      if (!ownsItem) {
+        throw new Error("Payment not found");
+      }
 
-  if (payment.status !== "paid") {
-    throw new Error("Order is not paid");
-  }
+      if (payment.status !== "paid") {
+        throw new Error("Order is not paid");
+      }
 
-  if (payment.fulfillmentStatus === "cancelled") {
-    throw new Error("Order is cancelled");
-  }
+      if (payment.fulfillmentStatus === "cancelled") {
+        throw new Error("Order is cancelled");
+      }
 
-  if (payment.fulfillmentStatus !== REQUIRED_PRIOR_STATUS[action]) {
-    throw new Error(
-      `Cannot ${action} an order in status "${payment.fulfillmentStatus}"`,
-    );
-  }
+      if (payment.fulfillmentStatus !== REQUIRED_PRIOR_STATUS[action]) {
+        throw new Error(
+          `Cannot ${action} an order in status "${payment.fulfillmentStatus}"`,
+        );
+      }
 
-  payment.fulfillmentStatus = nextStatus as IPayment["fulfillmentStatus"];
-  if (action === "ship" && trackingNo) {
-    payment.trackingNo = trackingNo;
+      // Mongo: payment.save()
+      const updated = await updatePayment(tx, payment.id, {
+        fulfillmentStatus: nextStatus as FulfillmentStatus,
+        ...(action === "ship" && trackingNo ? { trackingNo } : {}),
+      });
+      return normalizeSellerOrder(updated, sellerId);
+    });
+  } catch (error) {
+    return lockedOrRethrow(error);
   }
-
-  await payment.save();
-  return normalizeSellerOrder(payment, sellerId);
 };
 
 export const cancelOrder = async (orderId: string, actorId: string) => {
-  const payment = await PaymentModel.findOne({ orderId });
-  if (!payment) {
-    throw new Error("Payment not found");
-  }
+  try {
+    return await getDb().transaction(async (tx) => {
+      // Row lock: a concurrent cancel waits here, then sees "cancelled" and
+      // returns without refunding twice (Mongo could refund twice).
+      const payment = await findPayment({ orderId }, { db: tx, forUpdate: true });
+      if (!payment) {
+        throw new Error("Payment not found");
+      }
 
-  const isBuyer = String(payment.userId) === String(actorId);
-  const isSeller = (payment.items || []).some(
-    (i: { sellerId?: string }) => String(i.sellerId) === String(actorId),
-  );
-  if (!isBuyer && !isSeller) {
-    throw new Error("Payment not found");
-  }
-
-  // Idempotent — a second cancel is a no-op.
-  if (payment.fulfillmentStatus === "cancelled") {
-    return normalizePaymentResponse(payment);
-  }
-
-  if (!["to_confirm", "processing"].includes(payment.fulfillmentStatus)) {
-    throw new Error(
-      `Cannot cancel an order that is already "${payment.fulfillmentStatus}"`,
-    );
-  }
-
-  // Refund + restore only for a paid wallet order. MoMo refunds are out of scope.
-  if (payment.status === "paid" && payment.provider === "wallet") {
-    if (payment.items && payment.items.length > 0) {
-      await restoreInventoryByList(
-        payment.items.map((item: { productId: string; quantity: number }) => ({
-          inventoryId: item.productId,
-          quantity: item.quantity,
-        })),
+      const isBuyer = String(payment.userId) === String(actorId);
+      const isSeller = (payment.items || []).some(
+        (i: { sellerId?: string | null }) => String(i.sellerId) === String(actorId),
       );
-    }
-    await creditWallet(payment.userId, payment.amount);
-    payment.refundedAt = new Date();
+      if (!isBuyer && !isSeller) {
+        throw new Error("Payment not found");
+      }
+
+      // Idempotent — a second cancel is a no-op.
+      if (payment.fulfillmentStatus === "cancelled") {
+        return normalizePaymentResponse(payment);
+      }
+
+      if (!["to_confirm", "processing"].includes(payment.fulfillmentStatus)) {
+        throw new Error(
+          `Cannot cancel an order that is already "${payment.fulfillmentStatus}"`,
+        );
+      }
+
+      // Refund + restore only for a paid wallet order. MoMo refunds are out of scope.
+      let refundedAt: SQL | null = null;
+      if (payment.status === "paid" && payment.provider === "wallet") {
+        if (payment.items.length > 0) {
+          // HTTP while holding the row lock: a failure throws and rolls back,
+          // so nothing is refunded and the order stays active.
+          await restoreInventoryByList(stockLines(payment));
+        }
+        await creditWallet(payment.userId, payment.amount, tx);
+        refundedAt = sql`now()`;
+      }
+      // TODO MoMo refund — out of scope for v1 (only wallet refunds are automated).
+
+      // Mongo: payment.save()
+      const updated = await updatePayment(tx, payment.id, {
+        fulfillmentStatus: "cancelled",
+        cancelledAt: sql`now()`,
+        ...(refundedAt ? { refundedAt } : {}),
+      });
+      return normalizePaymentResponse(updated);
+    });
+  } catch (error) {
+    return lockedOrRethrow(error);
   }
-  // TODO MoMo refund — out of scope for v1 (only wallet refunds are automated).
-
-  payment.fulfillmentStatus = "cancelled";
-  payment.cancelledAt = new Date();
-  await payment.save();
-
-  return normalizePaymentResponse(payment);
 };

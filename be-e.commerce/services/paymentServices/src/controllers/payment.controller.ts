@@ -186,6 +186,18 @@ export const advanceFulfillmentController = async (c: Context) => {
       return c.json({ success: false, message: "action is required" }, 400);
     }
 
+    // Postgres text rejects NUL; a non-string would be stored as-is.
+    if (
+      body.trackingNo !== undefined &&
+      body.trackingNo !== null &&
+      (typeof body.trackingNo !== "string" || body.trackingNo.includes("\u0000"))
+    ) {
+      return c.json(
+        { success: false, message: "trackingNo must be a string without NUL" },
+        400,
+      );
+    }
+
     const order = await advanceFulfillment(
       orderId,
       user.id,
@@ -197,10 +209,13 @@ export const advanceFulfillmentController = async (c: Context) => {
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Failed to update order";
-    const status = message === "Payment not found" ? 404 : 400;
-    return c.json({ success: false, message }, status);
+    return c.json({ success: false, message }, orderErrorStatus(message));
   }
 };
+
+// Another request holds the order's row lock → 409, retryable.
+const orderErrorStatus = (message: string) =>
+  message === "Payment not found" ? 404 : message === "Order is busy, retry" ? 409 : 400;
 
 export const cancelOrderController = async (c: Context) => {
   try {
@@ -215,7 +230,6 @@ export const cancelOrderController = async (c: Context) => {
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "Failed to cancel order";
-    const status = message === "Payment not found" ? 404 : 400;
-    return c.json({ success: false, message }, status);
+    return c.json({ success: false, message }, orderErrorStatus(message));
   }
 };
