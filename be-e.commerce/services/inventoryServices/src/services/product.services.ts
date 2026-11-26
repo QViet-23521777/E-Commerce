@@ -4,11 +4,12 @@ import { Product, PProduct, ProductSchema } from "../models/product.model";
 import Inventory from "../models/inventory.model";
 import { redisService } from "./redis.service";
 import { PipelineStage, Types } from "mongoose";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { getDb } from "../db/client";
 import { guardDb, isUuid } from "../db/pgErrors";
 import { PRODUCT_STATUSES, ProductStatus, inventories, products } from "../db/schema";
-import { loadReviews, toProductView, toPublicReview, withReviews } from "./product.view";
+import { ProductView, loadReviews, ownedFilter, toProductView, toPublicReview, withReviews } from "./product.view";
 
 /** Lower-case, accent-stripped text used for the `normalize` column and search. */
 export const normalizeQuery = (s: unknown) =>
@@ -122,131 +123,123 @@ export const getProductById = guardDb(async (productId: string) => {
   return toProductView(row, (reviews.get(row.id) ?? []).map(toPublicReview));
 });
 
-export const getTopProductPurchases = async (
-  limit: number = 10,
-  lastnumPurchases?: number,
-  lastId?: string,
-) => {
-  const query: any = {
-    status: "approved",
-    _id: { $in: await getOwnedProductIds() },
-  };
-  if (lastnumPurchases != undefined && lastId) {
-    query.$or = [
-      { numPurchases: { $lt: lastnumPurchases } },
-      {
-        numPurchases: lastnumPurchases,
-        _id: { $gt: lastId },
-      },
-    ];
-  }
+// Page size from a query value: whole, positive (Mongo treated limit(-n) as n), capped.
+const clampLimit = (n: unknown, fallback: number) =>
+  Math.min(Math.max(Math.abs(Math.trunc(Number(n))) || fallback, 1), 100);
 
-  const items = await Product.find(query)
-    .sort({ numPurchases: -1, _id: 1 })
-    .limit(limit);
+// A cursor value we can bind safely: a finite number (whole for integer columns).
+const cursorValue = (v: unknown, integer: boolean): number | undefined => {
+  if (v === undefined || v === null || v === "") return undefined;
+  const n = Number(v);
+  if (!Number.isFinite(n) || (integer && !Number.isInteger(n))) return undefined;
+  return n;
+};
 
+// Keyset "after (lastValue, lastId)" for an `ORDER BY col DESC, id ASC` list —
+// was { $or: [{ col: { $lt: v } }, { col: v, _id: { $gt: lastId } }] }.
+const keyset = (col: AnyPgColumn, lastValue: number | undefined, lastId: unknown) =>
+  lastValue !== undefined && isUuid(lastId)
+    ? or(lt(col, lastValue), and(eq(col, lastValue), gt(products.id, lastId)))
+    : undefined;
+
+// Approved products at least one shop carries (was status + _id ∈ Inventory.distinct).
+const approvedOwned = () => and(eq(products.status, "approved"), ownedFilter);
+
+const topBy = async (col: AnyPgColumn, integer: boolean, limit: unknown, last: unknown, lastId: unknown) => {
+  const rows = await getDb()
+    .select()
+    .from(products)
+    .where(and(approvedOwned(), keyset(col, cursorValue(last, integer), lastId)))
+    .orderBy(desc(col), asc(products.id))
+    .limit(clampLimit(limit, 10));
+  return withReviews(rows);
+};
+
+export const getTopProductPurchases = guardDb(
+  async (limit: number = 10, lastnumPurchases?: number, lastId?: string) => {
+    const items = await topBy(products.numPurchases, true, limit, lastnumPurchases, lastId);
+    const lastItem = items[items.length - 1];
+    return {
+      items,
+      nextCusor: lastItem ? { lastnumPurchases: lastItem.numPurchases, lastId: lastItem._id } : null,
+    };
+  },
+);
+
+export const getTopSale = guardDb(async (limit: number = 10, lastSale: number, lastId: string) => {
+  const items = await topBy(products.sale, false, limit, lastSale, lastId);
   const lastItem = items[items.length - 1];
   return {
     items,
-    nextCusor: lastItem
-      ? { lastnumPurchases: lastItem.numPurchases, lastId: lastItem._id }
-      : null,
+    nextCusor: lastItem ? { lastSale: lastItem.sale, lastId: lastItem._id } : null,
   };
-};
+});
 
-export const getTopSale = async (
-  limit: number = 10,
-  lastSale: number,
-  lastId: string,
-) => {
-  const query: any = {
-    status: "approved",
-    _id: { $in: await getOwnedProductIds() },
-  };
-  if (lastSale != undefined && lastId) {
-    query.$or = [
-      { sale: { $lt: lastSale } },
-      {
-        sale: lastSale,
-        _id: { $gt: lastId },
-      },
-    ];
-  }
-
-  const items = await Product.find(query)
-    .sort({ sale: -1, _id: 1 })
-    .limit(limit);
-
+export const getTopPoint = guardDb(async (limit: number = 10, lastPoint: number, lastId: string) => {
+  const items = await topBy(products.point, true, limit, lastPoint, lastId);
   const lastItem = items[items.length - 1];
   return {
     items,
-    nextCusor: lastItem
-      ? { lastSale: lastItem.sale, lastId: lastItem._id }
-      : null,
+    nextCusor: lastItem ? { lastPoint: lastItem.point, lastId: lastItem._id } : null,
   };
-};
+});
 
-export const getTopPoint = async (
-  limit: number = 10,
-  lastPoint: number,
-  lastId: string,
-) => {
-  const query: any = {
-    status: "approved",
-    _id: { $in: await getOwnedProductIds() },
-  };
-  if (lastPoint != undefined && lastId) {
-    query.$or = [
-      { point: { $lt: lastPoint } },
-      {
-        point: lastPoint,
-        _id: { $gt: lastId },
-      },
-    ];
-  }
-
-  const items = await Product.find(query)
-    .sort({ point: -1, _id: 1 })
-    .limit(limit);
-
+export const getTopByType = guardDb(async (limit: number = 10, lastId: string, type: string) => {
+  // was find({ type, status, _id: { $in: owned, $gt: lastId } }).sort({ _id: 1, … })
+  const rows = await getDb()
+    .select()
+    .from(products)
+    .where(
+      and(
+        approvedOwned(),
+        eq(products.type, String(type ?? "")),
+        isUuid(lastId) ? gt(products.id, lastId) : undefined,
+      ),
+    )
+    .orderBy(asc(products.id))
+    .limit(clampLimit(limit, 10));
+  const items = await withReviews(rows);
   const lastItem = items[items.length - 1];
   return {
     items,
-    nextCusor: lastItem
-      ? { lastPoint: lastItem.point, lastId: lastItem._id }
-      : null,
+    nextCusor: lastItem ? { lastPoint: lastItem.point, lastId: lastItem._id } : null,
   };
+});
+
+// Columns the legacy loop could sort by when a "type" happened to be a field
+// name; any other name sorted by nothing (Mongo) — i.e. by id here.
+const SORTABLE: Record<string, AnyPgColumn> = {
+  price: products.price,
+  sale: products.sale,
+  numPurchases: products.numPurchases,
+  point: products.point,
+  rating: products.rating,
+  numReviews: products.numReviews,
+  createdAt: products.createdAt,
 };
 
-export const getTopByType = async (
-  limit: number = 10,
-  lastId: string,
-  type: string,
-) => {
-  const ownedIds = await getOwnedProductIds();
-  const idFilter: Record<string, unknown> = { $in: ownedIds };
-  if (lastId) idFilter.$gt = lastId;
-  const query: Record<string, unknown> = {
-    type,
-    status: "approved",
-    _id: idFilter,
-  };
-  const items = await Product.find(query)
-    .sort({ _id: 1, sale: 1, numPurchases: -1, point: -1 })
+const findApprovedOwned = async (element: string, ord: AnyPgColumn, ordAsc: boolean, limit: number) => {
+  const byElement = SORTABLE[element];
+  const rows = await getDb()
+    .select()
+    .from(products)
+    .where(approvedOwned())
+    // was .sort({ [element]: -1, _id: 1, [ord]: ±1 })
+    .orderBy(...(byElement ? [desc(byElement)] : []), asc(products.id), ordAsc ? asc(ord) : desc(ord))
     .limit(limit);
-
-  const lastItem = items[items.length - 1];
-  return {
-    items,
-    nextCusor: lastItem
-      ? { lastPoint: lastItem.point, lastId: lastItem._id }
-      : null,
-  };
+  return withReviews(rows);
 };
 
-export const getTopByListType = async (limit: number = 2, type: string[]) => {
-  const ownedIds = await getOwnedProductIds();
-  const listItems: PProduct[] = [];
+const trackOf = (p: ProductView) =>
+  Number(p.price) * track.price +
+  Number(p.sale ?? 0) * track.sale +
+  Number(p.numPurchases ?? 0) * track.numPurchases +
+  Number(p.point) * track.point;
+
+// Ported loop as-is (known quirk kept: it can repeat one product up to `limit`).
+export const getTopByListType = guardDb(async (limit: number = 2, type: string[]) => {
+  const take = clampLimit(limit, 2);
+  const listItems: ProductView[] = [];
   let lastPriceId: string = "";
   let lastSaleId: string = "";
   let lastnumPurchasesId: string = "";
@@ -257,63 +250,41 @@ export const getTopByListType = async (limit: number = 2, type: string[]) => {
   let lastnumPurchases: number = 0;
   let lastPoint: number = 0;
 
-  const order = ["price", "sale", "numPurchases", "point"];
+  const order: [string, AnyPgColumn, boolean][] = [
+    ["price", products.price, true],
+    ["sale", products.sale, false],
+    ["numPurchases", products.numPurchases, false],
+    ["point", products.point, false],
+  ];
   let hasMore = true;
 
-  while (listItems.length < limit && hasMore) {
+  while (listItems.length < take && hasMore) {
     let added = 0;
 
     for (const element of type) {
-      for (const ord of order) {
-        if (listItems.length >= limit) break;
+      for (const [ord, col, ordAsc] of order) {
+        if (listItems.length >= take) break;
 
-        let items: PProduct[] = [];
-
-        if (ord === "price") {
-          items = await Product.find({ status: "approved", _id: { $in: ownedIds } })
-            .sort({ [element]: -1, _id: 1, [ord]: 1 })
-            .limit(limit);
-          const lastItem = items[items.length - 1];
-          if (lastItem) {
-            lastPriceId = lastItem._id.toString();
-            lastPrice = lastItem.price;
-          }
-        } else if (ord === "sale") {
-          items = await Product.find({ status: "approved", _id: { $in: ownedIds } })
-            .sort({ [element]: -1, _id: 1, [ord]: -1 })
-            .limit(limit);
-          const lastItem = items[items.length - 1];
-          if (lastItem) {
-            lastSaleId = lastItem._id.toString();
-            lastSale = lastItem.sale ?? 0;
-          }
-        } else if (ord === "numPurchases") {
-          items = await Product.find({ status: "approved", _id: { $in: ownedIds } })
-            .sort({ [element]: -1, _id: 1, [ord]: -1 })
-            .limit(limit);
-          const lastItem = items[items.length - 1];
-          if (lastItem) {
-            lastnumPurchasesId = lastItem._id.toString();
-            lastnumPurchases = lastItem.numPurchases ?? 0;
-          }
-        } else if (ord === "point") {
-          items = await Product.find({ status: "approved", _id: { $in: ownedIds } })
-            .sort({ [element]: -1, _id: 1, [ord]: -1 })
-            .limit(limit);
-          const lastItem = items[items.length - 1];
-          if (lastItem) {
-            lastPointId = lastItem._id.toString();
-            lastPoint = lastItem.point;
+        const items = await findApprovedOwned(element, col, ordAsc, take);
+        const lastItem = items[items.length - 1];
+        if (lastItem) {
+          if (ord === "price") {
+            lastPriceId = lastItem._id;
+            lastPrice = Number(lastItem.price);
+          } else if (ord === "sale") {
+            lastSaleId = lastItem._id;
+            lastSale = Number(lastItem.sale ?? 0);
+          } else if (ord === "numPurchases") {
+            lastnumPurchasesId = lastItem._id;
+            lastnumPurchases = Number(lastItem.numPurchases ?? 0);
+          } else {
+            lastPointId = lastItem._id;
+            lastPoint = Number(lastItem.point);
           }
         }
         const firstItem = items[0];
         if (firstItem) {
-          firstItem.track =
-            firstItem.price * track.price +
-            (firstItem.sale ?? 0) * track.sale +
-            (firstItem.numPurchases ?? 0) * track.numPurchases +
-            firstItem.point * track.point;
-          listItems.push(firstItem);
+          listItems.push({ ...firstItem, track: trackOf(firstItem) });
           added += 1;
         }
       }
@@ -321,7 +292,7 @@ export const getTopByListType = async (limit: number = 2, type: string[]) => {
 
     if (added === 0) hasMore = false;
   }
-  listItems.sort((a, b) => (b.track ?? 0) - (a.track ?? 0));
+  listItems.sort((a, b) => Number(b.track ?? 0) - Number(a.track ?? 0));
   return {
     listItems,
     nextCursor: {
@@ -335,7 +306,7 @@ export const getTopByListType = async (limit: number = 2, type: string[]) => {
       lastPoint,
     },
   };
-};
+});
 
 export const findProduct = async (
   find: string,
