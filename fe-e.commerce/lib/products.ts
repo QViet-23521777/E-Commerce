@@ -25,9 +25,9 @@ export interface ProductReview {
   rating: number;
   text: string;
   date: string;
-  // Stable array position of this review on the product — used to address it
-  // (report / reply / moderate). Present on the storefront product payload.
-  index?: number;
+  // The review's own id — used to address it (report / reply / moderate).
+  // Present on the storefront product payload.
+  id?: string;
   // Seller's public response, when present.
   reply?: { body: string; author: string; at: string } | null;
 }

@@ -1,10 +1,10 @@
 import { apiRequest } from "./api";
 
 /**
- * Review replies & moderation. Reviews are embedded in the catalog product and
- * addressed by their stable array `index` (the storefront product payload
- * stamps each visible review with its index). Seller-reply and admin-moderation
- * calls carry the per-portal token via apiRequest.
+ * Review replies & moderation. Every review has its own `id` (returned on the
+ * storefront product payload and in the seller/admin lists), and that id is
+ * what the reply/report/moderate calls address. Seller-reply and
+ * admin-moderation calls carry the per-portal token via apiRequest.
  */
 
 export interface ReviewReply {
@@ -17,7 +17,7 @@ export interface SellerReviewRow {
   productId: string;
   productName: string;
   productImage?: string;
-  index: number;
+  id: string;
   author: string;
   rating: number;
   text: string;
@@ -30,11 +30,11 @@ export interface SellerReviewRow {
 /** Seller posts a public reply to a review on one of their products. */
 export async function replyToReview(
   productId: string,
-  index: number,
+  reviewId: string,
   body: string,
 ): Promise<void> {
   await apiRequest(
-    `/api/products/${encodeURIComponent(productId)}/reviews/${index}/reply`,
+    `/api/products/${encodeURIComponent(productId)}/reviews/${encodeURIComponent(reviewId)}/reply`,
     { method: "POST", body: { body } },
   );
 }
@@ -42,10 +42,10 @@ export async function replyToReview(
 /** Buyer flags a review for moderation. */
 export async function reportReview(
   productId: string,
-  index: number,
+  reviewId: string,
 ): Promise<void> {
   await apiRequest(
-    `/api/products/${encodeURIComponent(productId)}/reviews/${index}/report`,
+    `/api/products/${encodeURIComponent(productId)}/reviews/${encodeURIComponent(reviewId)}/report`,
     { method: "POST" },
   );
 }
@@ -53,11 +53,11 @@ export async function reportReview(
 /** Admin hides or unhides a review. */
 export async function moderateReview(
   productId: string,
-  index: number,
+  reviewId: string,
   hidden: boolean,
 ): Promise<void> {
   await apiRequest(
-    `/api/products/${encodeURIComponent(productId)}/reviews/${index}/moderate`,
+    `/api/products/${encodeURIComponent(productId)}/reviews/${encodeURIComponent(reviewId)}/moderate`,
     { method: "PATCH", body: { hidden } },
   );
 }

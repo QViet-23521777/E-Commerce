@@ -14,7 +14,7 @@ export default function ShopReviewsPage() {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [savingKey, setSavingKey] = useState<string | null>(null);
 
-  const keyOf = (r: SellerReviewRow) => `${r.productId}:${r.index}`;
+  const keyOf = (r: SellerReviewRow) => `${r.productId}:${r.id}`;
 
   const load = async () => {
     setLoading(true);
@@ -43,7 +43,7 @@ export default function ShopReviewsPage() {
     if (!body) return;
     setSavingKey(key);
     try {
-      await replyToReview(r.productId, r.index, body);
+      await replyToReview(r.productId, r.id, body);
       setDrafts((d) => ({ ...d, [key]: "" }));
       await load();
     } finally {

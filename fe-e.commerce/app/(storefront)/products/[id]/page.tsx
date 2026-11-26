@@ -62,21 +62,22 @@ export default function ProductDetailPage({
   const [activeTab, setActiveTab] = useState("specs");
   const [shop, setShop] = useState<PublicShop | null>(null);
   const [shopStats, setShopStats] = useState<ShopOfProduct | null>(null);
-  const [reportedIdx, setReportedIdx] = useState<Set<number>>(new Set());
+  // Ids of reviews this visitor has already reported.
+  const [reportedIds, setReportedIds] = useState<Set<string>>(new Set());
 
-  const handleReportReview = async (index: number | undefined) => {
-    if (index === undefined) return;
+  const handleReportReview = async (reviewId: string | undefined) => {
+    if (!reviewId) return;
     if (!isLoggedIn()) {
       router.push("/login");
       return;
     }
-    setReportedIdx((prev) => new Set(prev).add(index)); // optimistic
+    setReportedIds((prev) => new Set(prev).add(reviewId)); // optimistic
     try {
-      await reportReview(id, index);
+      await reportReview(id, reviewId);
     } catch {
-      setReportedIdx((prev) => {
+      setReportedIds((prev) => {
         const next = new Set(prev);
-        next.delete(index);
+        next.delete(reviewId);
         return next;
       });
     }
@@ -508,12 +509,12 @@ export default function ProductDetailPage({
                             ) : (
                               <span />
                             )}
-                            {rv.index !== undefined &&
-                              (reportedIdx.has(rv.index) ? (
+                            {rv.id &&
+                              (reportedIds.has(rv.id) ? (
                                 <span className="text-[11px] text-on-surface-variant">Reported ✓</span>
                               ) : (
                                 <button
-                                  onClick={() => handleReportReview(rv.index)}
+                                  onClick={() => handleReportReview(rv.id)}
                                   className="text-[11px] font-semibold text-outline hover:text-error transition-colors"
                                 >
                                   Report

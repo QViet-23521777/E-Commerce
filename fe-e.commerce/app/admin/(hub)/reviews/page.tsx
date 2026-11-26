@@ -13,7 +13,7 @@ export default function AdminReviewsPage() {
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
-  const keyOf = (r: SellerReviewRow) => `${r.productId}:${r.index}`;
+  const keyOf = (r: SellerReviewRow) => `${r.productId}:${r.id}`;
 
   const load = async () => {
     setLoading(true);
@@ -30,7 +30,7 @@ export default function AdminReviewsPage() {
     const key = keyOf(r);
     setBusyKey(key);
     try {
-      await moderateReview(r.productId, r.index, !r.hidden);
+      await moderateReview(r.productId, r.id, !r.hidden);
       await load();
     } finally {
       setBusyKey(null);

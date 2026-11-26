@@ -61,34 +61,34 @@ router.get("/reviews/reported", authenticate, checkAdminAuthorization, (c) =>
   Request(c, `${BASE}/api/products/reviews/reported`, "GET"),
 );
 // Seller replies to a review on one of their products.
-router.post("/:productId/reviews/:index/reply", authenticate, (c) => {
-  const { productId, index } = c.req.param();
+router.post("/:productId/reviews/:reviewId/reply", authenticate, (c) => {
+  const { productId, reviewId } = c.req.param();
   return Request(
     c,
-    `${BASE}/api/products/${productId}/reviews/${index}/reply`,
+    `${BASE}/api/products/${productId}/reviews/${reviewId}/reply`,
     "POST",
   );
 });
 // Admin hides/unhides a review.
 router.patch(
-  "/:productId/reviews/:index/moderate",
+  "/:productId/reviews/:reviewId/moderate",
   authenticate,
   checkAdminAuthorization,
   (c) => {
-    const { productId, index } = c.req.param();
+    const { productId, reviewId } = c.req.param();
     return Request(
       c,
-      `${BASE}/api/products/${productId}/reviews/${index}/moderate`,
+      `${BASE}/api/products/${productId}/reviews/${reviewId}/moderate`,
       "PATCH",
     );
   },
 );
 // Any signed-in buyer flags a review for moderation.
-router.post("/:productId/reviews/:index/report", authenticate, (c) => {
-  const { productId, index } = c.req.param();
+router.post("/:productId/reviews/:reviewId/report", authenticate, (c) => {
+  const { productId, reviewId } = c.req.param();
   return Request(
     c,
-    `${BASE}/api/products/${productId}/reviews/${index}/report`,
+    `${BASE}/api/products/${productId}/reviews/${reviewId}/report`,
     "POST",
   );
 });
