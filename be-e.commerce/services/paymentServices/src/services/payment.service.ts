@@ -10,7 +10,11 @@ import {
   verifyVnpaySignature,
   VNPAY_PARTNER_CODE,
 } from "./vnpay.service";
-import { creditWallet, debitWallet, earnPoints, pointsForAmount } from "./wallet.service";
+import { clampLimit, creditWallet, debitWallet, earnPoints, pointsForAmount } from "./wallet.service";
+import { and, eq, sql } from "drizzle-orm";
+import { guardDb, hasNul } from "../db/pgErrors";
+import { FulfillmentStatus, paymentItems, payments } from "../db/schema";
+import { findPayment, listPayments } from "./payment.store";
 
 type CreatePaymentItemInput = {
   productId: string;
@@ -264,7 +268,7 @@ const toNumberOrNull = (value: unknown): number | null => {
 };
 
 const normalizePaymentResponse = (payment: any) => ({
-  id: payment._id,
+  id: payment.id,
   orderId: payment.orderId,
   requestId: payment.gateway?.meta?.requestId ?? payment.orderId,
   userId: payment.userId,
@@ -779,15 +783,16 @@ export const checkoutWithWallet = async (
 
 // ==================== COMMON ====================
 
-export const getPaymentForUser = async (orderId: string, userId: string) => {
-  const payment = await PaymentModel.findOne({ orderId, userId });
+// Mongo: PaymentModel.findOne({ orderId, userId })
+export const getPaymentForUser = guardDb(async (orderId: string, userId: string) => {
+  const payment = await findPayment({ orderId, userId });
 
   if (!payment) {
     throw new Error("Payment not found");
   }
 
   return normalizePaymentResponse(payment);
-};
+});
 
 // ==================== ORDERS (buyer + seller) ====================
 
@@ -808,42 +813,47 @@ const REQUIRED_PRIOR_STATUS: Record<string, string> = {
   deliver: "shipped",
 };
 
-export const listOrdersForBuyer = async (
+// Mongo: PaymentModel.find({ userId, fulfillmentStatus? }).sort({ createdAt: -1 }).limit(n)
+export const listOrdersForBuyer = guardDb(async (
   userId: string,
   options: ListOrdersOptions = {},
 ) => {
   const { status, limit = 20 } = options;
-  const query: Record<string, unknown> = { userId };
-  if (status) query.fulfillmentStatus = status;
+  if (hasNul(userId) || hasNul(status)) return [];
+  const where = and(
+    eq(payments.userId, userId),
+    status ? eq(payments.fulfillmentStatus, status as FulfillmentStatus) : undefined,
+  );
 
-  const payments = await PaymentModel.find(query)
-    .sort({ createdAt: -1 })
-    .limit(Math.min(Number(limit) || 20, 100));
+  const docs = await listPayments(where, clampLimit(limit));
 
-  return payments.map(normalizePaymentResponse);
-};
+  return docs.map(normalizePaymentResponse);
+});
 
-export const listOrdersForSeller = async (
+// Mongo: PaymentModel.find({ "items.sellerId": sellerId, status: "paid", fulfillmentStatus? })
+export const listOrdersForSeller = guardDb(async (
   sellerId: string,
   options: ListOrdersOptions = {},
 ) => {
   const { status } = options;
-  const query: Record<string, unknown> = {
-    "items.sellerId": sellerId,
-    status: "paid",
-  };
-  if (status) query.fulfillmentStatus = status;
+  if (hasNul(sellerId) || hasNul(status)) return [];
+  const where = and(
+    eq(payments.status, "paid"),
+    sql`exists (select 1 from ${paymentItems} where ${paymentItems.paymentId} = ${payments.id} and ${paymentItems.sellerId} = ${sellerId})`,
+    status ? eq(payments.fulfillmentStatus, status as FulfillmentStatus) : undefined,
+  );
 
-  const payments = await PaymentModel.find(query).sort({ createdAt: -1 });
+  const docs = await listPayments(where);
 
-  return payments.map((p) => normalizeSellerOrder(p, sellerId));
-};
+  return docs.map((p) => normalizeSellerOrder(p, sellerId));
+});
 
-export const getSellerOrderById = async (
+// Mongo: PaymentModel.findOne({ orderId })
+export const getSellerOrderById = guardDb(async (
   orderId: string,
   sellerId: string,
 ) => {
-  const payment = await PaymentModel.findOne({ orderId });
+  const payment = await findPayment({ orderId });
   if (!payment) {
     throw new Error("Payment not found");
   }
@@ -856,7 +866,7 @@ export const getSellerOrderById = async (
   }
 
   return normalizeSellerOrder(payment, sellerId);
-};
+});
 
 export const advanceFulfillment = async (
   orderId: string,
