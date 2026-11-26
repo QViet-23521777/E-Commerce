@@ -71,6 +71,17 @@ test("verifySeller switches role and keeps one profile", async () => {
   assert.equal(stored.refreshToken, res.tokens.refreshToken);
 });
 
+test("verifySeller rejects a missing otp when none is stored", async () => {
+  // A fresh account has otp NULL in Postgres; null !== null was false, so a
+  // JSON null used to pass the check and hand out tokens for any user id.
+  const user = await newUser();
+  assert.equal((await row(user.id)).otp, null);
+  for (const otp of [null, undefined, ""]) {
+    await assert.rejects(verifySeller(user.id, otp as any), { message: "INVALID_OTP" });
+  }
+  assert.equal(await getRoleName((await row(user.id)).roleId), "user");
+});
+
 test("profile view keeps the Mongo shape", async () => {
   const user = await newUser();
   await addToWishlist(user.id, "p1");

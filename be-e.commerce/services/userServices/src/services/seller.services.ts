@@ -84,7 +84,11 @@ export const createSellerAccount = guardDb(async ({ userId, address, phone }: Cr
 export const verifySeller = guardDb(async (userId: string, otp: string) => {
   const user = await findUserById(userId);
   if (!user) throw new Error("USER_NOT_FOUND");
-  if (user.otp !== otp) throw new Error("INVALID_OTP");
+  // Postgres keeps an unset otp as NULL (Mongo: undefined), so `user.otp !== otp`
+  // alone let a JSON null through. Require a real otp on both sides.
+  if (typeof otp !== "string" || otp === "" || user.otp === null || user.otp !== otp) {
+    throw new Error("INVALID_OTP");
+  }
 
   const sellerRoleId = await getRoleId("seller");
   if (!sellerRoleId) throw new Error("SELLER_ROLE_NOT_FOUND");
