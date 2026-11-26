@@ -114,6 +114,24 @@ test("restore failure keeps the order active", async () => {
   assert.equal((await findWallet("u1"))!.balance, 100000);
 });
 
+test("a failed refund does not give the stock back", async () => {
+  inv = mockInventory(shop());
+  await creditWallet("boom", 200000);
+  const o: any = await checkoutWithWallet("boom", { items: [{ productId: "inv1", quantity: 2 }] });
+  await getDb().execute(sql`create or replace function boom_wallet() returns trigger as $$
+    begin if new.user_id = 'boom' then raise exception 'boom'; end if; return new; end $$ language plpgsql`);
+  await getDb().execute(sql`create trigger boom_wallet before update on wallets for each row execute function boom_wallet()`);
+  try {
+    await assert.rejects(cancelOrder(o.orderId, "boom"));
+    assert.equal(inv.calls.restore, 0, "stock must not be restored for an order that stays active");
+    assert.equal(inv.stock.inv1, 8);
+    assert.equal((await findPayment({ orderId: o.orderId }))!.fulfillmentStatus, "to_confirm");
+  } finally {
+    await getDb().execute(sql`drop trigger if exists boom_wallet on wallets`);
+    await getDb().execute(sql`drop function if exists boom_wallet()`);
+  }
+});
+
 test("a locked order answers busy", async () => {
   const o = await paidOrder();
   let release!: () => void;

@@ -6,6 +6,7 @@ import { sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { pointsTransactions } from "../db/schema";
 import {
+  cancelOrder,
   claimCallback,
   createMomoPaymentSession,
   createVnpayPaymentSession,
@@ -66,7 +67,12 @@ test("momo create stores a pending order with mock urls", async () => {
 test("momo success IPN pays once even when fired twice", async () => {
   inv = mockInventory(shop());
   const order = await momoOrder();
-  await Promise.all([processMomoIpn(ipn(order)), processMomoIpn(ipn(order))]);
+  // The loser either sees the paid order or is told to retry — never a 2nd deduction.
+  const raced = await Promise.allSettled([processMomoIpn(ipn(order)), processMomoIpn(ipn(order))]);
+  for (const r of raced) {
+    if (r.status === "rejected") assert.equal(r.reason.message, "Order is busy, retry");
+  }
+  assert.ok(raced.some((r) => r.status === "fulfilled"));
   assert.equal(inv.calls.buy, 1);
   assert.equal(inv.stock.inv1, 8);
   const doc = (await findPayment({ orderId: order.orderId }))!;
@@ -153,12 +159,55 @@ test("vnpay ipn and return race", async () => {
     vnp_TransactionNo: "999",
   });
   const codes = (await Promise.all([processVnpayCallback(q), processVnpayCallback(q)])).map((r) => r.RspCode);
-  assert.deepEqual(codes.sort(), ["00", "02"]);
+  // Loser: "02" if the winner already committed, "99" (VNPay retries) if still in flight.
+  assert.equal(codes.filter((c) => c === "00").length, 1);
+  assert.ok(codes.every((c) => ["00", "02", "99"].includes(c)), codes.join(","));
+  assert.equal(inv.calls.buy, 0);
   assert.equal((await findPayment({ orderId: order.orderId }))!.status, "paid");
 
   assert.equal((await processVnpayCallback({ ...q, vnp_SecureHash: "bad" })).RspCode, "97");
   assert.equal((await processVnpayCallback(signVnpayQuery({ ...q, vnp_TxnRef: "nope" }))).RspCode, "01");
   assert.equal((await processVnpayCallback(signVnpayQuery({ ...q, vnp_Amount: "1" }))).RspCode, "04");
+});
+
+const setClaim = (orderId: string, age: "fresh" | "stale") =>
+  getDb().execute(sql`update payments set gw_callback_payload = '{"x":1}'::jsonb,
+    gw_callback_at = ${age === "stale" ? sql`now() - interval '3 minutes'` : sql`now()`}
+    where order_id = ${orderId}`);
+
+test("a stale claim left on a pending order is taken over", async () => {
+  inv = mockInventory(shop());
+  const order = await momoOrder();
+  await setClaim(order.orderId, "stale");
+  await processMomoIpn(ipn(order));
+  assert.equal((await findPayment({ orderId: order.orderId }))!.status, "paid");
+  assert.equal(inv.calls.buy, 1);
+});
+
+test("a fresh claim on a pending order asks the gateway to retry", async () => {
+  inv = mockInventory(shop());
+  const order = await momoOrder();
+  await setClaim(order.orderId, "fresh");
+  await assert.rejects(processMomoIpn(ipn(order)), { message: "Order is busy, retry" });
+
+  const v: any = await createVnpayPaymentSession("u1", { amount: 120000 }, "127.0.0.1");
+  await setClaim(v.orderId, "fresh");
+  const q = signVnpayQuery({
+    vnp_TxnRef: v.orderId, vnp_Amount: "12000000", vnp_ResponseCode: "00", vnp_TransactionStatus: "00",
+  });
+  assert.equal((await processVnpayCallback(q)).RspCode, "99");
+  assert.equal(inv.calls.buy, 0);
+});
+
+test("a late success IPN does not revive a cancelled order", async () => {
+  inv = mockInventory(shop());
+  const order = await momoOrder();
+  await cancelOrder(order.orderId, "u1");
+  await processMomoIpn(ipn(order));
+  const doc = (await findPayment({ orderId: order.orderId }))!;
+  assert.equal(doc.fulfillmentStatus, "cancelled");
+  assert.equal(doc.pointsAwarded, 0);
+  assert.equal(inv.calls.buy, 0);
 });
 
 test("claimCallback is atomic under direct race", async () => {

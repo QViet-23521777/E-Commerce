@@ -17,7 +17,7 @@ import {
   findWallet,
   pointsForAmount,
 } from "./wallet.service";
-import { and, eq, isNull, SQL, sql } from "drizzle-orm";
+import { and, eq, isNull, lt, ne, or, SQL, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { guardDb, hasNul, isLockTimeout, rethrowDb } from "../db/pgErrors";
 import { FulfillmentStatus, paymentItems, payments } from "../db/schema";
@@ -415,7 +415,14 @@ export const claimCallback = async (
         and(
           eq(payments.id, paymentId),
           eq(payments.status, "pending"),
-          isNull(payments.gwCallbackPayload),
+          // A cancelled order is not revived by a late success callback.
+          ne(payments.fulfillmentStatus, "cancelled"),
+          // A claim left behind (its release failed, e.g. DB outage) goes stale:
+          // one callback takes at most ~30 s (20 s HTTP + 10 s statement).
+          or(
+            isNull(payments.gwCallbackPayload),
+            lt(payments.gwCallbackAt, sql`now() - interval '2 minutes'`),
+          ),
         ),
       )
       .returning();
@@ -424,6 +431,13 @@ export const claimCallback = async (
     if (isLockTimeout(error)) throw new Error("Order is busy, retry");
     return rethrowDb(error);
   }
+};
+
+// After a lost claim: true when the order is still pending and not cancelled,
+// i.e. another callback holds the claim and the outcome is not settled yet.
+const isStillAwaitingCallback = async (paymentId: string) => {
+  const current = await findPayment({ id: paymentId });
+  return !!current && current.status === "pending" && current.fulfillmentStatus !== "cancelled";
 };
 
 // Nhả claim khi xử lý lỗi, để cổng gửi lại callback có thể xử lý tiếp.
@@ -606,7 +620,12 @@ export const processMomoIpn = guardDb(async (payload: any) => {
   // IPN gửi lại khi đơn đã xử lý → bỏ qua, không trừ kho lần nữa
   const payment = await claimCallback(existing.id, payload);
   if (!payment) {
-    return existing;
+    // Still pending = another callback holds the claim right now. Answer an
+    // error (400) so MoMo retries; a 204 would make it stop for good.
+    if (await isStillAwaitingCallback(existing.id)) {
+      throw new Error("Order is busy, retry");
+    }
+    return (await findPayment({ id: existing.id })) ?? existing;
   }
 
   const gatewayPatch: Partial<PaymentGateway> = {
@@ -731,10 +750,15 @@ export const processVnpayCallback = guardDb(async (
 
   const payment = await claimCallback(existing.id, query);
   if (!payment) {
+    // Another callback is still working on it: "99" makes VNPay retry,
+    // "02" would tell it the order is settled.
+    if (await isStillAwaitingCallback(existing.id)) {
+      return { RspCode: "99", Message: "Order is being processed" };
+    }
     return {
       RspCode: "02",
       Message: "Order already confirmed",
-      payment: normalizePaymentResponse(existing),
+      payment: normalizePaymentResponse((await findPayment({ id: existing.id })) ?? existing),
     };
   }
 
@@ -1041,13 +1065,9 @@ export const cancelOrder = async (orderId: string, actorId: string) => {
       }
 
       // Refund + restore only for a paid wallet order. MoMo refunds are out of scope.
+      const refund = payment.status === "paid" && payment.provider === "wallet";
       let refundedAt: SQL | null = null;
-      if (payment.status === "paid" && payment.provider === "wallet") {
-        if (payment.items.length > 0) {
-          // HTTP while holding the row lock: a failure throws and rolls back,
-          // so nothing is refunded and the order stays active.
-          await restoreInventoryByList(stockLines(payment));
-        }
+      if (refund) {
         await creditWallet(payment.userId, payment.amount, tx);
         refundedAt = sql`now()`;
       }
@@ -1059,6 +1079,14 @@ export const cancelOrder = async (orderId: string, actorId: string) => {
         cancelledAt: sql`now()`,
         ...(refundedAt ? { refundedAt } : {}),
       });
+
+      // Stock goes back last, after every DB write of this cancel succeeded:
+      // a failed write then never leaves restored stock behind an active order
+      // (which the next cancel would restore again). An HTTP failure here
+      // still rolls everything back. Only a failed COMMIT is left (spec §5).
+      if (refund && payment.items.length > 0) {
+        await restoreInventoryByList(stockLines(payment));
+      }
       return normalizePaymentResponse(updated);
     });
   } catch (error) {
