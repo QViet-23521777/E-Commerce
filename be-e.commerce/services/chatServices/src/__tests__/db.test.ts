@@ -44,3 +44,10 @@ test("isUuid accepts a uuid and rejects an ObjectId", () => {
   assert.equal(isUuid("000000000000000000000000"), false);
   assert.equal(isUuid(undefined), false);
 });
+
+test("pool sets statement and lock timeouts", async () => {
+  const r = await getDb().execute(
+    sql`select current_setting('statement_timeout') as s, current_setting('lock_timeout') as l`,
+  );
+  assert.deepEqual(r.rows[0], { s: "10s", l: "5s" });
+});

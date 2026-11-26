@@ -1,7 +1,13 @@
 import { and, asc, desc, eq, gt, or, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { conversations, messages, ProductRef, SenderRole } from "../db/schema";
-import { isUuid } from "../db/pgErrors";
+import { guardDb, hasNul, isUuid } from "../db/pgErrors";
+import { isStorableText } from "../utils/text";
+
+// Optional display string: absent is fine, otherwise a string without NUL
+// (Postgres text rejects NUL; a number or object is not a name — T7).
+const badOptionalText = (v: unknown) =>
+  v !== undefined && v !== null && (typeof v !== "string" || hasNul(v));
 
 type IProductRef = ProductRef;
 
@@ -69,7 +75,7 @@ const money = (v: unknown) =>
 
 // Mongoose cast numbers to strings for String paths.
 const asText = (v: unknown): string | null =>
-  typeof v === "string" ? v : typeof v === "number" ? String(v) : null;
+  typeof v === "string" ? (hasNul(v) ? null : v) : typeof v === "number" ? String(v) : null;
 
 /**
  * Validate the optional product attachment. Absent → null; productId and name
@@ -85,13 +91,13 @@ const parseProductRef = (raw: unknown): ProductRef | null | "invalid" => {
   return {
     productId,
     name,
-    image: typeof r.image === "string" ? r.image : "",
+    image: typeof r.image === "string" && !hasNul(r.image) ? r.image : "",
     price: money(r.price),
   };
 };
 
 /** List the conversations the user participates in, from their perspective. */
-export const listConversations = async (userId: string): Promise<ConversationView[]> => {
+export const listConversations = guardDb(async (userId: string): Promise<ConversationView[]> => {
   const convs = await getDb()
     .select()
     .from(conversations)
@@ -114,7 +120,7 @@ export const listConversations = async (userId: string): Promise<ConversationVie
       perspective,
     };
   });
-};
+});
 
 export type SendInput = {
   userId: string;
@@ -134,11 +140,16 @@ export type SendResult =
   | { ok: true; conversationId: string; message: MessageView }
   | { ok: false; status: number; message: string };
 
-export const sendMessage = async (input: SendInput): Promise<SendResult> => {
+export const sendMessage = guardDb(async (input: SendInput): Promise<SendResult> => {
   const { userId, text } = input;
   if (typeof text !== "string" || !text.trim()) {
     return { ok: false, status: 400, message: "text là bắt buộc" };
   }
+  // Free text: no length cap, but no NUL (T2).
+  if (hasNul(text)) return { ok: false, status: 400, message: "text không hợp lệ" };
+  if (badOptionalText(input.shopName)) return { ok: false, status: 400, message: "shopName không hợp lệ" };
+  if (badOptionalText(input.buyerName)) return { ok: false, status: 400, message: "buyerName không hợp lệ" };
+  if (badOptionalText(input.shopAvatar)) return { ok: false, status: 400, message: "shopAvatar không hợp lệ" };
   const productRef = parseProductRef(input.productRef);
   if (productRef === "invalid") {
     return { ok: false, status: 400, message: "productRef không hợp lệ" };
@@ -152,8 +163,12 @@ export const sendMessage = async (input: SendInput): Promise<SendResult> => {
     }
   } else {
     // Buyer initiating a conversation with a shop.
-    if (!shopId) {
+    if (shopId === undefined || shopId === null || shopId === "") {
       return { ok: false, status: 400, message: "shopId là bắt buộc khi tạo hội thoại mới" };
+    }
+    // A number (5) used to be accepted and dodge the self-message check (T7).
+    if (!isStorableText(shopId)) {
+      return { ok: false, status: 400, message: "shopId không hợp lệ" };
     }
     if (shopId === userId) {
       return { ok: false, status: 400, message: "Không thể tự nhắn tin cho chính mình" };
@@ -234,13 +249,13 @@ export const sendMessage = async (input: SendInput): Promise<SendResult> => {
 
     return { ok: true, conversationId: convId, message: toMessageView(message) };
   });
-};
+});
 
 export type ListMessagesResult =
   | { ok: true; messages: MessageView[] }
   | { ok: false; status: number; message: string };
 
-export const listMessages = async (
+export const listMessages = guardDb(async (
   userId: string,
   conversationId: string,
   after?: string,
@@ -267,14 +282,14 @@ export const listMessages = async (
     )
     .orderBy(asc(messages.id));
   return { ok: true, messages: rows.map(toMessageView) };
-};
+});
 
 export type ReadResult =
   | { ok: true }
   | { ok: false; status: number; message: string };
 
 /** Zero the caller's unread count on a conversation. */
-export const markRead = async (userId: string, conversationId: string): Promise<ReadResult> => {
+export const markRead = guardDb(async (userId: string, conversationId: string): Promise<ReadResult> => {
   if (!isUuid(conversationId)) {
     return { ok: false, status: 400, message: "conversationId không hợp lệ" };
   }
@@ -288,4 +303,4 @@ export const markRead = async (userId: string, conversationId: string): Promise<
     .set(side === "buyer" ? { unreadBuyer: 0 } : { unreadShop: 0 })
     .where(eq(conversations.id, conv.id));
   return { ok: true };
-};
+});

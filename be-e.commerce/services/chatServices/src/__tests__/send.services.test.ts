@@ -189,3 +189,30 @@ test("concurrent first messages create one conversation", async () => {
   assert.equal(await count("messages"), 2);
   assert.equal((await convRow(ok(a).conversationId)).unreadShop, 2);
 });
+
+const fail = (r: any, message: string) => {
+  assert.equal(r.ok, false, JSON.stringify(r));
+  assert.equal(r.status, 400);
+  assert.equal(r.message, message);
+};
+
+test("rejects a numeric shopId", async () => {
+  fail(await sendMessage({ userId: "5", shopId: 5 as any, text: "hi" }), "shopId không hợp lệ");
+  assert.equal(await count("conversations"), 0);
+});
+
+test("rejects non-string shopName and buyerName", async () => {
+  fail(await sendMessage({ userId: "b1", shopId: "s1", shopName: 7 as any, text: "hi" }), "shopName không hợp lệ");
+  fail(await sendMessage({ userId: "b1", shopId: "s1", buyerName: {} as any, text: "hi" }), "buyerName không hợp lệ");
+  assert.equal(await count("conversations"), 0);
+});
+
+test("rejects NUL in message text", async () => {
+  fail(await sendMessage({ userId: "b1", shopId: "s1", text: "hi\u0000" }), "text không hợp lệ");
+  fail(await sendMessage({ userId: "b1", shopId: "s\u00001", text: "hi" }), "shopId không hợp lệ");
+  assert.equal(await count("messages"), 0);
+});
+
+test("accepts message text longer than 256 characters", async () => {
+  ok(await sendMessage({ userId: "b1", shopId: "s1", text: "x".repeat(400) }));
+});
