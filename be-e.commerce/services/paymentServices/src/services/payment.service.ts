@@ -10,7 +10,14 @@ import {
   verifyVnpaySignature,
   VNPAY_PARTNER_CODE,
 } from "./vnpay.service";
-import { clampLimit, creditWallet, debitWallet, earnPoints, pointsForAmount } from "./wallet.service";
+import {
+  clampLimit,
+  creditWallet,
+  debitWallet,
+  earnPoints,
+  findWallet,
+  pointsForAmount,
+} from "./wallet.service";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { guardDb, hasNul, isLockTimeout, rethrowDb } from "../db/pgErrors";
@@ -125,6 +132,25 @@ const fetchInventory = async (productId: string): Promise<ProductSnapshot> => {
   return data.data;
 };
 
+// inventory-service runs each statement with statement_timeout 10 s and
+// lock_timeout 5 s, so a buy/batch can still commit after 5 s. Waiting less
+// than that would report a failed order whose stock was in fact deducted.
+export const INVENTORY_TIMEOUT_MS = 20000;
+
+export const fetchWithTimeout = async (
+  url: string,
+  init: RequestInit,
+  ms = INVENTORY_TIMEOUT_MS,
+): Promise<Response> => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
 const buyInventoryByList = async (
   items: { inventoryId: string; quantity: number }[],
 ) => {
@@ -134,17 +160,13 @@ const buyInventoryByList = async (
   );
   console.log("[buyInventoryByList] items:", JSON.stringify(items, null, 2));
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 5000);
-
   try {
-    const response = await fetch(
+    const response = await fetchWithTimeout(
       `${PRODUCT_SERVICE_URL}/api/inventory/buy/batch`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ items }),
-        signal: controller.signal,
       },
     );
 
@@ -164,15 +186,13 @@ const buyInventoryByList = async (
   } catch (error) {
     console.log("[buyInventoryByList] error:", error);
     throw error;
-  } finally {
-    clearTimeout(timeout);
   }
 };
 
 const restoreInventoryByList = async (
   items: { inventoryId: string; quantity: number }[],
 ) => {
-  const response = await fetch(
+  const response = await fetchWithTimeout(
     `${PRODUCT_SERVICE_URL}/api/inventory/restore/batch`,
     {
       method: "POST",
@@ -756,7 +776,10 @@ export const processVnpayCallback = guardDb(async (
 
 // ==================== WALLET CHECKOUT ====================
 
-export const checkoutWithWallet = async (
+// Spec §5: inventory is another database, so only the steps inside payment
+// (debit + order + points) share a transaction; the HTTP stock deduction is
+// compensated with a restore when that transaction fails.
+export const checkoutWithWallet = guardDb(async (
   userId: string,
   payload: CreatePaymentInput,
 ) => {
@@ -769,66 +792,79 @@ export const checkoutWithWallet = async (
   const { amount, items } = await resolveItemsAndAmount(payload);
   console.log("[checkoutWithWallet] resolvedItems", { amount, items });
 
-  // Trừ ví trước — nếu không đủ tiền thì dừng ngay
-  console.log("[checkoutWithWallet] debiting wallet...");
-  await debitWallet(userId, amount);
-  console.log("[checkoutWithWallet] wallet debited");
+  // Kiểm nhanh số dư — không đủ thì dừng ngay, chưa chạm kho, không tạo ví.
+  const wallet = await findWallet(userId);
+  if (!wallet || wallet.balance < amount) {
+    throw new Error("Insufficient balance");
+  }
 
   // Trừ tồn kho — chỉ khi có items cụ thể. Thanh toán theo `amount` (giỏ hàng
   // chưa gắn inventoryId thật) thì bỏ qua, giống nhánh IPN của MoMo.
-  if (items.length > 0) {
+  const stock = items.map((item) => ({
+    inventoryId: item.productId,
+    quantity: item.quantity,
+  }));
+  if (stock.length > 0) {
     console.log("[checkoutWithWallet] buying inventory...");
-    try {
-      await buyInventoryByList(
-        items.map((item) => ({
-          inventoryId: item.productId,
-          quantity: item.quantity,
-        })),
-      );
-      console.log("[checkoutWithWallet] inventory bought");
-      await recordBuyActivities(userId, items);
-    } catch (error) {
-      // Tồn kho thất bại → hoàn tiền lại ví
-      console.log("[checkoutWithWallet] inventory failed, refunding wallet...");
-      await creditWallet(userId, amount);
-      throw error;
-    }
+    await buyInventoryByList(stock);
+    console.log("[checkoutWithWallet] inventory bought");
   } else {
     console.log("[checkoutWithWallet] amount-only checkout, skipping inventory");
   }
 
-  // Tạo payment record đã paid
-  const payment = await PaymentModel.create({
-    userId,
-    provider: "wallet",
-    orderId,
-    amount,
-    orderInfo,
-    status: "paid",
-    fulfillmentStatus: "to_confirm",
-    shippingAddress: payload.shippingAddress || null,
-    shippingMethod: payload.shippingMethod || null,
-    items,
-    // Ví nội bộ không đi qua cổng nào — chỉ ghi kết quả.
-    gateway: { resultCode: "0", message: "Thanh toán bằng ví thành công" },
-    paidAt: new Date(),
-  });
+  // A wallet checkout is always a real purchase (never a top-up), so award
+  // points on the order amount.
+  const earned = pointsForAmount(amount);
+
+  let payment: PaymentDoc;
+  try {
+    payment = await getDb().transaction(async (tx) => {
+      // Mongo: debitWallet → PaymentModel.create → earnPoints → save, separately.
+      await debitWallet(userId, amount, tx);
+      const created = await insertPayment(tx, {
+        userId,
+        provider: "wallet",
+        orderId,
+        amount,
+        orderInfo,
+        status: "paid",
+        fulfillmentStatus: "to_confirm",
+        shippingAddress: payload.shippingAddress || null,
+        shippingMethod: payload.shippingMethod || null,
+        items,
+        // Ví nội bộ không đi qua cổng nào — chỉ ghi kết quả.
+        gateway: { resultCode: "0", message: "Thanh toán bằng ví thành công" },
+        paidAt: sql`now()`,
+        pointsAwarded: earned > 0 ? earned : 0,
+      });
+      if (earned > 0) {
+        await earnPoints(userId, earned, orderId, tx);
+      }
+      return created;
+    });
+  } catch (error) {
+    // Ví/đơn không ghi được (vd. đơn khác vừa tiêu hết tiền) → trả lại kho.
+    if (stock.length > 0) {
+      console.log("[checkoutWithWallet] order failed, restoring inventory...");
+      try {
+        await restoreInventoryByList(stock);
+      } catch (restoreError) {
+        console.error("[checkoutWithWallet] stock restore failed", restoreError);
+      }
+    }
+    throw error;
+  }
 
   console.log("[checkoutWithWallet] payment record created", {
-    paymentId: payment._id,
+    paymentId: payment.id,
   });
 
-  // Award loyalty points for the purchase. A wallet checkout is always a real
-  // purchase (never a top-up), so award on the order amount.
-  const earned = pointsForAmount(amount);
-  if (earned > 0) {
-    await earnPoints(userId, earned, orderId);
-    payment.pointsAwarded = earned;
-    await payment.save();
+  if (stock.length > 0) {
+    await recordBuyActivities(userId, items);
   }
 
   return normalizePaymentResponse(payment);
-};
+});
 
 // ==================== COMMON ====================
 
