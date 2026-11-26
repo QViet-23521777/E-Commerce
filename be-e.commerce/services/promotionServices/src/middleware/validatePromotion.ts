@@ -17,7 +17,7 @@ const isStringArray = (value: unknown): value is string[] =>
 
 const validateCartItems = (items: PromotionCartItemInput[], errors: string[]) => {
   items.forEach((item, index) => {
-    if (!item.productId || item.productId.trim() === "") {
+    if (typeof item?.productId !== "string" || item.productId.trim() === "") {
       errors.push(`items[${index}].productId is required`);
     }
     if (!Number.isInteger(item.quantity) || item.quantity <= 0) {
@@ -41,10 +41,11 @@ export const validateCreatePromotion = async (c: Context, next: Next) => {
   const body = await readJson<CreatePromotionInput>(c);
   const errors: string[] = [];
 
-  if (!body.code || body.code.trim() === "") {
+  // typeof first: `.trim()` on a number or object threw a TypeError → 500 (T7).
+  if (typeof body.code !== "string" || body.code.trim() === "") {
     errors.push("code is required");
   }
-  if (!body.title || body.title.trim() === "") {
+  if (typeof body.title !== "string" || body.title.trim() === "") {
     errors.push("title is required");
   }
   if (!["percentage", "fixed"].includes(body.discountType)) {
@@ -118,10 +119,10 @@ export const validateUpdatePromotion = async (c: Context, next: Next) => {
   const body = await readJson<UpdatePromotionInput>(c);
   const errors: string[] = [];
 
-  if (body.code !== undefined && body.code.trim() === "") {
+  if (body.code !== undefined && (typeof body.code !== "string" || body.code.trim() === "")) {
     errors.push("code must not be empty");
   }
-  if (body.title !== undefined && body.title.trim() === "") {
+  if (body.title !== undefined && (typeof body.title !== "string" || body.title.trim() === "")) {
     errors.push("title must not be empty");
   }
   if (
@@ -190,7 +191,7 @@ export const validatePromotionCheck = async (c: Context, next: Next) => {
   const body = await readJson<ValidatePromotionInput>(c);
   const errors: string[] = [];
 
-  if (!body.code || body.code.trim() === "") {
+  if (typeof body.code !== "string" || body.code.trim() === "") {
     errors.push("code is required");
   }
   if (!Array.isArray(body.items) || body.items.length === 0) {

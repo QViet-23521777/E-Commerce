@@ -180,3 +180,7 @@ test("deletePromotion returns the deleted promotion and removes children", async
   await assert.rejects(getPromotionById(p.id), NOT_FOUND);
   assert.equal(await count("promotion_products"), 0);
 });
+
+test("a code with NUL is not found", async () => {
+  await assert.rejects(getPromotionByCode("A\u0000"), { message: "Promotion not found" });
+});

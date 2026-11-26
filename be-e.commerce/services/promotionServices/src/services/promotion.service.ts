@@ -1,7 +1,8 @@
 import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { promotionProducts, promotionRedemptions, promotions } from "../db/schema";
-import { isUniqueViolation, isUuid } from "../db/pgErrors";
+import { isUniqueViolation, isUuid, rethrowDb as rethrowDbShared } from "../db/pgErrors";
+import { isStorableText } from "../utils/text";
 
 type Db = ReturnType<typeof getDb>;
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -26,11 +27,15 @@ const rethrowDb = (err: unknown): never => {
   if (isUniqueViolation(err)) {
     throw new Error("duplicate key: promotion code already exists");
   }
-  const e = err as { message?: string; cause?: { message?: string } } | null;
-  if (e?.message?.startsWith("Failed query") && e.cause?.message) {
-    throw new Error(e.cause.message);
-  }
-  throw err;
+  // Shared mapping: SQL/params stripped, connection loss → "Database unavailable" (T3).
+  return rethrowDbShared(err);
+};
+
+// Validity is judged on the DB clock, the same clock /active uses (P1: the
+// app clock and the DB clock could disagree near a start/end boundary).
+const dbNow = async (db: Conn): Promise<Date> => {
+  const res = await db.execute(sql`select now() as now`);
+  return new Date((res.rows[0] as { now: Date | string }).now);
 };
 
 /** Wrap a service function so every DB error goes through rethrowDb. */
@@ -191,13 +196,14 @@ const calculateDiscount = (promotion: PromotionRecord, eligibleSubtotal: number)
   return Math.min(Math.round(cappedDiscount), eligibleSubtotal);
 };
 
-const ensurePromotionUsable = (
+export const ensurePromotionUsable = (
   promotion: PromotionRecord,
   items: PromotionCartItemInput[],
   // How many times the caller already redeemed this code.
   userRedemptionCount: number,
+  // The database clock (dbNow), not the app clock.
+  now: Date,
 ) => {
-  const now = new Date();
   const orderSubtotal = getOrderSubtotal(items);
   const eligibleSubtotal = getEligibleSubtotal(promotion, items);
 
@@ -344,6 +350,8 @@ export const getPromotionById = guardDb(async (promotionId: string) => {
 
 export const getPromotionByCode = async (code: string) => {
   try {
+    // Such a code can never be stored; querying it would make Postgres throw (T2).
+    if (!isStorableText(code)) throw new Error("Promotion not found");
     const [row] = await getDb()
       .select()
       .from(promotions)
@@ -457,6 +465,7 @@ export const validatePromotion = async (
   payload: ValidatePromotionInput,
 ) => {
   try {
+    if (!isStorableText(payload.code)) throw new Error("Promotion not found");
     const [row] = await getDb()
       .select()
       .from(promotions)
@@ -466,7 +475,7 @@ export const validatePromotion = async (
 
     const [promotion] = await withProductIds([row]);
     const used = await getUserRedemptionCount(getDb(), row.id, userId);
-    const pricing = ensurePromotionUsable(promotion, payload.items, used);
+    const pricing = ensurePromotionUsable(promotion, payload.items, used, await dbNow(getDb()));
 
     return {
       promotion: normalizePromotion(promotion),
@@ -488,6 +497,7 @@ export const redeemPromotion = async (
   payload: ValidatePromotionInput,
 ) => {
   try {
+    if (!isStorableText(payload.code)) throw new Error("Promotion not found");
     return await getDb().transaction(async (tx) => {
       const [row] = await tx
         .select()
@@ -500,7 +510,7 @@ export const redeemPromotion = async (
       // Read after the lock: sees every redeem that committed before us.
       const used = await getUserRedemptionCount(tx, row.id, userId);
       // Throws on any rule → the transaction rolls back, nothing is written.
-      const pricing = ensurePromotionUsable(promotion, payload.items, used);
+      const pricing = ensurePromotionUsable(promotion, payload.items, used, await dbNow(tx));
 
       // was usedCount += 1 … save()
       const [updated] = await tx

@@ -57,6 +57,13 @@ export const promotions = pgTable(
     check("promotions_min_order_nonneg", sql`${t.minOrderAmount} >= 0`),
     check("promotions_used_count_nonneg", sql`${t.usedCount} >= 0`),
     check("promotions_window_valid", sql`${t.endDate} > ${t.startDate}`),
+    // P2: negative limits used to be storable.
+    check("promotions_max_discount_nonneg", sql`${t.maxDiscountAmount} is null or ${t.maxDiscountAmount} >= 0`),
+    check("promotions_usage_limit_nonneg", sql`${t.usageLimit} is null or ${t.usageLimit} >= 0`),
+    check(
+      "promotions_usage_limit_per_user_nonneg",
+      sql`${t.usageLimitPerUser} is null or ${t.usageLimitPerUser} >= 0`,
+    ),
   ],
 );
 

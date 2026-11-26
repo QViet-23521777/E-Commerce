@@ -11,7 +11,14 @@ export const getDb = () => {
   if (!db) {
     const url = process.env.DATABASE_URL;
     if (!url) throw new Error("DATABASE_URL is not set");
-    pool = new Pool({ connectionString: url, connectionTimeoutMillis: 5000 });
+    // statement/lock timeouts: a hung DB or a hot row lock fails the request
+    // instead of holding a pool connection forever.
+    pool = new Pool({
+      connectionString: url,
+      connectionTimeoutMillis: 5000,
+      statement_timeout: 10000,
+      lock_timeout: 5000,
+    });
     // Without a listener, an idle client dropped by the server (DB restart)
     // emits an unhandled 'error' and crashes the process.
     pool.on("error", (e) => console.error("[pg] idle client error:", e.message));

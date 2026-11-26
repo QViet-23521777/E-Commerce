@@ -58,3 +58,15 @@ test("GET / keeps the list shape", async () => {
   assert.deepEqual(Object.keys(json), ["success", "items", "pagination"]);
   assert.equal(json.items.length, 1);
 });
+
+test("non-string code or title returns 400", async () => {
+  for (const [field, value, message] of [["code", 5, "code is required"], ["title", {}, "title is required"]] as const) {
+    const res = await app.request("/api/promotions", {
+      method: "POST",
+      headers,
+      body: JSON.stringify({ ...body, [field]: value }),
+    });
+    assert.equal(res.status, 400, field);
+    assert.ok(((await res.json()) as any).errors.includes(message), field);
+  }
+});

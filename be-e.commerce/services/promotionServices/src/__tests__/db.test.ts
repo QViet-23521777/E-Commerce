@@ -53,3 +53,22 @@ test("deleting a promotion cascades to products and redemptions", async () => {
   assert.equal(await count("promotion_products"), 0);
   assert.equal(await count("promotion_redemptions"), 0);
 });
+
+test("pool sets statement and lock timeouts", async () => {
+  const r = await getDb().execute(
+    sql`select current_setting('statement_timeout') as s, current_setting('lock_timeout') as l`,
+  );
+  assert.deepEqual(r.rows[0], { s: "10s", l: "5s" });
+});
+
+test("rejects negative limits", async () => {
+  for (const extra of [{ maxDiscountAmount: -1 }, { usageLimit: -1 }, { usageLimitPerUser: -1 }]) {
+    let code: string | undefined;
+    try {
+      await getDb().insert(promotions).values({ ...row, code: `NEG${Object.keys(extra)[0]}`, ...extra });
+    } catch (e: any) {
+      code = e.cause?.code ?? e.code;
+    }
+    assert.equal(code, "23514", JSON.stringify(extra));
+  }
+});

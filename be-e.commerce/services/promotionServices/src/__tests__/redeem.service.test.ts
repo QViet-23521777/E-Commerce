@@ -6,6 +6,7 @@ import { getDb } from "../db/client";
 import { promotionRedemptions, promotions } from "../db/schema";
 import {
   createPromotion,
+  ensurePromotionUsable,
   redeemPromotion,
   validatePromotion,
 } from "../services/promotion.service";
@@ -118,4 +119,21 @@ test("concurrent redeems by one user respect usageLimitPerUser", async () => {
   assert.equal(rows.length, 1);
   assert.equal(rows[0].count, 1);
   assert.equal(await usedCount(p.id), 1);
+});
+
+test("validity uses the database clock", async () => {
+  const start = new Date("2026-06-01T00:00:00Z");
+  const end = new Date("2026-07-01T00:00:00Z");
+  const promo: any = {
+    active: true, startDate: start, endDate: end, minOrderAmount: 0, usageLimit: null,
+    usageLimitPerUser: null, usedCount: 0, productIds: [], discountType: "percentage",
+    discountValue: 10, maxDiscountAmount: null,
+  };
+  assert.throws(() => ensurePromotionUsable(promo, items, 0, new Date(start.getTime() - 1)), {
+    message: "Promotion has not started",
+  });
+  assert.throws(() => ensurePromotionUsable(promo, items, 0, new Date(end.getTime() + 1)), {
+    message: "Promotion has expired",
+  });
+  assert.equal(ensurePromotionUsable(promo, items, 0, new Date("2026-06-15T00:00:00Z")).discountAmount, 200);
 });
