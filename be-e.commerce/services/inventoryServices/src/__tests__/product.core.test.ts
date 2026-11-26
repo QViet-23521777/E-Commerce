@@ -99,7 +99,8 @@ test("listProductsByStatus attaches the seller", async () => {
   const list: any[] = await listProductsByStatus("pending", 50);
   assert.deepEqual(list.map((p) => p._id), [newer.id, older.id]);
   assert.deepEqual(list.map((p) => p.sellerId), [null, "s9"]);
-  assert.equal(Object.keys(list[0]).at(-1), "sellerId");
+  const keys = Object.keys(list[0]);
+  assert.equal(keys[keys.length - 1], "sellerId");
 });
 
 test("getProductStats", async () => {

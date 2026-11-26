@@ -320,6 +320,11 @@ export const handleAddReview = async (c: Context) => {
     if (!body || Number(body.rating) < 1) {
       return c.json({ success: false, message: "rating là bắt buộc (1-5)" }, 400);
     }
+    // Free text: any length, but it must be a string Postgres can store (no NUL).
+    const badText = (v: unknown) => v !== undefined && v !== null && (typeof v !== "string" || v.includes("\u0000"));
+    if (badText(body.text) || badText(body.author)) {
+      return c.json({ success: false, message: "text hoặc author không hợp lệ" }, 400);
+    }
     // Prefer the authenticated user's identity (forwarded by the gateway) for the
     // review author, falling back to whatever the client supplied.
     const author =

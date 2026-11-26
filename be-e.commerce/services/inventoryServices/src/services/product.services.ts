@@ -568,7 +568,8 @@ export const trackRecommendation = async (data: {
   // ─── LƯU REDIS ───
   await redisService.setRecommendationData(userId, {
     productId: listItems.map((item) => item._id.toString()),
-    types: [...new Set(listItems.map((item) => item.type))],
+    // A product without a type contributes nothing (was an `undefined` entry).
+    types: [...new Set(listItems.map((item) => item.type).filter((t): t is string => Boolean(t)))],
     updatedAt: new Date(),
   });
 

@@ -47,9 +47,12 @@ services:
       - "3003:3003"
     env_file: ./services/inventoryServices/.env.docker
     depends_on:
-      - mongodb
-      - redis
-      - kafka
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      kafka:
+        condition: service_started
     networks:
       - ecommerce-net
     restart: on-failure

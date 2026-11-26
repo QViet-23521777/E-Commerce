@@ -1,26 +1,27 @@
 /**
  * Seed ~20 products per shop (status=approved) into the inventory DB
- * (ecommerce_inventory) from the committed DummyJSON catalogue, and create an
- * Inventory listing linking each product to its owning shop.
+ * (Postgres `ecommerce_inventory`) from the committed DummyJSON catalogue, and
+ * create an inventory listing linking each product to its owning shop.
  *
  * Reads the shop manifest produced by userServices `seedShops.ts`. Products may
- * repeat across shops (each shop gets its own product docs). Ratings + a few
+ * repeat across shops (each shop gets its own product rows). Ratings + a few
  * sample reviews come from the dataset.
  *
  * Idempotent + non-destructive: before seeding it deletes ONLY the products and
- * inventory owned by the manifest's seed shops; real data is untouched.
+ * listings owned by the manifest's seed shops; real data is untouched.
  *
- * Run AFTER seedShops.ts (host, against dockerized Mongo on port 27018):
+ * Run AFTER seedShops.ts (host, against dockerized Postgres on port 5433):
  *   cd be-e.commerce/services/inventoryServices
- *   MONGODB_URI="mongodb://127.0.0.1:27018/ecommerce_inventory" npx ts-node src/scripts/seedShopProducts.ts
+ *   npm run seed:shops        # uses DATABASE_URL from .env
  */
 import "dotenv/config";
 import fs from "node:fs";
 import path from "node:path";
-import mongoose from "mongoose";
-import { Product } from "../models/product.model";
-import Inventory from "../models/inventory.model";
-import { config } from "../config";
+import { inArray } from "drizzle-orm";
+import { closeDb, getDb } from "../db/client";
+import { runMigrations } from "../db/migrate";
+import { inventories, productReviews, products } from "../db/schema";
+import { normalizeQuery } from "../services/product.services";
 
 const DATASETS_DIR = path.resolve(__dirname, "../../../../datasets");
 const MANIFEST_PATH = path.join(DATASETS_DIR, "seeded-shops.json");
@@ -29,6 +30,7 @@ const DATASET_PATH = path.join(DATASETS_DIR, "dummyjson-products.json");
 const USD_TO_VND = 25000;
 const MIN_PER_SHOP = 18;
 const MAX_PER_SHOP = 22;
+const BATCH = 500;
 
 type Shop = { sellerId: string; name: string; address: string; avatar: string };
 type DatasetReview = {
@@ -83,55 +85,37 @@ const mulberry32 = (seed: number) => () => {
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
-const rng = mulberry32(20260530);
-const randInt = (min: number, max: number) =>
-  Math.floor(rng() * (max - min + 1)) + min;
-
-const normalize = (name: string) =>
-  name
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
 
 function readJson<T>(p: string, label: string): T {
   if (!fs.existsSync(p)) {
-    console.error(`[seedShopProducts] missing ${label}: ${p}`);
-    if (label === "shop manifest")
-      console.error("  → run userServices/src/scripts/seedShops.ts first.");
-    process.exit(1);
+    throw new Error(
+      `missing ${label}: ${p}` + (label === "shop manifest" ? " — run userServices seed:shops first" : ""),
+    );
   }
   return JSON.parse(fs.readFileSync(p, "utf-8")) as T;
 }
 
-async function main() {
-  const shops = readJson<Shop[]>(MANIFEST_PATH, "shop manifest");
-  const dataset = readJson<DatasetProduct[]>(DATASET_PATH, "product dataset");
-  if (!Array.isArray(shops) || shops.length === 0)
-    throw new Error("Empty shop manifest");
-  if (!Array.isArray(dataset) || dataset.length === 0)
-    throw new Error("Empty product dataset");
+const clampRating = (r: unknown) => Math.max(0, Math.min(5, Number(r) || 0));
 
-  await mongoose.connect(config.mongoUri);
-  console.log("[seedShopProducts] connected to", mongoose.connection.db?.databaseName);
+export const seedShopProducts = async (
+  opts: { manifestPath?: string; datasetPath?: string } = {},
+): Promise<{ products: number; inventories: number }> => {
+  const shops = readJson<Shop[]>(opts.manifestPath ?? MANIFEST_PATH, "shop manifest");
+  const dataset = readJson<DatasetProduct[]>(opts.datasetPath ?? DATASET_PATH, "product dataset");
+  if (!Array.isArray(shops) || shops.length === 0) throw new Error("Empty shop manifest");
+  if (!Array.isArray(dataset) || dataset.length === 0) throw new Error("Empty product dataset");
 
-  // Seller ids are user-service uuids (strings) since user moved to Postgres.
+  // Created per call (was module-level): a second run in the same process gives the same data.
+  const rng = mulberry32(20260530);
+  const randInt = (min: number, max: number) => Math.floor(rng() * (max - min + 1)) + min;
+
+  // Seller ids are user-service uuids (strings).
   const sellerIds = shops.map((s) => s.sellerId);
 
-  // Scoped clean: remove only seed-shop-owned inventory + their products.
-  const ownedInv = await Inventory.find(
-    { sellerId: { $in: sellerIds } },
-    { productId: 1 },
-  );
-  const ownedProductIds = ownedInv.map((d) => d.productId);
-  const delInv = await Inventory.deleteMany({ sellerId: { $in: sellerIds } });
-  const delProd = await Product.deleteMany({ _id: { $in: ownedProductIds } });
-  console.log(
-    `[seedShopProducts] cleaned ${delInv.deletedCount ?? 0} inventory, ${delProd.deletedCount ?? 0} products from prior seed`,
-  );
-
-  // Build product docs (with a parallel owner/quantity list to zip after insert).
-  const productDocs: Record<string, unknown>[] = [];
+  // Build product rows, with parallel owner and review lists to attach after insert.
+  const productRows: (typeof products.$inferInsert)[] = [];
   const owners: { sellerId: string; quantity: number; name: string }[] = [];
+  const reviewsOf: DatasetReview[][] = [];
 
   for (let s = 0; s < shops.length; s++) {
     const sellerId = sellerIds[s];
@@ -140,17 +124,12 @@ async function main() {
       const tpl = dataset[randInt(0, dataset.length - 1)];
       const jitter = 0.95 + rng() * 0.1; // ±5%
       const price = Math.max(1000, Math.round(tpl.price * USD_TO_VND * jitter));
-      const reviews = (tpl.reviews ?? []).map((r) => ({
-        author: r.reviewerName,
-        rating: r.rating,
-        text: r.comment,
-        date: new Date(r.date),
-      }));
+      const reviews = tpl.reviews ?? [];
       const name = tpl.title;
 
-      productDocs.push({
+      productRows.push({
         name,
-        normalize: normalize(name),
+        normalize: normalizeQuery(name),
         description: tpl.description,
         price,
         sale: Math.round(tpl.discountPercentage ?? 0),
@@ -159,38 +138,70 @@ async function main() {
         point: randInt(0, 100),
         numPurchases: randInt(0, 5000),
         status: "approved",
-        rating: tpl.rating ?? 0,
+        rating: clampRating(tpl.rating),
         numReviews: reviews.length,
-        reviews,
       });
+      reviewsOf.push(reviews);
       owners.push({ sellerId, quantity: randInt(5, 200), name });
     }
   }
 
-  const inserted = await Product.insertMany(productDocs, { ordered: false });
-  console.log(`[seedShopProducts] inserted ${inserted.length} products`);
+  return getDb().transaction(async (tx) => {
+    // Scoped clean: only seed-shop listings and their products (reviews cascade).
+    // was Inventory.find + deleteMany + Product.deleteMany
+    const removed = await tx
+      .delete(inventories)
+      .where(inArray(inventories.sellerId, sellerIds))
+      .returning({ productId: inventories.productId });
+    const ownedProductIds = [...new Set(removed.map((r) => r.productId))];
+    for (let i = 0; i < ownedProductIds.length; i += BATCH) {
+      await tx.delete(products).where(inArray(products.id, ownedProductIds.slice(i, i + BATCH)));
+    }
 
-  const inventoryDocs = inserted.map((p, idx) => ({
-    name: owners[idx].name,
-    sellerId: owners[idx].sellerId,
-    productId: p._id,
-    quantity: owners[idx].quantity,
-  }));
-  const invResult = await Inventory.insertMany(inventoryDocs, { ordered: false });
-  console.log(`[seedShopProducts] inserted ${invResult.length} inventory listings`);
+    let inserted = 0;
+    let listed = 0;
+    for (let i = 0; i < productRows.length; i += BATCH) {
+      // RETURNING of a multi-row INSERT comes back in VALUES order → zip by index.
+      const ids = await tx
+        .insert(products)
+        .values(productRows.slice(i, i + BATCH))
+        .returning({ id: products.id });
+      inserted += ids.length;
 
-  console.log(
-    `[seedShopProducts] done — ${shops.length} shops, avg ${(inserted.length / shops.length).toFixed(1)} products/shop`,
-  );
-  await mongoose.disconnect();
+      const reviewRows = ids.flatMap(({ id }, j) =>
+        reviewsOf[i + j].map((r) => ({
+          productId: id,
+          author: r.reviewerName,
+          rating: Math.round(clampRating(r.rating)),
+          text: r.comment ?? "",
+          date: new Date(r.date),
+        })),
+      );
+      if (reviewRows.length > 0) await tx.insert(productReviews).values(reviewRows);
+
+      const listingRows = ids.map(({ id }, j) => ({
+        name: owners[i + j].name,
+        sellerId: owners[i + j].sellerId,
+        productId: id,
+        quantity: owners[i + j].quantity,
+      }));
+      const invIds = await tx.insert(inventories).values(listingRows).returning({ id: inventories.id });
+      listed += invIds.length;
+    }
+    return { products: inserted, inventories: listed };
+  });
+};
+
+if (require.main === module) {
+  runMigrations()
+    .then(() => seedShopProducts())
+    .then(({ products: p, inventories: n }) => {
+      console.log(`[seedShopProducts] inserted ${p} products`);
+      console.log(`[seedShopProducts] inserted ${n} inventory listings`);
+    })
+    .catch((err) => {
+      console.error("[seedShopProducts] error:", err);
+      process.exitCode = 1;
+    })
+    .finally(closeDb);
 }
-
-main().catch(async (err) => {
-  console.error("[seedShopProducts] error:", err);
-  try {
-    await mongoose.disconnect();
-  } catch {
-    /* ignore */
-  }
-  process.exit(1);
-});
