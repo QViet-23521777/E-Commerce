@@ -3,30 +3,43 @@
 import { Search, User, ShoppingBag, Menu, X, Package, LogOut, Snowflake } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, useEffect } from "react";
-import { getUser, clearTokens, type AuthUser } from "@/lib/auth";
+import { useState, useMemo, useSyncExternalStore } from "react";
+import { getUser, getAccessToken, clearTokens } from "@/lib/auth";
 import { apiRequest } from "@/lib/api";
 import { useCart, cartCount, clearLocalCart } from "@/lib/cart";
 
 const NAV_LINKS: { label: string; href: string }[] = [];
 
+// The signed-in user is read from localStorage as an external store instead
+// of setState-in-effect. "storage" covers other tabs; "auth-change" is fired
+// by handleLogout for this tab. The server snapshot is null, matching the
+// first client render, so there is no hydration mismatch.
+const AUTH_EVENT = "auth-change";
+function subscribeAuth(onChange: () => void) {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(AUTH_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(AUTH_EVENT, onChange);
+  };
+}
+
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [user, setUser] = useState<AuthUser | null>(null);
+  // Snapshot the raw token string (stable between reads) and decode it only
+  // when it changes; getUser() itself returns a fresh object every call.
+  const token = useSyncExternalStore(subscribeAuth, getAccessToken, () => null);
+  const user = useMemo(() => (token ? getUser() : null), [token]);
   const cartItems = useCart();
   const count = cartCount(cartItems);
-
-  useEffect(() => {
-    setUser(getUser());
-  }, []);
 
   async function handleLogout() {
     try { await apiRequest("/api/users/logout", { method: "POST" }); } catch {}
     clearTokens();
     clearLocalCart();
-    setUser(null);
+    window.dispatchEvent(new Event(AUTH_EVENT));
     router.push("/");
   }
 
