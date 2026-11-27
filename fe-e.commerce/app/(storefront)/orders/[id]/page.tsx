@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import ProductLineItem from "@/components/ProductLineItem";
 import { useParams, useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import {
@@ -428,32 +429,33 @@ export default function OrderDetailPage() {
                     "totalPrice" in item
                       ? item.totalPrice
                       : item.price * item.qty;
+                  // Payment lines: productId is the inventory id, the catalog
+                  // id is catalogProductId. Snapshot lines: productId is the
+                  // catalog id.
+                  const catalogId =
+                    "catalogProductId" in item
+                      ? item.catalogProductId
+                      : item.productId;
                   return (
-                    <div
+                    <ProductLineItem
                       key={`${item.name}-${idx}`}
-                      className="flex gap-4 items-start"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={img || PLACEHOLDER_IMG}
-                        alt={item.name}
-                        className="w-20 h-20 rounded-lg object-cover border border-outline-variant shrink-0"
-                        onError={(e) => {
-                          (e.target as HTMLImageElement).src = PLACEHOLDER_IMG;
-                        }}
-                      />
-                      <div className="flex-1">
-                        <p className="font-semibold text-on-surface">
-                          {item.name}
-                        </p>
+                      productId={catalogId}
+                      name={item.name}
+                      image={img}
+                      thumbClassName="w-20 h-20 rounded-lg border border-outline-variant"
+                      nameClassName="block font-semibold text-on-surface"
+                      infoClassName="flex-1"
+                      details={
                         <p className="text-sm text-on-surface-variant mt-1">
                           Qty: {qty}
                         </p>
-                      </div>
-                      <p className="font-bold text-on-surface">
-                        {formatVND(line)}
-                      </p>
-                    </div>
+                      }
+                      aside={
+                        <p className="font-bold text-on-surface">
+                          {formatVND(line)}
+                        </p>
+                      }
+                    />
                   );
                 })}
               </div>

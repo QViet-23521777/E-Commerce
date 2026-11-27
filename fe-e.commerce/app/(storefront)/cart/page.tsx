@@ -15,6 +15,7 @@ import {
   Store,
 } from "lucide-react";
 import Link from "next/link";
+import ProductLineItem from "@/components/ProductLineItem";
 import { formatVND } from "@/lib/products";
 import {
   useCart,
@@ -292,29 +293,21 @@ export default function CartPage() {
                     exit={{ opacity: 0, x: 40, transition: { duration: 0.25 } }}
                     className="flex gap-4 p-5 bg-white border-2 border-deep-navy/15 hover:border-deep-navy rounded-2xl transition-colors duration-150"
                   >
-                    {/* Image */}
-                    <div className="w-24 h-24 border border-deep-navy/15 rounded-xl bg-surface-container-low p-3 shrink-0 overflow-hidden">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={item.image}
-                        alt={item.name}
-                        className="w-full h-full object-contain"
-                        onError={(e) => {
-                          (e.target as HTMLImageElement).src =
-                            "https://placehold.co/96x96/e2e2e2/6a7a7b?text=IMG";
-                        }}
-                      />
-                    </div>
-
-                    {/* Info */}
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-start justify-between gap-2">
-                        <div>
-                          <p className="font-bold text-deep-navy text-sm leading-tight">{item.name}</p>
-                          {item.variant && (
-                            <p className="text-xs text-on-surface-variant mt-0.5">{item.variant}</p>
-                          )}
-                        </div>
+                    {/* Image + name open the product page */}
+                    <ProductLineItem
+                      className="contents"
+                      productId={item.productId}
+                      name={item.name}
+                      image={item.image}
+                      thumbClassName="w-24 h-24 border border-deep-navy/15 rounded-xl bg-surface-container-low p-3"
+                      imgClassName="w-full h-full object-contain"
+                      nameClassName="block font-bold text-deep-navy text-sm leading-tight"
+                      details={
+                        item.variant ? (
+                          <p className="text-xs text-on-surface-variant mt-0.5">{item.variant}</p>
+                        ) : undefined
+                      }
+                      nameAction={
                         <button
                           onClick={() => removeFromCart(item.productId)}
                           className="p-1.5 text-outline hover:text-error transition-colors shrink-0"
@@ -322,41 +315,42 @@ export default function CartPage() {
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
-                      </div>
+                      }
+                      footer={
+                        <div className="flex items-center justify-between mt-4">
+                          {/* Qty control */}
+                          <div className="flex items-center gap-0 border-2 border-deep-navy/20 rounded-xl overflow-hidden">
+                            <button
+                              onClick={() => updateQty(item.productId, item.qty - 1)}
+                              className="w-8 h-8 flex items-center justify-center hover:bg-surface-container transition-colors active:scale-[0.93]"
+                            >
+                              <Minus className="w-3 h-3 text-deep-navy" />
+                            </button>
+                            <span className="w-8 h-8 flex items-center justify-center text-xs font-bold text-deep-navy border-x border-deep-navy/20">
+                              {item.qty}
+                            </span>
+                            <button
+                              onClick={() => updateQty(item.productId, item.qty + 1)}
+                              className="w-8 h-8 flex items-center justify-center hover:bg-surface-container transition-colors active:scale-[0.93]"
+                            >
+                              <Plus className="w-3 h-3 text-deep-navy" />
+                            </button>
+                          </div>
 
-                      <div className="flex items-center justify-between mt-4">
-                        {/* Qty control */}
-                        <div className="flex items-center gap-0 border-2 border-deep-navy/20 rounded-xl overflow-hidden">
-                          <button
-                            onClick={() => updateQty(item.productId, item.qty - 1)}
-                            className="w-8 h-8 flex items-center justify-center hover:bg-surface-container transition-colors active:scale-[0.93]"
-                          >
-                            <Minus className="w-3 h-3 text-deep-navy" />
-                          </button>
-                          <span className="w-8 h-8 flex items-center justify-center text-xs font-bold text-deep-navy border-x border-deep-navy/20">
-                            {item.qty}
-                          </span>
-                          <button
-                            onClick={() => updateQty(item.productId, item.qty + 1)}
-                            className="w-8 h-8 flex items-center justify-center hover:bg-surface-container transition-colors active:scale-[0.93]"
-                          >
-                            <Plus className="w-3 h-3 text-deep-navy" />
-                          </button>
-                        </div>
-
-                        {/* Price */}
-                        <div className="text-right">
-                          <p className="font-bold text-deep-navy">
-                            {formatVND(item.price * item.qty)}
-                          </p>
-                          {item.qty > 1 && (
-                            <p className="text-[10px] text-on-surface-variant mt-0.5">
-                              {formatVND(item.price)} each
+                          {/* Price */}
+                          <div className="text-right">
+                            <p className="font-bold text-deep-navy">
+                              {formatVND(item.price * item.qty)}
                             </p>
-                          )}
+                            {item.qty > 1 && (
+                              <p className="text-[10px] text-on-surface-variant mt-0.5">
+                                {formatVND(item.price)} each
+                              </p>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    </div>
+                      }
+                    />
                   </motion.div>
                 ))}
               </AnimatePresence>

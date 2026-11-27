@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import ProductLineItem from "@/components/ProductLineItem";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
 import {
@@ -323,29 +324,27 @@ export default function CheckoutPage() {
                   </h2>
                   <div className="space-y-3">
                     {items.map((item) => (
-                      <div
+                      <ProductLineItem
                         key={item.productId}
                         className="flex gap-4 border-2 border-deep-navy rounded-xl p-4 bg-surface-container-lowest"
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={item.image}
-                          alt={item.name}
-                          className="w-20 h-20 rounded-lg object-cover border border-outline-variant shrink-0"
-                          onError={(e) => {
-                            (e.target as HTMLImageElement).src =
-                              "https://placehold.co/80x80/e2e2e2/6a7a7b?text=IMG";
-                          }}
-                        />
-                        <div className="flex-1">
-                          <p className="font-semibold text-on-surface">{item.name}</p>
-                          {item.variant && (
-                            <p className="text-sm text-on-surface-variant">{item.variant}</p>
-                          )}
-                          <p className="text-sm text-on-surface-variant mt-1">Qty: {item.qty}</p>
-                        </div>
-                        <p className="font-bold text-on-surface">{formatVND(item.price * item.qty)}</p>
-                      </div>
+                        productId={item.productId}
+                        name={item.name}
+                        image={item.image}
+                        thumbClassName="w-20 h-20 rounded-lg border border-outline-variant"
+                        nameClassName="block font-semibold text-on-surface"
+                        infoClassName="flex-1"
+                        details={
+                          <>
+                            {item.variant && (
+                              <p className="text-sm text-on-surface-variant">{item.variant}</p>
+                            )}
+                            <p className="text-sm text-on-surface-variant mt-1">Qty: {item.qty}</p>
+                          </>
+                        }
+                        aside={
+                          <p className="font-bold text-on-surface">{formatVND(item.price * item.qty)}</p>
+                        }
+                      />
                     ))}
                   </div>
                   {validation && (
@@ -617,25 +616,21 @@ export default function CheckoutPage() {
             <h3 className="font-semibold text-on-surface mb-4">Order Summary</h3>
             <div className="space-y-3 mb-4">
               {items.map((item) => (
-                <div key={item.productId} className="flex gap-3 items-start">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={item.image}
-                    alt={item.name}
-                    className="w-12 h-12 rounded-lg object-cover border border-outline-variant shrink-0"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).src =
-                        "https://placehold.co/48x48/e2e2e2/6a7a7b?text=IMG";
-                    }}
-                  />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-semibold text-on-surface truncate">{item.name}</p>
-                    <p className="text-xs text-on-surface-variant">Qty {item.qty}</p>
-                  </div>
-                  <p className="text-xs font-bold text-on-surface shrink-0">
-                    {formatVND(item.price * item.qty)}
-                  </p>
-                </div>
+                <ProductLineItem
+                  key={item.productId}
+                  className="flex gap-3 items-start"
+                  productId={item.productId}
+                  name={item.name}
+                  image={item.image}
+                  thumbClassName="w-12 h-12 rounded-lg border border-outline-variant"
+                  nameClassName="block text-xs font-semibold text-on-surface truncate"
+                  details={<p className="text-xs text-on-surface-variant">Qty {item.qty}</p>}
+                  aside={
+                    <p className="text-xs font-bold text-on-surface shrink-0">
+                      {formatVND(item.price * item.qty)}
+                    </p>
+                  }
+                />
               ))}
             </div>
             <div className="border-t border-outline-variant pt-3 space-y-2 text-sm">

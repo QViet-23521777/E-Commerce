@@ -109,8 +109,10 @@ export default function ProductCard({
         />
       </Link>
       <div className="p-4 space-y-3 flex flex-col flex-grow">
-        <div className="flex-grow">
-          <h3 className="text-sm font-semibold text-deep-navy line-clamp-2 leading-snug">{name}</h3>
+        {/* Name, rating and price open the product page too (was image only).
+            The Add-to-Cart button stays outside the link. */}
+        <Link href={`/products/${id}`} className="flex-grow block group/info">
+          <h3 className="text-sm font-semibold text-deep-navy line-clamp-2 leading-snug group-hover/info:underline underline-offset-2">{name}</h3>
           {typeof rating === "number" && rating > 0 && (
             <div className="flex items-center gap-1 mt-1">
               <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
@@ -128,7 +130,7 @@ export default function ProductCard({
               </span>
             )}
           </div>
-        </div>
+        </Link>
         <button
           onClick={handleAddToCart}
           aria-label={`Add ${name} to cart`}
