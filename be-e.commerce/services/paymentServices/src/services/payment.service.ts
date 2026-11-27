@@ -63,6 +63,8 @@ type ProductSnapshot = {
   productId: {
     _id?: string;
     price: number;
+    // Sale percentage; the storefront charges Math.round(price * (1 - sale/100)).
+    sale?: number;
     name: string;
     imageUrl?: string;
   };
@@ -207,6 +209,15 @@ const restoreInventoryByList = async (
   return response.json();
 };
 
+// Same rounding as the storefront (fe-e.commerce/lib/products.ts toUIProduct),
+// so order lines match what the buyer saw and paid. Was the list price, which
+// made line totals exceed the amount actually charged.
+export const salePrice = (price: unknown, sale: unknown): number => {
+  const p = Number(price) || 0;
+  const pct = Math.min(Math.max(Number(sale) || 0, 0), 100);
+  return pct > 0 ? Math.round(p * (1 - pct / 100)) : p;
+};
+
 const resolveItemsAndAmount = async (payload: CreatePaymentInput) => {
   console.log(
     "[resolveItemsAndAmount] payload:",
@@ -231,7 +242,7 @@ const resolveItemsAndAmount = async (payload: CreatePaymentInput) => {
     if (!goods?.productId) {
       throw new Error("Product not found");
     }
-    const unitPrice = Number(goods.productId.price);
+    const unitPrice = salePrice(goods.productId.price, goods.productId.sale);
     const totalPrice = unitPrice * item.quantity;
 
     console.log(`[resolveItemsAndAmount] item[${index}]`, {

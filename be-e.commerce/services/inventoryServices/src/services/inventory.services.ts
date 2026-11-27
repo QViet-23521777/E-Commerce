@@ -202,14 +202,15 @@ export const restoreInventory = guardDb(async (inventoryId: string, quantity: nu
 export const findInventoryById = guardDb(async (inventoryId: string) => {
   const row = await findRow(inventoryId);
   if (!row) throw new Error("Inventory not found");
-  // was .populate("productId", "price name imageUrl")
+  // was .populate("productId", "price name imageUrl"); `sale` added so payment
+  // charges the same discounted price the storefront shows.
   const [p] = await getDb()
-    .select({ id: products.id, name: products.name, price: products.price, imageUrl: products.imageUrl })
+    .select({ id: products.id, name: products.name, price: products.price, sale: products.sale, imageUrl: products.imageUrl })
     .from(products)
     .where(eq(products.id, row.productId))
     .limit(1);
   const product = p
-    ? { _id: p.id, name: p.name, price: p.price, ...(p.imageUrl !== null ? { imageUrl: p.imageUrl } : {}) }
+    ? { _id: p.id, name: p.name, price: p.price, sale: p.sale, ...(p.imageUrl !== null ? { imageUrl: p.imageUrl } : {}) }
     : null;
   return toInventoryView(row, product);
 });

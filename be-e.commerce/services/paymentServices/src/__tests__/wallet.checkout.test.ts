@@ -118,3 +118,13 @@ test("a deleted catalog product is a clean 400", async () => {
   });
   assert.equal(inv.calls.buy, 0);
 });
+
+test("order lines carry the sale price the storefront charged", async () => {
+  // Annibale Colombo Sofa: 62.660.331 đ, 14% off → 53.887.885 đ (Math.round, as the FE).
+  inv = mockInventory({ inventories: { sofa: { price: 62660331, sale: 14, name: "Sofa", sellerId: "s1", quantity: 5 } } });
+  await creditWallet("u1", 200000000);
+  const res: any = await checkoutWithWallet("u1", { items: [{ productId: "sofa", quantity: 2 }] });
+  assert.equal(res.items[0].unitPrice, 53887885);
+  assert.equal(res.items[0].totalPrice, 107775770);
+  assert.equal(res.amount, 107775770, "without a client amount the charge is the sale subtotal");
+});

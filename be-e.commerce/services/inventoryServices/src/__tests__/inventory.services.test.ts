@@ -105,7 +105,7 @@ test("views keep the Mongo shape", async () => {
   const inv = await makeInventory(p.id, "s1", 4);
 
   const one: any = await findInventoryById(inv.id);
-  assert.deepEqual(Object.keys(one.productId), ["_id", "name", "price", "imageUrl"]);
+  assert.deepEqual(Object.keys(one.productId), ["_id", "name", "price", "sale", "imageUrl"]);
   assert.equal(one.productId._id, p.id);
   assert.deepEqual(Object.keys(one), ["_id", "name", "sellerId", "productId", "quantity", "createdAt", "updatedAt"]);
 
@@ -154,4 +154,16 @@ test("checkInventory", async () => {
   await assert.rejects(checkInventory([{ inventoryId: missing, quantity: 1 }]), {
     message: `Inventory not found for ${missing}`,
   });
+});
+
+test("findInventoryById exposes the product sale so payment can charge the sale price", async () => {
+  const onSale = await makeProduct({ price: 1286074, sale: 20 });
+  const inv = await makeInventory(onSale.id, "s1", 5);
+  const view: any = await findInventoryById(inv.id);
+  assert.equal(view.productId.price, 1286074);
+  assert.equal(view.productId.sale, 20);
+
+  const plain = await makeProduct({ price: 500 });
+  const inv2 = await makeInventory(plain.id, "s1", 5);
+  assert.equal(((await findInventoryById(inv2.id)) as any).productId.sale, 0);
 });

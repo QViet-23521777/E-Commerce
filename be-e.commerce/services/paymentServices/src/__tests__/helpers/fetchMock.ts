@@ -4,6 +4,8 @@ import { mock } from "node:test";
 
 export type FakeInventory = {
   price: number;
+  // Sale percentage (inventory returns productId.sale), 0 when absent.
+  sale?: number;
   name: string;
   sellerId?: string;
   quantity: number;
@@ -110,6 +112,7 @@ export const mockInventory = (opts: MockInventoryOptions) => {
             : {
                 _id: inv.catalogId ?? `cat-${id}`,
                 price: inv.price,
+                sale: inv.sale ?? 0,
                 name: inv.name,
                 imageUrl: inv.imageUrl ?? null,
               },
