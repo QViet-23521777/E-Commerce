@@ -11,7 +11,12 @@ const BASE = _envUrl && _envUrl.startsWith("http") ? _envUrl : "http://localhost
 
 type RequestOptions = Omit<RequestInit, "body"> & { body?: unknown };
 
-async function refreshAccessToken(): Promise<string | null> {
+/**
+ * Trade the stored refresh token for a new access token and save it. Returns
+ * null (and clears the session when the server rejects the refresh token) on
+ * failure. Shared with lib/cart.ts, whose sync calls bypass apiRequest.
+ */
+export async function refreshAccessToken(): Promise<string | null> {
   const refresh = getRefreshToken();
   if (!refresh) return null;
   try {

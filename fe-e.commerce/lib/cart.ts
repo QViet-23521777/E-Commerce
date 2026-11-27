@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { getAccessToken, currentKind } from "./auth";
+import { refreshAccessToken } from "./api";
 
 /**
  * Per-account shopping cart, backed by the cart microservice (gateway
@@ -99,12 +100,22 @@ async function cartApi<T = unknown>(
 ): Promise<T | null> {
   const token = getAccessToken();
   if (!token) return null;
-  try {
-    const res = await fetch(`${API_BASE}${path}`, {
+  const send = (bearer: string) =>
+    fetch(`${API_BASE}${path}`, {
       method,
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${bearer}` },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
+  try {
+    let res = await send(token);
+    // An expired access token used to make every cart sync fail silently (and
+    // the next hydrate then overwrote the unsynced local cart). Refresh once
+    // and retry; still fail quietly if the refresh itself is rejected.
+    if (res.status === 401) {
+      const fresh = await refreshAccessToken();
+      if (!fresh) return null;
+      res = await send(fresh);
+    }
     if (!res.ok) return null;
     return (await res.json().catch(() => null)) as T | null;
   } catch {
