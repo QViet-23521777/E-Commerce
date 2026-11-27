@@ -4,25 +4,17 @@ import { Search, User, ShoppingBag, Menu, X, Package, LogOut, Snowflake } from "
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useMemo, useSyncExternalStore } from "react";
-import { getUser, getAccessToken, clearTokens } from "@/lib/auth";
+import { getUser, getAccessToken, clearTokens, subscribeAuth } from "@/lib/auth";
 import { apiRequest } from "@/lib/api";
 import { useCart, cartCount, clearLocalCart } from "@/lib/cart";
 
 const NAV_LINKS: { label: string; href: string }[] = [];
 
 // The signed-in user is read from localStorage as an external store instead
-// of setState-in-effect. "storage" covers other tabs; "auth-change" is fired
-// by handleLogout for this tab. The server snapshot is null, matching the
-// first client render, so there is no hydration mismatch.
-const AUTH_EVENT = "auth-change";
-function subscribeAuth(onChange: () => void) {
-  window.addEventListener("storage", onChange);
-  window.addEventListener(AUTH_EVENT, onChange);
-  return () => {
-    window.removeEventListener("storage", onChange);
-    window.removeEventListener(AUTH_EVENT, onChange);
-  };
-}
+// of setState-in-effect. subscribeAuth fires on login, silent token refresh
+// and logout (saveTokens/clearTokens emit it) and on other tabs' changes.
+// The server snapshot is null, matching the first client render, so there is
+// no hydration mismatch.
 
 export default function Navbar() {
   const pathname = usePathname();
@@ -39,7 +31,6 @@ export default function Navbar() {
     try { await apiRequest("/api/users/logout", { method: "POST" }); } catch {}
     clearTokens();
     clearLocalCart();
-    window.dispatchEvent(new Event(AUTH_EVENT));
     router.push("/");
   }
 

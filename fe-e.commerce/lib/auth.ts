@@ -40,6 +40,25 @@ function clearCookie(name: string) {
   document.cookie = `${name}=; Path=/; Max-Age=0; SameSite=Lax`;
 }
 
+// Fired on this tab whenever tokens are saved or cleared (login, silent
+// refresh, logout). The browser's "storage" event only reaches OTHER tabs, so
+// subscribers listen to both.
+const AUTH_EVENT = "auth-change";
+
+function emitAuthChange() {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(AUTH_EVENT));
+}
+
+/** Subscribe to token changes in this tab and others; returns an unsubscribe. */
+export function subscribeAuth(onChange: () => void): () => void {
+  window.addEventListener("storage", onChange);
+  window.addEventListener(AUTH_EVENT, onChange);
+  return () => {
+    window.removeEventListener("storage", onChange);
+    window.removeEventListener(AUTH_EVENT, onChange);
+  };
+}
+
 export function saveTokens(access: string, refresh: string, kind?: AuthKind) {
   const effectiveKind: AuthKind = kind ?? currentKind();
   localStorage.setItem(accessKey(effectiveKind), access);
@@ -47,6 +66,7 @@ export function saveTokens(access: string, refresh: string, kind?: AuthKind) {
   // Mirror the access token into the cookie the Next.js middleware checks so
   // protected routes (/profile, /orders, /shop, /admin) actually let us in.
   setCookie(COOKIE_BY_KIND[effectiveKind], access);
+  emitAuthChange();
 }
 
 /** The kind currently signed in for this page, or null if not signed in. */
@@ -75,6 +95,7 @@ export function clearTokens(kind?: AuthKind) {
   localStorage.removeItem(accessKey(target));
   localStorage.removeItem(refreshKey(target));
   clearCookie(COOKIE_BY_KIND[target]);
+  emitAuthChange();
 }
 
 export interface AuthUser {
