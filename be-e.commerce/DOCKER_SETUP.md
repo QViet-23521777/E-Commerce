@@ -121,6 +121,20 @@ docker compose logs cloudflared | grep trycloudflare.com    # URL công khai
 bridge `172.18.0.1` đang nằm trong `ADMIN_ALLOWED_IPS`, và rate limit gộp tất cả khách làm một.
 URL quick tunnel đổi mỗi lần container `cloudflared` khởi động lại. Tắt máy hoặc Docker là web ngừng.
 
+### Một lệnh: `scripts/start-public.ps1`
+
+Bật stack + tunnel, lấy URL tunnel, chờ gateway trả lời qua internet, và nếu URL đổi thì đặt
+`NEXT_PUBLIC_API_URL` trên Vercel (production) rồi redeploy FE. Đọc `POSTGRES_PASSWORD` và
+`VERCEL_PRODUCTION_HOST` từ `.env`.
+
+```powershell
+# Một lần: đăng nhập và nối thư mục FE với project Vercel
+cd ..e-e.commerce; npx vercel login; npx vercel link; cd ..e-e.commerce
+
+.scriptsstart-public.ps1           # bật web (thêm -Build sau khi đổi code BE)
+.scriptsstart-public.ps1 -Stop     # tắt web, quay lại stack dev
+```
+
 ## 🐛 Troubleshooting
 
 ### Port đang bị chiếm

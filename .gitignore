@@ -179,3 +179,6 @@ log/WEBSITE_DEMO_PLAN.md
 !**/.env.example
 **/.env.docker
 !**/.env.docker.example
+
+# Last Cloudflare tunnel URL, written by be-e.commerce/scripts/start-public.ps1
+be-e.commerce/.tunnel-url
