@@ -85,6 +85,42 @@ docker compose down -v           # ⚠️ xoá cả volume pg-data = mất toàn
 
 Sau `down -v`, lần `up` kế tiếp dựng lại DB trống từ init SQL; seed lại theo `OVERVIEW.md`.
 
+## 🏭 Chạy production
+
+Mỗi Dockerfile có 2 stage dùng được: `dev` (nodemon + ts-node, `docker-compose.yml` dùng stage này)
+và `runtime` (JS đã build, chỉ dependency production, chạy bằng user `node` — stage mặc định).
+`docker-compose.prod.yml` ghi đè file gốc: build stage `runtime`, bỏ mount `./src` và lệnh dev,
+chỉ mở gateway ở `127.0.0.1:3000` (đặt reverse proxy như Caddy/Nginx phía trước), thêm healthcheck
+cho mọi service và giới hạn log.
+
+```bash
+cp .env.example .env                          # điền POSTGRES_PASSWORD
+# mỗi service: cp .env.docker.example .env.docker, đổi secret và mật khẩu trong DATABASE_URL
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build --wait
+```
+
+`POSTGRES_PASSWORD` chỉ có tác dụng khi volume `pg-data` còn trống; đổi mật khẩu trên DB đã có
+phải làm bằng `ALTER USER ecommerce PASSWORD '...'`.
+
+## 🌐 Mở ra internet bằng Cloudflare Tunnel (không cần VPS/domain)
+
+`docker-compose.tunnel.yml` thêm container `cloudflared` (quick tunnel, miễn phí, không cần tài
+khoản) trỏ vào gateway, và cấu hình gateway cho chế độ công khai:
+
+- `TRUSTED_PROXY_IPS` = IP cố định của `cloudflared` → gateway lấy IP thật của khách từ header
+  `CF-Connecting-IP` (chỉ tin header này từ `cloudflared`), nên rate limit tính riêng từng người.
+- `ADMIN_IP_WHITELIST_ENABLED=false` → admin đăng nhập được từ bất kỳ đâu; bảo vệ bằng mật khẩu +
+  OTP email bắt buộc (hết hạn sau 5 phút, sai 5 lần phải đăng nhập lại).
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.tunnel.yml up -d --build --wait
+docker compose logs cloudflared | grep trycloudflare.com    # URL công khai
+```
+
+⚠️ Không chạy `cloudflared` trực tiếp trên máy (ngoài Docker): khi đó mọi khách đến từ địa chỉ
+bridge `172.18.0.1` đang nằm trong `ADMIN_ALLOWED_IPS`, và rate limit gộp tất cả khách làm một.
+URL quick tunnel đổi mỗi lần container `cloudflared` khởi động lại. Tắt máy hoặc Docker là web ngừng.
+
 ## 🐛 Troubleshooting
 
 ### Port đang bị chiếm

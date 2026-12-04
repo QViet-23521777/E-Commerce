@@ -42,3 +42,51 @@ test("fails closed when ADMIN_ALLOWED_IPS is empty", async () => {
 
   assert.equal(res.status, 403);
 });
+
+// Fake socket for app.request(): getConnInfo reads env.incoming.socket.
+const from = (remoteAddress: string) => ({ incoming: { socket: { remoteAddress } } });
+
+test("lets every caller through when ADMIN_IP_WHITELIST_ENABLED=false", async () => {
+  process.env.ADMIN_ALLOWED_IPS = "127.0.0.1";
+  process.env.ADMIN_IP_WHITELIST_ENABLED = "false";
+  try {
+    const res = await guarded().request("/guarded", {}, from("198.51.100.9"));
+    assert.equal(res.status, 200);
+  } finally {
+    delete process.env.ADMIN_IP_WHITELIST_ENABLED;
+  }
+});
+
+test("checks CF-Connecting-IP when the request comes from a trusted proxy", async () => {
+  process.env.ADMIN_ALLOWED_IPS = "203.0.113.7";
+  process.env.TRUSTED_PROXY_IPS = "172.18.0.250";
+  try {
+    const allowed = await guarded().request(
+      "/guarded",
+      { headers: { "cf-connecting-ip": "203.0.113.7" } },
+      from("::ffff:172.18.0.250"),
+    );
+    assert.equal(allowed.status, 200);
+
+    // The proxy's own address is not on the list, so a missing header is refused.
+    const bare = await guarded().request("/guarded", {}, from("172.18.0.250"));
+    assert.equal(bare.status, 403);
+  } finally {
+    delete process.env.TRUSTED_PROXY_IPS;
+  }
+});
+
+test("ignores CF-Connecting-IP sent by anyone other than a trusted proxy", async () => {
+  process.env.ADMIN_ALLOWED_IPS = "203.0.113.7";
+  process.env.TRUSTED_PROXY_IPS = "172.18.0.250";
+  try {
+    const res = await guarded().request(
+      "/guarded",
+      { headers: { "cf-connecting-ip": "203.0.113.7" } },
+      from("198.51.100.9"),
+    );
+    assert.equal(res.status, 403);
+  } finally {
+    delete process.env.TRUSTED_PROXY_IPS;
+  }
+});

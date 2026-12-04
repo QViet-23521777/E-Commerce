@@ -91,3 +91,35 @@ test("oversized chunked body gets 413, not a proxy error", async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+test("forwards the verified visitor address, not a client-supplied X-Forwarded-For", async () => {
+  setEnv();
+  process.env.TRUSTED_PROXY_IPS = "172.18.0.250";
+
+  const originalFetch = globalThis.fetch;
+  const forwarded: (string | null)[] = [];
+  globalThis.fetch = (async (_url: string, init: RequestInit) => {
+    forwarded.push(new Headers(init.headers).get("x-forwarded-for"));
+    return new Response("{}", { status: 401, headers: { "content-type": "application/json" } });
+  }) as any;
+
+  const login = (headers: Record<string, string>, remoteAddress: string) =>
+    createApp().request(
+      "/api/users/login",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", ...headers },
+        body: JSON.stringify({ email: "a@b.c", password: "x" }),
+      },
+      { incoming: { socket: { remoteAddress } } },
+    );
+
+  try {
+    await login({ "x-forwarded-for": "6.6.6.6" }, "198.51.100.9");
+    await login({ "cf-connecting-ip": "203.0.113.7" }, "172.18.0.250");
+    assert.deepEqual(forwarded, ["198.51.100.9", "203.0.113.7"]);
+  } finally {
+    globalThis.fetch = originalFetch;
+    delete process.env.TRUSTED_PROXY_IPS;
+  }
+});

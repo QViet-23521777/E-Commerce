@@ -1,19 +1,12 @@
 import { Context } from "hono";
-import { getConnInfo } from "@hono/node-server/conninfo";
 import { rateLimiter } from "hono-rate-limiter";
+import { clientIp } from "../utils/clientIp";
 
-// Key on the real socket address, never on X-Forwarded-For. XFF is
-// client-supplied here (there is no trusted reverse proxy in front of the
-// gateway), so keying on it would let an attacker rotate the header and evade
-// the limit entirely — the opposite of what the limiter is for.
-const clientKey = (c: Context): string => {
-  try {
-    return getConnInfo(c).remote.address ?? "unknown";
-  } catch {
-    // app.request() in tests has no socket.
-    return "unknown";
-  }
-};
+// Key on the visitor's address, never on X-Forwarded-For: XFF is
+// client-supplied, so keying on it would let an attacker rotate the header and
+// evade the limit. Behind the cloudflared tunnel every request shares one
+// socket address, so clientIp() takes CF-Connecting-IP from that trusted peer.
+const clientKey = (c: Context): string => clientIp(c) || "unknown";
 
 // Note: in-memory store, per-process. Fine for the single gateway container;
 // swap in @hono-rate-limiter/redis if the gateway is ever scaled out.

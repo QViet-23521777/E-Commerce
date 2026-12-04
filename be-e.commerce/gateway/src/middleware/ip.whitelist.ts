@@ -1,25 +1,28 @@
 import { createMiddleware } from "hono/factory";
-import { getConnInfo } from "@hono/node-server/conninfo";
+import { clientIp } from "../utils/clientIp";
 
-// The real socket address only — never X-Forwarded-For / X-Real-IP. There is no
-// trusted reverse proxy in front of this gateway, so those headers are
-// client-supplied: honouring them let `curl -H "X-Forwarded-For: 127.0.0.1"`
-// walk straight past this allowlist.
+// Never X-Forwarded-For / X-Real-IP: they are client-supplied, and honouring
+// them let `curl -H "X-Forwarded-For: 127.0.0.1"` walk straight past this
+// allowlist. clientIp() reads the socket address, or CF-Connecting-IP only when
+// the socket is a trusted proxy (TRUSTED_PROXY_IPS).
 //
-// Behind Docker this sees the bridge address of the caller, which is why
-// ADMIN_ALLOWED_IPS in .env.docker lists the 172.x gateway addresses. If a real
-// reverse proxy is ever put in front, allowlist the proxy's address here and
-// re-introduce XFF parsing only for peers you have verified.
+// Behind Docker a caller on the host shows up as the bridge address, which is
+// why ADMIN_ALLOWED_IPS in .env.docker lists the 172.x gateway addresses.
+//
+// ADMIN_IP_WHITELIST_ENABLED=false turns the check off, for deployments where
+// admins sign in from anywhere; they still need a password and an emailed OTP.
 export const ipWhitelist = createMiddleware(async (c, next) => {
+  if (process.env.ADMIN_IP_WHITELIST_ENABLED === "false") {
+    await next();
+    return;
+  }
+
   const ALLOWED_IPS = (process.env.ADMIN_ALLOWED_IPS ?? "")
     .split(",")
     .map((ip) => ip.trim())
     .filter(Boolean);
 
-  let clientIP = "";
-  try {
-    clientIP = getConnInfo(c).remote.address ?? "";
-  } catch { /* no socket, e.g. app.request() in tests */ }
+  const clientIP = clientIp(c);
 
   if (ALLOWED_IPS.length === 0) {
     console.warn("⚠️ ADMIN_ALLOWED_IPS not set - blocking all!");
