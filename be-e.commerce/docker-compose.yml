@@ -1,7 +1,9 @@
 services:
   # ========== GATEWAY ==========
   gateway:
-    build: ./gateway
+    build:
+      context: ./gateway
+      target: dev
     container_name: ecommerce-gateway
     ports:
       - "3000:3000"
@@ -25,7 +27,9 @@ services:
 
   # ========== MICROSERVICES ==========
   user-service:
-    build: ./services/userServices
+    build:
+      context: ./services/userServices
+      target: dev
     container_name: ecommerce-user-service
     ports:
       - "3001:3001"
@@ -41,7 +45,9 @@ services:
     command: npm run dev
 
   inventory-service:
-    build: ./services/inventoryServices
+    build:
+      context: ./services/inventoryServices
+      target: dev
     container_name: ecommerce-inventory-service
     ports:
       - "3003:3003"
@@ -61,7 +67,9 @@ services:
     command: npm run dev
 
   activity-service:
-    build: ./services/activityServices
+    build:
+      context: ./services/activityServices
+      target: dev
     container_name: ecommerce-activity-service
     ports:
       - "3004:3004"
@@ -81,7 +89,9 @@ services:
     command: npm run dev
 
   chat-service:
-    build: ./services/chatServices
+    build:
+      context: ./services/chatServices
+      target: dev
     container_name: ecommerce-chat-service
     ports:
       - "3007:3007"
@@ -97,7 +107,9 @@ services:
     command: npm run dev
 
   cart-service:
-    build: ./services/cartServices
+    build:
+      context: ./services/cartServices
+      target: dev
     container_name: ecommerce-cart-service
     ports:
       - "3008:3008"
@@ -113,7 +125,9 @@ services:
     command: npm run dev
 
   support-service:
-    build: ./services/supportServices
+    build:
+      context: ./services/supportServices
+      target: dev
     container_name: ecommerce-support-service
     ports:
       - "3009:3009"
@@ -129,7 +143,9 @@ services:
     command: npm run dev
 
   payment-service:
-    build: ./services/paymentServices
+    build:
+      context: ./services/paymentServices
+      target: dev
     image: paymentservices:latest
     container_name: ecommerce-payment-service
     ports:
@@ -146,7 +162,9 @@ services:
     command: npm run dev
 
   promotion-service:
-    build: ./services/promotionServices
+    build:
+      context: ./services/promotionServices
+      target: dev
     container_name: ecommerce-promotion-service
     ports:
       - "3006:3006"
@@ -162,7 +180,9 @@ services:
     command: npm run dev
 
   mail-service:
-    build: ./services/mailServices
+    build:
+      context: ./services/mailServices
+      target: dev
     container_name: ecommerce-mail-service
     ports:
       - "3002:3002"

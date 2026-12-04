@@ -1,0 +1,175 @@
+# Production overrides. Layer on top of the base file:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Compared to the base (dev) file, this:
+#   - builds the `runtime` stage (compiled JS, no nodemon/ts-node)
+#   - drops the ./src bind mounts and the `npm run dev` commands
+#   - publishes only the gateway, on 127.0.0.1 so a reverse proxy (Caddy/Nginx)
+#     on the host fronts it; Postgres, Redis, Kafka and the services stay on
+#     the internal network
+#   - reads the Postgres password from .env (see .env.example)
+#   - restarts containers unless stopped, health-checks every service, caps log size
+#
+# Postgres reads POSTGRES_PASSWORD only when it initialises an empty pg-data volume.
+# Every DATABASE_URL in services/*/.env.docker must use the same password.
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+# YAML merge keys (<<:) drop !reset tags, so each service repeats the resets below.
+x-app: &app
+  restart: unless-stopped
+  logging: *logging
+
+x-health: &health
+  interval: 15s
+  timeout: 5s
+  retries: 5
+  start_period: 30s
+
+services:
+  gateway:
+    <<: *app
+    volumes: !reset []
+    command: !reset null
+    build:
+      context: ./gateway
+      target: runtime
+    ports: !override
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+
+  user-service:
+    <<: *app
+    volumes: !reset []
+    command: !reset null
+    ports: !reset []
+    build:
+      context: ./services/userServices
+      target: runtime
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+
+  mail-service:
+    <<: *app
+    volumes: !reset []
+    command: !reset null
+    ports: !reset []
+    build:
+      context: ./services/mailServices
+      target: runtime
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3002/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+
+  inventory-service:
+    <<: *app
+    volumes: !reset []
+    command: !reset null
+    ports: !reset []
+    build:
+      context: ./services/inventoryServices
+      target: runtime
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3003/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+
+  activity-service:
+    <<: *app
+    volumes: !reset []
+    command: !reset null
+    ports: !reset []
+    build:
+      context: ./services/activityServices
+      target: runtime
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3004/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+
+  payment-service:
+    <<: *app
+    volumes: !reset []
+    command: !reset null
+    ports: !reset []
+    build:
+      context: ./services/paymentServices
+      target: runtime
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3005/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+
+  promotion-service:
+    <<: *app
+    volumes: !reset []
+    command: !reset null
+    ports: !reset []
+    build:
+      context: ./services/promotionServices
+      target: runtime
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3006/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+
+  chat-service:
+    <<: *app
+    volumes: !reset []
+    command: !reset null
+    ports: !reset []
+    build:
+      context: ./services/chatServices
+      target: runtime
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3007/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+
+  cart-service:
+    <<: *app
+    volumes: !reset []
+    command: !reset null
+    ports: !reset []
+    build:
+      context: ./services/cartServices
+      target: runtime
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3008/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+
+  support-service:
+    <<: *app
+    volumes: !reset []
+    command: !reset null
+    ports: !reset []
+    build:
+      context: ./services/supportServices
+      target: runtime
+    healthcheck:
+      <<: *health
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3009/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+
+  postgres:
+    restart: unless-stopped
+    logging: *logging
+    ports: !reset []
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in be-e.commerce/.env}
+
+  redis:
+    restart: unless-stopped
+    logging: *logging
+    ports: !reset []
+
+  zookeeper:
+    restart: unless-stopped
+    logging: *logging
+
+  kafka:
+    restart: unless-stopped
+    logging: *logging
+    ports: !reset []
