@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { randomInt, createHash } from "crypto";
 import bcrypt from "bcrypt";
-import { and, desc, eq, getTableColumns, gte, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, gte, lt, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { guardDb, isUniqueViolation, rethrowDb } from "../db/pgErrors";
 import { adminInvites, roles, users } from "../db/schema";
@@ -14,6 +14,10 @@ type UserRow = typeof users.$inferSelect;
 
 const sha256 = (v: unknown) => createHash("sha256").update(String(v ?? "")).digest("hex");
 const isAdminRole = (name: string | null) => name === "admin" || name === "superadmin";
+
+export const ADMIN_OTP_TTL_MINUTES = 5;
+// Wrong guesses allowed per OTP; logging in again issues a new code and budget.
+const ADMIN_OTP_MAX_ATTEMPTS = 5;
 
 /** The invite as the Mongo document looked (minus __v); null fields left out. */
 export const toInviteView = (row: InviteRow) => {
@@ -168,30 +172,23 @@ export const adminLogin = guardDb(async (email: string, password: string) => {
   }
   const role = roleName as "admin" | "superadmin";
 
-  // Per-account 2FA toggle. When disabled, mint the token pair here (the OTP
-  // step is where admin tokens are normally generated) so the client can sign
-  // in directly.
-  const twoFactorEnabled = user.twoFactorEnabled !== false;
-  if (!twoFactorEnabled) {
-    const tokens = JwtService.generateTokenPair({ userId: user.id, email: user.email, role });
-    const [saved] = await getDb()
-      .update(users)
-      .set({ otp: null, refreshToken: tokens.refreshToken, updatedAt: sql`now()` })
-      .where(eq(users.id, user.id))
-      .returning();
-    return { user: saved, otp: null as string | null, twoFactorEnabled, tokens, role };
-  }
-
+  // Admins always get an OTP: the admin routes are reachable from the internet,
+  // so the per-account twoFactorEnabled toggle (meant for buyers) is ignored here.
   const otp = randomInt(100000, 1000000).toString();
   const [saved] = await getDb()
     .update(users)
-    .set({ otp: sha256(otp), updatedAt: sql`now()` })
+    .set({
+      otp: sha256(otp),
+      otpExpiresAt: sql`now() + make_interval(mins => ${ADMIN_OTP_TTL_MINUTES})`,
+      otpAttempts: 0,
+      updatedAt: sql`now()`,
+    })
     .where(eq(users.id, user.id))
     .returning();
   return {
     user: saved,
     otp: otp as string | null,
-    twoFactorEnabled,
+    twoFactorEnabled: true,
     tokens: null as null | ReturnType<typeof JwtService.generateTokenPair>,
     role,
   };
@@ -201,7 +198,20 @@ export const adminSecondFactorAuth = guardDb(async (userId: string, otp: string)
   const user = await findUserById(userId);
   if (!user) throw new Error("USER_NOT_FOUND");
   if (!otp) throw new Error("OTP_REQUIRED");
-  if (sha256(otp) !== user.otp) throw new Error("INVALID_OTP");
+
+  // Spend one attempt before comparing, in a single conditional UPDATE, so
+  // parallel guesses cannot get past the limit between a read and a write.
+  const [attempt] = await getDb()
+    .update(users)
+    .set({ otpAttempts: sql`${users.otpAttempts} + 1` })
+    .where(and(eq(users.id, user.id), lt(users.otpAttempts, ADMIN_OTP_MAX_ATTEMPTS)))
+    .returning({
+      otp: users.otp,
+      expired: sql<boolean>`(${users.otpExpiresAt} is not null and ${users.otpExpiresAt} < now())`,
+    });
+  if (!attempt) throw new Error("OTP_ATTEMPTS_EXCEEDED");
+  if (attempt.expired) throw new Error("OTP_EXPIRED");
+  if (sha256(otp) !== attempt.otp) throw new Error("INVALID_OTP");
 
   const roleName = await getRoleName(user.roleId);
   if (!isAdminRole(roleName)) {
@@ -212,7 +222,13 @@ export const adminSecondFactorAuth = guardDb(async (userId: string, otp: string)
   const tokens = JwtService.generateTokenPair({ userId: user.id, email: user.email, role });
   const [saved] = await getDb()
     .update(users)
-    .set({ refreshToken: tokens.refreshToken, otp: null, updatedAt: sql`now()` })
+    .set({
+      refreshToken: tokens.refreshToken,
+      otp: null,
+      otpExpiresAt: null,
+      otpAttempts: 0,
+      updatedAt: sql`now()`,
+    })
     .where(eq(users.id, user.id))
     .returning();
   return { user: saved, tokens, role };

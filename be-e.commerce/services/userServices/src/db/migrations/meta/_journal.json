@@ -8,6 +8,13 @@
       "when": 1795629511233,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796372951512,
+      "tag": "0001_admin_otp_limits",
+      "breakpoints": true
     }
   ]
 }

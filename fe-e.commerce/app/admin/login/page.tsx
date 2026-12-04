@@ -13,7 +13,6 @@ const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 type AdminLoginResponse = {
   success: boolean;
   data: { id: string; name: string; email: string; twoFactorEnabled?: boolean };
-  tokens?: { accessToken: string; refreshToken: string };
 };
 
 type AdminTwoFAResponse = {
@@ -48,12 +47,7 @@ export default function AdminLoginPage() {
         method: "POST",
         body: { email, password },
       });
-      // Email verification off → admin login already minted tokens; go in.
-      if (res.data.twoFactorEnabled === false && res.tokens) {
-        saveTokens(res.tokens.accessToken, res.tokens.refreshToken, "admin");
-        window.location.assign("/admin/dashboard");
-        return;
-      }
+      // Admins always confirm with an emailed code; tokens come from that step.
       setUserId(res.data.id);
       setStep("otp");
       setResendCooldown(30);
@@ -328,6 +322,10 @@ function translateAdminError(msg: string | undefined): string | null {
       return "That code doesn't match. Try again.";
     case "OTP_REQUIRED":
       return "Enter the 6-digit code from your email.";
+    case "OTP_EXPIRED":
+      return "That code has expired. Sign in again to get a new one.";
+    case "OTP_ATTEMPTS_EXCEEDED":
+      return "Too many wrong codes. Sign in again to get a new one.";
     case "USER_NOT_FOUND":
       return "Account not found.";
     default:

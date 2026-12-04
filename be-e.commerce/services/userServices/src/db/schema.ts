@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   index,
+  integer,
   jsonb,
   pgTable,
   primaryKey,
@@ -86,6 +87,9 @@ export const users = pgTable(
     token: text("token"),
     tokenExpiredAt: timestamp("token_expired_at", { withTimezone: true }),
     otp: text("otp"),
+    // Admin 2FA only: when the OTP stops working and how many wrong guesses it has had.
+    otpExpiresAt: timestamp("otp_expires_at", { withTimezone: true }),
+    otpAttempts: integer("otp_attempts").notNull().default(0),
     twoFactorEnabled: boolean("two_factor_enabled").notNull().default(true),
     ...timestamps(),
   },

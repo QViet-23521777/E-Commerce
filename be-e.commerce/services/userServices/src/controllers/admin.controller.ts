@@ -7,6 +7,7 @@ import {
   adminLogin,
   adminSecondFactorAuth,
   getAdminStats,
+  ADMIN_OTP_TTL_MINUTES,
 } from "../services/admin.services";
 import { Context } from "hono";
 import { mailClient } from "../utils/mailClient";
@@ -17,6 +18,8 @@ const ADMIN_HTTP_STATUS: Record<string, number> = {
   USER_NOT_FOUND: 404,
   OTP_REQUIRED: 400,
   INVALID_OTP: 400,
+  OTP_EXPIRED: 401,
+  OTP_ATTEMPTS_EXCEEDED: 429,
 };
 
 function handleAdminError(c: Context, error: unknown) {
@@ -108,26 +111,25 @@ export const listUsersController = async (c: Context) => {
 export const adminLoginController = async (c: Context) => {
   try {
     const { email, password } = await c.req.json();
-    const { user, otp, twoFactorEnabled, tokens, role } = await adminLogin(
+    const { user, otp, twoFactorEnabled, role } = await adminLogin(
       email,
       password,
     );
-    if (twoFactorEnabled && otp) {
+    // Admins always go through the OTP step; tokens come from second-factor-auth.
+    if (otp) {
       mailClient
         .sendLoginEmail(
           user.email,
           user.name,
           otp,
-          new Date(Date.now() + 300000).toISOString(),
+          new Date(Date.now() + ADMIN_OTP_TTL_MINUTES * 60_000).toISOString(),
         )
         .catch(() => {});
     }
     return c.json(
       {
         success: true,
-        message: twoFactorEnabled
-          ? "OTP sent to admin email"
-          : "Admin logged in successfully",
+        message: "OTP sent to admin email",
         data: {
           id: user.id,
           name: user.name,
@@ -135,8 +137,6 @@ export const adminLoginController = async (c: Context) => {
           role,
           twoFactorEnabled,
         },
-        // Present only when 2FA is disabled — lets the client skip the OTP step.
-        tokens: tokens ?? undefined,
       },
       200,
     );

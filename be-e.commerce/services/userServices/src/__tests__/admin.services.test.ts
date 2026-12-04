@@ -98,11 +98,6 @@ test("adminLogin and adminSecondFactorAuth", async () => {
   await makeUser("user", "plain@x.com");
   await assert.rejects(adminLogin("plain@x.com", "Adm1n!pass"), { message: "NOT_AN_ADMIN" });
 
-  await makeUser("admin", "no2fa@x.com", { twoFactorEnabled: false });
-  const direct = await adminLogin("NO2FA@x.com", "Adm1n!pass");
-  assert.equal(direct.otp, null);
-  assert.ok(direct.tokens?.accessToken);
-
   const admin = await makeUser("admin", "adm@x.com");
   const step1 = await adminLogin("adm@x.com", "Adm1n!pass");
   assert.match(step1.otp!, /^\d{6}$/);
@@ -112,6 +107,41 @@ test("adminLogin and adminSecondFactorAuth", async () => {
   assert.ok(step2.tokens.accessToken);
   await assert.rejects(adminSecondFactorAuth("x", "1"), { message: "USER_NOT_FOUND" });
   await assert.rejects(adminLogin("adm@x.com", "wrong"), { message: "INVALID_CREDENTIALS" });
+});
+
+// Admin accounts are reachable from the internet, so the OTP step cannot be
+// switched off per account the way it can for buyers.
+test("adminLogin requires an OTP even when the account turned 2FA off", async () => {
+  await makeUser("admin", "no2fa@x.com", { twoFactorEnabled: false });
+  const step1 = await adminLogin("NO2FA@x.com", "Adm1n!pass");
+  assert.match(step1.otp!, /^\d{6}$/);
+  assert.equal(step1.tokens, null);
+  assert.equal(step1.twoFactorEnabled, true);
+});
+
+test("adminSecondFactorAuth rejects an OTP older than five minutes", async () => {
+  const admin = await makeUser("admin", "slow@x.com");
+  const { otp } = await adminLogin("slow@x.com", "Adm1n!pass");
+  await getDb().execute(
+    sql`update users set otp_expires_at = now() - interval '1 second' where id = ${admin.id}`,
+  );
+  await assert.rejects(adminSecondFactorAuth(admin.id, otp!), { message: "OTP_EXPIRED" });
+});
+
+test("adminSecondFactorAuth locks the OTP after five wrong guesses until the next login", async () => {
+  const admin = await makeUser("admin", "guess@x.com");
+  const { otp } = await adminLogin("guess@x.com", "Adm1n!pass");
+  const wrong = otp === "000000" ? "111111" : "000000";
+  for (let i = 0; i < 5; i++) {
+    await assert.rejects(adminSecondFactorAuth(admin.id, wrong), { message: "INVALID_OTP" });
+  }
+  // Even the right code is refused once the attempts are spent.
+  await assert.rejects(adminSecondFactorAuth(admin.id, otp!), { message: "OTP_ATTEMPTS_EXCEEDED" });
+
+  // Logging in again issues a fresh code with a fresh budget.
+  const again = await adminLogin("guess@x.com", "Adm1n!pass");
+  const ok = await adminSecondFactorAuth(admin.id, again.otp!);
+  assert.ok(ok.tokens.accessToken);
 });
 
 test("ban and unban", async () => {
@@ -163,4 +193,31 @@ test("getAdminStats counts signups by UTC month", async () => {
     { month: "May", value: 0 },
     { month: "Jun", value: 2 },
   ]);
+});
+
+test("second-factor-auth answers 429 once the attempts are spent and 401 for an expired code", async () => {
+  process.env.INTERNAL_SECRET = "internal_secret";
+  const { Hono } = await import("hono");
+  const { default: adminRoutes } = await import("../routes/admin.routes");
+  const app = new Hono().route("/api/admin", adminRoutes);
+  const send = (otp: string, userId: string) =>
+    app.request("/api/admin/second-factor-auth", {
+      method: "POST",
+      headers: { "x-internal-secret": "internal_secret", "content-type": "application/json" },
+      body: JSON.stringify({ userId, otp }),
+    });
+
+  const admin = await makeUser("admin", "http@x.com");
+  const { otp } = await adminLogin("http@x.com", "Adm1n!pass");
+  const wrong = otp === "000000" ? "111111" : "000000";
+  for (let i = 0; i < 5; i++) assert.equal((await send(wrong, admin.id)).status, 400);
+  const locked = await send(otp!, admin.id);
+  assert.equal(locked.status, 429);
+  assert.equal(((await locked.json()) as { message: string }).message, "OTP_ATTEMPTS_EXCEEDED");
+
+  const fresh = await adminLogin("http@x.com", "Adm1n!pass");
+  await getDb().execute(
+    sql`update users set otp_expires_at = now() - interval '1 second' where id = ${admin.id}`,
+  );
+  assert.equal((await send(fresh.otp!, admin.id)).status, 401);
 });
