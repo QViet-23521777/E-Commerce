@@ -129,10 +129,10 @@ Bật stack + tunnel, lấy URL tunnel, chờ gateway trả lời qua internet, 
 
 ```powershell
 # Một lần: đăng nhập và nối thư mục FE với project Vercel
-cd ..e-e.commerce; npx vercel login; npx vercel link; cd ..e-e.commerce
+cd ..\fe-e.commerce; npx vercel login; npx vercel link; cd ..\be-e.commerce
 
-.scriptsstart-public.ps1           # bật web (thêm -Build sau khi đổi code BE)
-.scriptsstart-public.ps1 -Stop     # tắt web, quay lại stack dev
+.\scripts\start-public.ps1           # bật web (thêm -Build sau khi đổi code BE)
+.\scripts\start-public.ps1 -Stop     # tắt web, quay lại stack dev
 ```
 
 ## 🐛 Troubleshooting
