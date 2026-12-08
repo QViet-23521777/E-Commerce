@@ -56,7 +56,7 @@ $LastUrlFile = Join-Path $BeDir '.tunnel-url'
 $TunnelFile = if ($Quick) { 'docker-compose.tunnel.yml' } else { 'docker-compose.funnel.yml' }
 $Compose = @('compose', '-f', 'docker-compose.yml', '-f', 'docker-compose.prod.yml', '-f', $TunnelFile)
 # OSRM only starts once scripts/osrm-prepare.sh has produced its data.
-if (Test-Path (Join-Path $BeDir 'osrm-dataietnam-latest.osrm.mldgr')) { $Compose = @('compose', '--profile', 'osrm') + $Compose[1..($Compose.Count - 1)] }
+if (Test-Path (Join-Path $BeDir 'osrm-data/vietnam-latest.osrm.mldgr')) { $Compose = @('compose', '--profile', 'osrm') + $Compose[1..($Compose.Count - 1)] }
 $VercelCli = @('--yes', 'vercel@68.6.0')
 
 function Write-Step([string]$text) { Write-Host "`n==> $text" -ForegroundColor Cyan }

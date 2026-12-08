@@ -201,3 +201,4 @@ services:
   osrm:
     restart: unless-stopped
     logging: *logging
+    ports: !reset []
