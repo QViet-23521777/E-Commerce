@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { publishChatEvent } from "../events/publisher";
 import { Context } from "hono";
 import {
   listConversations,
@@ -42,6 +44,15 @@ export const sendMessageController = async (c: Context) => {
     if (!result.ok) {
       return c.json({ success: false, message: result.message }, result.status as any);
     }
+    // Best-effort push: the message is already committed, so never await Kafka here.
+    publishChatEvent({
+      eventId: randomUUID(),
+      type: "message.created",
+      conversationId: result.conversationId,
+      senderId: userId,
+      recipientId: result.recipientId,
+      message: { ...result.message, createdAt: result.message.createdAt.toISOString() },
+    }).catch((err) => console.error("publishChatEvent error:", err));
     return c.json({
       success: true,
       data: { conversationId: result.conversationId, message: result.message },

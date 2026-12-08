@@ -137,7 +137,7 @@ export type SendInput = {
 };
 
 export type SendResult =
-  | { ok: true; conversationId: string; message: MessageView }
+  | { ok: true; conversationId: string; recipientId: string; message: MessageView }
   | { ok: false; status: number; message: string };
 
 export const sendMessage = guardDb(async (input: SendInput): Promise<SendResult> => {
@@ -183,6 +183,7 @@ export const sendMessage = guardDb(async (input: SendInput): Promise<SendResult>
   return getDb().transaction(async (tx): Promise<SendResult> => {
     let convId: string;
     let senderRole: SenderRole;
+    let recipientId: string;
 
     if (conversationId) {
       const [conv] = await tx
@@ -195,6 +196,7 @@ export const sendMessage = guardDb(async (input: SendInput): Promise<SendResult>
       if (!side) return { ok: false, status: 403, message: "Không có quyền truy cập hội thoại" };
       convId = conv.id;
       senderRole = side;
+      recipientId = side === "buyer" ? conv.shopId : conv.buyerId;
     } else {
       // Names are only written on insert (was $setOnInsert).
       await tx
@@ -214,6 +216,7 @@ export const sendMessage = guardDb(async (input: SendInput): Promise<SendResult>
         .limit(1);
       convId = conv.id;
       senderRole = "buyer";
+      recipientId = shopId!;
     }
 
     // Update the conversation FIRST: it takes the row lock, so the message id
@@ -247,7 +250,7 @@ export const sendMessage = guardDb(async (input: SendInput): Promise<SendResult>
       })
       .returning();
 
-    return { ok: true, conversationId: convId, message: toMessageView(message) };
+    return { ok: true, conversationId: convId, recipientId, message: toMessageView(message) };
   });
 });
 

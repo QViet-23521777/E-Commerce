@@ -5,6 +5,7 @@ import chatRoutes from "./routes/chat.routes";
 import { pingDb } from "./db/client";
 import { runMigrations } from "./db/migrate";
 import { config } from "./config";
+import { disconnectChatEvents } from "./events/publisher";
 
 const app = new Hono();
 
@@ -35,3 +36,8 @@ runMigrations()
     console.error("PostgreSQL startup error:", error);
     process.exit(1);
   });
+
+process.on("SIGTERM", async () => {
+  await disconnectChatEvents().catch(() => {});
+  process.exit(0);
+});
