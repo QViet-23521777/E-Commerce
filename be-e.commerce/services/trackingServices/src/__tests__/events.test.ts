@@ -98,3 +98,19 @@ test("handleOrderEvent skips an order.processing payload missing required fields
   await handleOrderEvent(Buffer.from(JSON.stringify({ type: "order.processing", orderId: "o1" })));
   assert.equal(await count("shipments"), 0);
 });
+
+test("handleOrderEvent keeps a numeric map pin and ignores a malformed one", async () => {
+  const withPin = (orderId: string, lat: unknown, lng: unknown) => {
+    const e = JSON.parse(orderBuf(orderId).toString());
+    e.shipping.lat = lat;
+    e.shipping.lng = lng;
+    return Buffer.from(JSON.stringify(e));
+  };
+  await handleOrderEvent(withPin("o1", 21.0381, 105.7826));
+  await handleOrderEvent(withPin("o2", "21", "105"));
+  const rows = (await getDb().execute(sql.raw(`select order_id, dest_lat from shipments order by order_id`)))
+    .rows as any[];
+  assert.deepEqual(rows.map((r) => r.order_id), ["o1", "o2"]);
+  assert.equal(rows[0].dest_lat, 21.0381);
+  assert.equal(rows[1].dest_lat, 21.0333); // HN-CG
+});

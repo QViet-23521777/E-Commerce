@@ -8,6 +8,11 @@ const isValid = (e: Partial<OrderProcessing>): boolean =>
   !!e.shipping &&
   typeof e.shipping === "object";
 
+// The map pin is optional: a number, null (buyer skipped it) or absent (orders from before phase 3).
+// Anything else is dropped so a bad pin never costs the order its shipment.
+const pinPart = (v: unknown): number | null | undefined =>
+  v === undefined || v === null || typeof v === "number" ? v : null;
+
 /**
  * Malformed messages and unroutable orders are logged and skipped so they cannot block the
  * partition. Any other failure (e.g. Postgres unreachable) is rethrown so kafkajs does not
@@ -27,7 +32,11 @@ export async function handleOrderEvent(raw: Buffer | null): Promise<void> {
     return;
   }
   try {
-    await createShipmentForOrder(event as OrderProcessing);
+    const shipping = event.shipping!;
+    await createShipmentForOrder({
+      ...(event as OrderProcessing),
+      shipping: { ...shipping, lat: pinPart(shipping.lat), lng: pinPart(shipping.lng) },
+    });
   } catch (err) {
     if ((err as Error).message === "NO_ROUTE") {
       console.error(`[tracking] no route for order ${event.orderId}; skipped`);

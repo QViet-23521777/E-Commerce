@@ -64,6 +64,9 @@ test("POST /hub/scan maps ScanError to its status", async () => {
   await assignHubStaff("u1", "HCM-Q7");
   assert.equal((await post("u1", { orderId: "o1", type: "delivered" })).status, 409);
   assert.equal((await post("u1", { orderId: "o1", type: "bogus" })).status, 400);
+  for (const shipperId of ["", 42, null, "x".repeat(129)]) {
+    assert.equal((await post("u1", { orderId: "o1", type: "picked_up", shipperId })).status, 400);
+  }
   const ok = await post("u1", { orderId: "o1", type: "picked_up" });
   assert.equal(ok.status, 200);
   assert.equal((await ok.json()).data.status, "picked_up");

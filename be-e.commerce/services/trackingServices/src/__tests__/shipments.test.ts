@@ -1,14 +1,17 @@
-import { test, before, after, beforeEach } from "node:test";
+import { test, before, after, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { sql } from "drizzle-orm";
 import { Hono } from "hono";
+import polyline from "@mapbox/polyline";
 import { getDb } from "../db/client";
 import { seedHubs } from "../db/seed";
 import { setupTestDb, resetTables, teardownTestDb } from "./helpers/db";
 import { setSellerAddressLookup } from "../lookup/seller";
+import { setOsrmFetch } from "../geo/osrm";
 import {
   OrderProcessing,
   ScanError,
+  applyScan,
   assignHubStaff,
   cancelShipmentForOrder,
   createShipmentForOrder,
@@ -16,8 +19,13 @@ import {
   listHubShipments,
   scan,
   setNow,
+  setOnDelivered,
 } from "../services/shipments";
 import { internalRoutes } from "../routes/tracking.routes";
+
+const offline = (async () => {
+  throw new Error("OSRM is offline in tests");
+}) as unknown as typeof fetch;
 
 before(async () => {
   await setupTestDb();
@@ -32,16 +40,26 @@ after(async () => {
 beforeEach(async () => {
   setSellerAddressLookup(async () => "Quận 7, TP. Hồ Chí Minh");
   setNow(null);
-  await resetTables("shipments", "hub_staff", "outbox");
+  await resetTables("shipments", "hub_staff", "shippers", "outbox");
+  await getDb().execute(sql`UPDATE hub_links SET polyline = NULL`);
+});
+afterEach(() => {
+  delete process.env.OSRM_URL;
+  setOsrmFetch(offline);
+  setOnDelivered(null);
 });
 
-const order = (orderId: string, city = "Hà Nội"): OrderProcessing => ({
+const order = (
+  orderId: string,
+  city = "Hà Nội",
+  pin: { lat: number | null; lng: number | null } | null = null,
+): OrderProcessing => ({
   eventId: `ev-${orderId}`,
   type: "order.processing",
   orderId,
   buyerId: "buyer1",
   sellerIds: ["seller1"],
-  shipping: { fullName: "A", phone: "0900000000", line1: "1 Cầu Giấy", city },
+  shipping: { fullName: "A", phone: "0900000000", line1: "1 Cầu Giấy", city, ...(pin ?? {}) },
   occurredAt: new Date().toISOString(),
 });
 
@@ -251,4 +269,218 @@ test("listHubShipments shows next actions for the staff hub", async () => {
   assert.deepEqual(r.shipments, [{ orderId: "o1", status: "created", nextActions: ["picked_up"] }]);
   await assignHubStaff(STAFF, "HN-CG");
   assert.deepEqual((await listHubShipments(STAFF))!.shipments, []);
+});
+
+// ---- phase 3: geometry, customs, shippers ----
+
+const PIN = { lat: 21.0381, lng: 105.7826 };
+const PIN_LINE = polyline.encode([
+  [21.0333, 105.79],
+  [21.0381, 105.7826],
+]);
+
+const hubPoint = async (code: string) => {
+  const [h] = await rows(`SELECT lat, lng FROM hubs WHERE code='${code}'`);
+  return { lat: h.lat, lng: h.lng };
+};
+
+const osrmReplying = (calls: string[]) =>
+  (async (url: string) => {
+    calls.push(String(url));
+    return new Response(
+      JSON.stringify({ code: "Ok", routes: [{ geometry: PIN_LINE, distance: 1200, duration: 300 }] }),
+    );
+  }) as unknown as typeof fetch;
+
+test("a pinned order's last leg ends at the pin and carries the OSRM polyline", async () => {
+  process.env.OSRM_URL = "http://osrm.test:5000";
+  const calls: string[] = [];
+  setOsrmFetch(osrmReplying(calls));
+  await createShipmentForOrder(order("o1", "Hà Nội", PIN));
+  const s = (await rows(`SELECT dest_lat, dest_lng FROM shipments`))[0];
+  assert.deepEqual({ lat: s.dest_lat, lng: s.dest_lng }, PIN);
+  assert.equal(calls.length, 1);
+  const hn = await hubPoint("HN-CG");
+  assert.ok(calls[0].includes(`/route/v1/driving/${hn.lng},${hn.lat};${PIN.lng},${PIN.lat}`));
+  const last = (await rows(`SELECT mode, polyline FROM shipment_legs ORDER BY seq DESC LIMIT 1`))[0];
+  assert.equal(last.mode, "last_mile");
+  assert.equal(last.polyline, PIN_LINE);
+  const view = (await getTrackingForUser("o1", "buyer1"))!;
+  const leg = view.legs[view.legs.length - 1];
+  assert.deepEqual(leg.fromPoint, hn);
+  assert.deepEqual(leg.toPoint, PIN);
+  assert.equal(leg.shape, "path");
+  assert.equal(leg.polyline, PIN_LINE);
+});
+
+test("an order without a pin ends at the delivery hub and its last leg is straight", async () => {
+  process.env.OSRM_URL = "http://osrm.test:5000";
+  const calls: string[] = [];
+  setOsrmFetch(osrmReplying(calls));
+  await createShipmentForOrder(order("o1"));
+  await createShipmentForOrder(order("o2", "Hà Nội", { lat: null, lng: null }));
+  assert.equal(calls.length, 0);
+  const hn = await hubPoint("HN-CG");
+  for (const s of await rows(`SELECT dest_lat, dest_lng FROM shipments`)) {
+    assert.deepEqual({ lat: s.dest_lat, lng: s.dest_lng }, hn);
+  }
+  const view = (await getTrackingForUser("o1", "buyer1"))!;
+  const leg = view.legs[view.legs.length - 1];
+  assert.deepEqual(leg.toPoint, hn);
+  assert.equal(leg.polyline, null);
+  assert.equal(leg.shape, "straight");
+});
+
+test("OSRM down: the shipment is still created with straight legs", async () => {
+  process.env.OSRM_URL = "http://osrm.test:5000";
+  setOsrmFetch(offline);
+  assert.deepEqual(await createShipmentForOrder(order("o1", "Hà Nội", PIN)), { created: true });
+  const s = (await rows(`SELECT dest_lat, dest_lng FROM shipments`))[0];
+  assert.deepEqual({ lat: s.dest_lat, lng: s.dest_lng }, PIN);
+  assert.equal((await rows(`SELECT 1 FROM shipment_legs WHERE polyline IS NOT NULL`)).length, 0);
+  const view = (await getTrackingForUser("o1", "buyer1"))!;
+  assert.deepEqual(
+    view.legs.map((l) => l.shape),
+    ["straight", "straight", "arc", "straight", "straight"],
+  );
+  assert.deepEqual(view.legs[4].toPoint, PIN);
+});
+
+test("the view marks the air leg arc, road legs path (link polyline) and the first leg with fromPoint null", async () => {
+  // o1 is created before any link has a polyline (like a phase 2 shipment).
+  await createShipmentForOrder(order("o1"));
+  await getDb().execute(sql`UPDATE hub_links SET polyline = 'LINK' WHERE mode = 'road'`);
+  await createShipmentForOrder(order("o2"));
+  assert.deepEqual(
+    (await rows(`SELECT l.polyline FROM shipment_legs l JOIN shipments s ON s.id = l.shipment_id
+                 WHERE s.order_id = 'o2' ORDER BY l.seq`)).map((r) => r.polyline),
+    [null, "LINK", null, "LINK", null],
+  );
+  for (const id of ["o1", "o2"]) {
+    const view = (await getTrackingForUser(id, "buyer1"))!;
+    assert.equal(view.speed, 1);
+    assert.equal(view.lastLocation, null);
+    assert.deepEqual(
+      view.legs.map((l) => [l.mode, l.shape, l.polyline, l.plannedMin]),
+      [
+        ["road", "straight", null, 120],
+        ["road", "path", "LINK", 45],
+        ["air", "arc", null, 130],
+        ["road", "path", "LINK", 40],
+        ["last_mile", "straight", null, 180],
+      ],
+    );
+    assert.equal(view.legs[0].fromPoint, null);
+    assert.deepEqual(view.legs[0].toPoint, await hubPoint("HCM-Q7"));
+    assert.deepEqual(view.legs[2].fromPoint, await hubPoint("HCM-SORT"));
+    assert.deepEqual(view.legs[2].toPoint, await hubPoint("HN-SORT"));
+  }
+});
+
+const is = (status: number) => (e: any) => e instanceof ScanError && e.status === status;
+
+const toCustoms = async () => {
+  setSellerAddressLookup(async () => "Quảng Châu, Trung Quốc");
+  await createShipmentForOrder(order("o1"));
+  for (const type of ["picked_up", "arrived_hub", "departed_hub"]) await doScan("o1", "CN-GZ", type);
+};
+
+test("a CN-GZ order: arrived_hub at CUS-HAN gives in_customs; departed_hub is 409 until customs_cleared", async () => {
+  const t0 = new Date("2026-12-08T10:00:00Z");
+  setNow(() => t0);
+  await toCustoms();
+  const legs = (await getTrackingForUser("o1", "buyer1"))!.legs;
+  assert.deepEqual(
+    legs.map((l) => [l.from, l.mode]),
+    [
+      ["Người bán", "road"],
+      ["Kho Quảng Châu", "air"],
+      ["Kho ngoại quan Nội Bài", "road"],
+      ["Trung tâm phân loại Hà Nội", "road"],
+      ["Kho Cầu Giấy", "last_mile"],
+    ],
+  );
+  assert.equal(legs[1].shape, "arc");
+
+  // Remaining after CUS-HAN: handling 240 + 45 + HN-SORT 90 + 40 + HN-CG 60 + last mile 180.
+  const rest = (240 + 45 + 90 + 40 + 60 + 180) * 60_000;
+  const v = await doScan("o1", "CUS-HAN", "arrived_hub");
+  assert.equal(v.status, "in_customs");
+  assert.equal(v.legs[1].status, "done");
+  assert.equal(new Date(v.eta!).getTime(), t0.getTime() + rest);
+
+  await assert.rejects(() => doScan("o1", "CUS-HAN", "departed_hub"), is(409));
+  await assert.rejects(() => doScan("o1", "CUS-HAN", "out_for_delivery"), is(409));
+  assert.deepEqual((await listHubShipments(STAFF))!.shipments[0].nextActions, ["customs_cleared"]);
+
+  const t1 = new Date("2026-12-08T15:00:00Z");
+  setNow(() => t1);
+  const cleared = await doScan("o1", "CUS-HAN", "customs_cleared");
+  assert.equal(cleared.status, "at_hub");
+  assert.equal(cleared.currentLegSeq, 2);
+  assert.equal(new Date(cleared.eta!).getTime(), t1.getTime() + rest);
+  assert.equal((await doScan("o1", "CUS-HAN", "departed_hub")).status, "in_transit");
+});
+
+test("customs_cleared by staff of another hub is 409", async () => {
+  await toCustoms();
+  await doScan("o1", "CUS-HAN", "arrived_hub");
+  await assert.rejects(() => doScan("o1", "HN-SORT", "customs_cleared"), is(409));
+  assert.equal((await rows(`SELECT status FROM shipments`))[0].status, "in_customs");
+});
+
+test("out_for_delivery with a shipper of another hub is 400; with this hub's shipper it sets shipper_id", async () => {
+  await createShipmentForOrder(order("o1"));
+  for (const [hub, type] of JOURNEY.slice(0, 8)) await doScan("o1", hub, type);
+  await getDb().execute(sql`INSERT INTO shippers (user_id, hub_id)
+    SELECT 'shipQ7', id FROM hubs WHERE code = 'HCM-Q7'
+    UNION ALL SELECT 'shipCG', id FROM hubs WHERE code = 'HN-CG'`);
+  await assignHubStaff(STAFF, "HN-CG");
+  const go = (shipperId: string) =>
+    scan({ orderId: "o1", type: "out_for_delivery", actorId: STAFF, shipperId });
+  for (const bad of ["shipQ7", "nobody"]) {
+    await assert.rejects(
+      () => go(bad),
+      (e: any) => is(400)(e) && e.message === "Shipper không thuộc kho này",
+    );
+  }
+  assert.equal((await rows(`SELECT status FROM shipments`))[0].status, "at_hub");
+  const v = await go("shipCG");
+  assert.equal(v.status, "out_for_delivery");
+  assert.equal((await rows(`SELECT shipper_id FROM shipments`))[0].shipper_id, "shipCG");
+});
+
+test("picked_up no longer sets shipper_id", async () => {
+  await createShipmentForOrder(order("o1"));
+  await doScan("o1", "HCM-Q7", "picked_up");
+  assert.equal((await rows(`SELECT shipper_id FROM shipments`))[0].shipper_id, null);
+  const [ev] = await rows(`SELECT actor_id, actor_role FROM tracking_events`);
+  assert.deepEqual([ev.actor_id, ev.actor_role], [STAFF, "hub_staff"]);
+});
+
+test("a system actor scans picked_up at the hub the next action expects without being hub staff", async () => {
+  await createShipmentForOrder(order("o1"));
+  const v = await applyScan({
+    orderId: "o1",
+    type: "picked_up",
+    actor: { id: "sim", role: "system", hubId: null },
+  });
+  assert.equal(v.status, "picked_up");
+  const [ev] = await rows(`SELECT e.actor_id, e.actor_role, h.code FROM tracking_events e JOIN hubs h ON h.id = e.hub_id`);
+  assert.deepEqual([ev.actor_id, ev.actor_role, ev.code], ["sim", "system", "HCM-Q7"]);
+  await assert.rejects(
+    () => applyScan({ orderId: "o1", type: "departed_hub", actor: { id: "sim", role: "system", hubId: null } }),
+    is(409),
+  );
+});
+
+test("delivered calls the onDelivered hook once, after the commit", async () => {
+  const seen: string[] = [];
+  setOnDelivered(async (orderId) => {
+    const [s] = await rows(`SELECT status FROM shipments WHERE order_id = '${orderId}'`);
+    seen.push(`${orderId}:${s.status}`);
+  });
+  await createShipmentForOrder(order("o1"));
+  for (const [hub, type] of JOURNEY) await doScan("o1", hub, type);
+  assert.deepEqual(seen, ["o1:delivered"]);
 });

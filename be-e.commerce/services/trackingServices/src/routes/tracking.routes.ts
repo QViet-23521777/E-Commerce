@@ -64,7 +64,14 @@ trackingRoutes.post("/hub/scan", async (c) => {
       return fail(c, 400, "Dữ liệu quét không hợp lệ");
     }
     const note = typeof body.note === "string" ? body.note : undefined;
-    const data = await scan({ orderId: body.orderId, type: body.type, actorId: userId(c), note });
+    const shipperId: unknown = body.shipperId;
+    if (
+      shipperId !== undefined &&
+      (typeof shipperId !== "string" || shipperId.length === 0 || shipperId.length > 128 || shipperId.includes("\0"))
+    ) {
+      return fail(c, 400, "Mã shipper không hợp lệ");
+    }
+    const data = await scan({ orderId: body.orderId, type: body.type, actorId: userId(c), note, shipperId });
     return c.json({ success: true, data });
   } catch (e) {
     return handleError(c, e);
