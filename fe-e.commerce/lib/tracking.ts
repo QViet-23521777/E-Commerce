@@ -100,7 +100,7 @@ export interface AdminHub {
   name: string;
   type: "pickup" | "sorting" | "delivery" | "customs";
   province: string | null;
-  country?: string;
+  country: string;
   staff: string[];
 }
 

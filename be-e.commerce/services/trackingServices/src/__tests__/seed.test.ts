@@ -48,3 +48,12 @@ test("seedHubs is idempotent", async () => {
   assert.equal(await count("hubs"), 22);
   assert.equal(await count("hub_links"), links);
 });
+
+test("listHubs returns each hub's country", async () => {
+  await resetTables("hub_links", "hubs");
+  await seedHubs(getDb());
+  const { listHubs } = await import("../services/shipments");
+  const all = await listHubs();
+  assert.equal(all.find((h) => h.code === "CN-GZ")?.country, "CN");
+  assert.equal(all.find((h) => h.code === "HCM-SORT")?.country, "VN");
+});

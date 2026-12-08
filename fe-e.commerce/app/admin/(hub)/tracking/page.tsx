@@ -145,7 +145,7 @@ export default function AdminTrackingPage() {
                 <td className="p-3 font-mono font-bold text-deep-navy">{h.code}</td>
                 <td className="p-3">{h.name}</td>
                 <td className="p-3">{h.type}</td>
-                <td className="p-3">{h.country ?? "VN"}</td>
+                <td className="p-3">{h.country}</td>
                 <td className="p-3 font-mono text-xs break-all">
                   {h.staff.length ? h.staff.join(", ") : "-"}
                 </td>

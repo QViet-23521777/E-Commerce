@@ -571,6 +571,7 @@ export const listHubs = async () => {
     name: h.name,
     type: h.type,
     province: h.province,
+    country: h.country,
     staff: staff.filter((s) => s.hubId === h.id).map((s) => s.userId),
   }));
 };
