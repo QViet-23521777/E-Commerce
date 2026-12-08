@@ -13,6 +13,7 @@ import {
 } from "../services/shipments";
 import { assignShipper, completeDelivery, listShipperJobs, removeShipper } from "../services/shippers";
 import { acceptLocation } from "../gps/location";
+import { startSimulation } from "../sim/runner";
 
 const fail = (c: Context, status: number, message: string) =>
   c.json({ success: false, message }, status as 400);
@@ -162,6 +163,17 @@ trackingRoutes.delete("/admin/shippers/:userId", requireAdmin, async (c) => {
   try {
     await removeShipper(c.req.param("userId")!);
     return c.json({ success: true, data: null });
+  } catch (e) {
+    return handleError(c, e);
+  }
+});
+
+trackingRoutes.post("/admin/shipments/:orderId/simulate", requireAdmin, async (c) => {
+  try {
+    const body = await c.req.json().catch(() => ({}));
+    const speed = body && body.speed !== undefined ? body.speed : 600;
+    await startSimulation(c.req.param("orderId")!, speed);
+    return c.json({ success: true, data: { started: true, speed } }, 202);
   } catch (e) {
     return handleError(c, e);
   }
