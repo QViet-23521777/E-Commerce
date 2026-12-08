@@ -314,7 +314,7 @@ services:
   # scripts/osrm-prepare.sh has produced osrm-data/ (without it the container would crash-loop).
   # No healthcheck: the image has no wget or curl. tracking-service does not depend on it.
   osrm:
-    image: osrm/osrm-backend:v5.27.1
+    image: ghcr.io/project-osrm/osrm-backend:v5.27.1
     container_name: ecommerce-osrm
     profiles: ["osrm"]
     command: osrm-routed --algorithm mld /data/vietnam-latest.osrm

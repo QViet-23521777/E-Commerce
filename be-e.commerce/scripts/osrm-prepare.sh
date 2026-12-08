@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Prepare OSRM road data for Vietnam (one-time, ~300 MB download). Run from be-e.commerce:
+# Prepare OSRM road data for Vietnam (one-time, ~300 MB download, needs ~8 GB RAM for Docker). Run from be-e.commerce:
 #   bash scripts/osrm-prepare.sh
 # Then start the router with: docker compose --profile osrm up -d osrm
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
 
-IMAGE=osrm/osrm-backend:v5.27.1
+IMAGE=ghcr.io/project-osrm/osrm-backend:v5.27.1
 DATA=osrm-data
 PBF=vietnam-latest.osm.pbf
 
@@ -21,7 +21,7 @@ if [ ! -f "$DATA/$PBF" ]; then
 fi
 
 run() { docker run --rm -v "$PWD/$DATA:/data" "$IMAGE" "$@"; }
-run osrm-extract -p /opt/car.lua "/data/$PBF"
+run osrm-extract -t 4 -p /opt/car.lua "/data/$PBF"
 run osrm-partition /data/vietnam-latest.osrm
 run osrm-customize /data/vietnam-latest.osrm
 echo "Done. Start with: docker compose --profile osrm up -d osrm"
