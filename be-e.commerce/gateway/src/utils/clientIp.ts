@@ -14,10 +14,14 @@ const trustedProxies = () =>
  * The address to rate-limit and allowlist on.
  *
  * Normally the socket peer. When the peer is a proxy listed in
- * TRUSTED_PROXY_IPS (the cloudflared container), the visitor's address comes
- * from the CF-Connecting-IP header that Cloudflare sets. The header is ignored
- * from every other peer, because anyone can send it; X-Forwarded-For and
- * X-Real-IP are never read.
+ * TRUSTED_PROXY_IPS (the cloudflared or tailscale container), the visitor's
+ * address comes from the header that proxy sets:
+ *   - CF-Connecting-IP (Cloudflare tunnel), or else
+ *   - the LAST X-Forwarded-For entry (Tailscale Funnel). The proxy appends the
+ *     address it saw; earlier entries are whatever the visitor sent, so they
+ *     are never read.
+ * From every other peer both headers are ignored, because anyone can send
+ * them; X-Real-IP is never read.
  */
 export const clientIp = (c: Context): string => {
   let peer = "";
@@ -27,8 +31,10 @@ export const clientIp = (c: Context): string => {
     // No socket, e.g. app.request() in tests.
   }
   if (peer && trustedProxies().includes(peer)) {
-    const visitor = c.req.header("cf-connecting-ip")?.trim();
-    if (visitor) return normalize(visitor);
+    const cf = c.req.header("cf-connecting-ip")?.trim();
+    if (cf) return normalize(cf);
+    const forwarded = c.req.header("x-forwarded-for")?.split(",").pop()?.trim();
+    if (forwarded) return normalize(forwarded);
   }
   return peer;
 };

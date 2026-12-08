@@ -76,6 +76,45 @@ test("checks CF-Connecting-IP when the request comes from a trusted proxy", asyn
   }
 });
 
+// Tailscale Funnel's proxy sets X-Forwarded-For instead of CF-Connecting-IP.
+test("reads the last X-Forwarded-For entry when a trusted proxy sends no CF-Connecting-IP", async () => {
+  process.env.ADMIN_ALLOWED_IPS = "203.0.113.7";
+  process.env.TRUSTED_PROXY_IPS = "172.18.0.250";
+  try {
+    const allowed = await guarded().request(
+      "/guarded",
+      { headers: { "x-forwarded-for": "203.0.113.7" } },
+      from("172.18.0.250"),
+    );
+    assert.equal(allowed.status, 200);
+
+    // Entries before the last one come from the visitor and can be forged.
+    const spoofed = await guarded().request(
+      "/guarded",
+      { headers: { "x-forwarded-for": "203.0.113.7, 198.51.100.9" } },
+      from("172.18.0.250"),
+    );
+    assert.equal(spoofed.status, 403, "a forged leading X-Forwarded-For entry was trusted");
+  } finally {
+    delete process.env.TRUSTED_PROXY_IPS;
+  }
+});
+
+test("prefers CF-Connecting-IP over X-Forwarded-For from a trusted proxy", async () => {
+  process.env.ADMIN_ALLOWED_IPS = "203.0.113.7";
+  process.env.TRUSTED_PROXY_IPS = "172.18.0.250";
+  try {
+    const res = await guarded().request(
+      "/guarded",
+      { headers: { "cf-connecting-ip": "198.51.100.9", "x-forwarded-for": "203.0.113.7" } },
+      from("172.18.0.250"),
+    );
+    assert.equal(res.status, 403);
+  } finally {
+    delete process.env.TRUSTED_PROXY_IPS;
+  }
+});
+
 test("ignores CF-Connecting-IP sent by anyone other than a trusted proxy", async () => {
   process.env.ADMIN_ALLOWED_IPS = "203.0.113.7";
   process.env.TRUSTED_PROXY_IPS = "172.18.0.250";

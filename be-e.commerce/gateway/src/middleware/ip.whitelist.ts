@@ -1,10 +1,11 @@
 import { createMiddleware } from "hono/factory";
 import { clientIp } from "../utils/clientIp";
 
-// Never X-Forwarded-For / X-Real-IP: they are client-supplied, and honouring
-// them let `curl -H "X-Forwarded-For: 127.0.0.1"` walk straight past this
-// allowlist. clientIp() reads the socket address, or CF-Connecting-IP only when
-// the socket is a trusted proxy (TRUSTED_PROXY_IPS).
+// Never X-Forwarded-For / X-Real-IP from the caller: they are client-supplied,
+// and honouring them let `curl -H "X-Forwarded-For: 127.0.0.1"` walk straight
+// past this allowlist. clientIp() reads the socket address; only when the
+// socket is a trusted proxy (TRUSTED_PROXY_IPS) does it read CF-Connecting-IP
+// or the last X-Forwarded-For entry, the one that proxy appended.
 //
 // Behind Docker a caller on the host shows up as the bridge address, which is
 // why ADMIN_ALLOWED_IPS in .env.docker lists the 172.x gateway addresses.

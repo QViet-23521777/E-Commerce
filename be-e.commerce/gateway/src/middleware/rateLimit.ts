@@ -2,10 +2,11 @@ import { Context } from "hono";
 import { rateLimiter } from "hono-rate-limiter";
 import { clientIp } from "../utils/clientIp";
 
-// Key on the visitor's address, never on X-Forwarded-For: XFF is
-// client-supplied, so keying on it would let an attacker rotate the header and
-// evade the limit. Behind the cloudflared tunnel every request shares one
-// socket address, so clientIp() takes CF-Connecting-IP from that trusted peer.
+// Key on the visitor's address, never on a client-sent X-Forwarded-For: keying
+// on it would let an attacker rotate the header and evade the limit. Behind
+// the tunnel (cloudflared or Tailscale Funnel) every request shares one socket
+// address, so clientIp() takes the visitor's address from the header that
+// trusted peer sets (CF-Connecting-IP, or the last X-Forwarded-For entry).
 const clientKey = (c: Context): string => clientIp(c) || "unknown";
 
 // Note: in-memory store, per-process. Fine for the single gateway container;
