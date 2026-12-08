@@ -5,6 +5,7 @@ import { getDb, pingDb } from "./db/client";
 import { runMigrations } from "./db/migrate";
 import { seedHubs } from "./db/seed";
 import { config } from "./config";
+import trackingRoutes, { internalRoutes } from "./routes/tracking.routes";
 
 const app = new Hono();
 
@@ -20,6 +21,9 @@ app.get("/health", async (c) =>
     timestamp: new Date().toISOString(),
   }),
 );
+
+app.route("/api/tracking", trackingRoutes);
+app.route("/internal", internalRoutes);
 
 const port = parseInt(String(config.port), 10);
 

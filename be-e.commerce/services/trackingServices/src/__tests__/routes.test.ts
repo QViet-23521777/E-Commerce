@@ -1,0 +1,90 @@
+import { test, before, after, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { Hono } from "hono";
+import { getDb } from "../db/client";
+import { seedHubs } from "../db/seed";
+import { setupTestDb, resetTables, teardownTestDb } from "./helpers/db";
+import { setSellerAddressLookup } from "../lookup/seller";
+import { assignHubStaff, createShipmentForOrder } from "../services/shipments";
+import trackingRoutes from "../routes/tracking.routes";
+
+const app = new Hono().route("/api/tracking", trackingRoutes);
+const get = (path: string, headers: Record<string, string> = {}) =>
+  app.request(`/api/tracking${path}`, { headers });
+
+before(async () => {
+  await setupTestDb();
+  await resetTables("hub_links", "hubs");
+  await seedHubs(getDb());
+});
+after(async () => {
+  setSellerAddressLookup(null);
+  await teardownTestDb();
+});
+beforeEach(async () => {
+  setSellerAddressLookup(async () => "Quận 7, TP. Hồ Chí Minh");
+  await resetTables("shipments", "hub_staff", "outbox");
+  await createShipmentForOrder({
+    eventId: "e1",
+    type: "order.processing",
+    orderId: "o1",
+    buyerId: "buyer1",
+    sellerIds: ["seller1"],
+    shipping: { fullName: "A", phone: "1", line1: "x", city: "Hà Nội" },
+    occurredAt: new Date().toISOString(),
+  });
+});
+
+test("GET /orders/:id: 401 without user, 404 for a stranger, 200 for the buyer", async () => {
+  assert.equal((await get("/orders/o1")).status, 401);
+  assert.equal((await get("/orders/o1", { "x-user-id": "stranger" })).status, 404);
+  const ok = await get("/orders/o1", { "x-user-id": "buyer1" });
+  assert.equal(ok.status, 200);
+  const body = await ok.json();
+  assert.equal(body.success, true);
+  assert.equal(body.data.orderId, "o1");
+});
+
+test("GET /hub/me: 403 for non-staff, 200 for staff", async () => {
+  assert.equal((await get("/hub/me", { "x-user-id": "u1" })).status, 403);
+  await assignHubStaff("u1", "HCM-Q7");
+  const r = await get("/hub/me", { "x-user-id": "u1" });
+  assert.equal(r.status, 200);
+  assert.equal((await r.json()).data.hub.code, "HCM-Q7");
+});
+
+test("POST /hub/scan maps ScanError to its status", async () => {
+  const post = (uid: string, body: unknown) =>
+    app.request("/api/tracking/hub/scan", {
+      method: "POST",
+      headers: { "x-user-id": uid, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  assert.equal((await post("u1", { orderId: "o1", type: "picked_up" })).status, 403);
+  await assignHubStaff("u1", "HCM-Q7");
+  assert.equal((await post("u1", { orderId: "o1", type: "delivered" })).status, 409);
+  assert.equal((await post("u1", { orderId: "o1", type: "bogus" })).status, 400);
+  const ok = await post("u1", { orderId: "o1", type: "picked_up" });
+  assert.equal(ok.status, 200);
+  assert.equal((await ok.json()).data.status, "picked_up");
+});
+
+test("admin hub-staff routes: 403 for role user, 200 for admin", async () => {
+  const put = (role: string, body: unknown = { hubCode: "HCM-Q7" }) =>
+    app.request("/api/tracking/admin/hub-staff/u1", {
+      method: "PUT",
+      headers: { "x-user-id": "boss", "x-user-role": role, "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  assert.equal((await put("user")).status, 403);
+  assert.equal((await put("admin")).status, 200);
+  assert.equal((await put("admin", { hubCode: "NOPE" })).status, 404);
+  const hubs = await get("/admin/hubs", { "x-user-id": "boss", "x-user-role": "superadmin" });
+  assert.equal(hubs.status, 200);
+  assert.equal((await hubs.json()).data.length, 15);
+  const del = await app.request("/api/tracking/admin/hub-staff/u1", {
+    method: "DELETE",
+    headers: { "x-user-id": "boss", "x-user-role": "admin" },
+  });
+  assert.equal(del.status, 200);
+});
