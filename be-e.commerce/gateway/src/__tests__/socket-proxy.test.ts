@@ -69,7 +69,7 @@ test("a socket.io client connects through the proxy and receives an event", asyn
   assert.equal(got, "world");
 });
 
-test("an upgrade on another path is closed", async () => {
+test("an upgrade on another path is answered 404 and closed", async () => {
   const front = await startFront("http://127.0.0.1:1");
   const result = await new Promise<string>((resolve) => {
     const req = http.request({
@@ -79,12 +79,12 @@ test("an upgrade on another path is closed", async () => {
       headers: { Connection: "Upgrade", Upgrade: "websocket" },
     });
     req.on("upgrade", () => resolve("upgraded"));
-    req.on("response", () => resolve("response"));
+    req.on("response", (res) => resolve(`response ${res.statusCode}`));
     req.on("error", () => resolve("closed"));
     req.on("close", () => resolve("closed"));
     req.end();
   });
-  assert.equal(result, "closed");
+  assert.equal(result, "response 404");
 });
 
 test("a down target does not crash the proxy", async () => {

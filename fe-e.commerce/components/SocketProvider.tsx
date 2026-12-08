@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 import { subscribeAuth } from "@/lib/auth";
 import { refreshAccessToken } from "@/lib/api";
 import { currentUserId } from "@/lib/chat";
@@ -12,6 +13,15 @@ import { connectSocket, disconnectSocket, getSocket } from "@/lib/socket";
  * closed on logout so the next user never receives the previous one's events.
  */
 export default function SocketProvider({ children }: { children: React.ReactNode }) {
+  // Tokens are per portal (/, /shop, /admin), so a client-side navigation can
+  // change the signed-in user: re-sync on every path change, not only on the timer.
+  const pathname = usePathname();
+  const syncRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    syncRef.current();
+  }, [pathname]);
+
   useEffect(() => {
     const s = getSocket();
     let uid: string | null = null;
@@ -49,6 +59,7 @@ export default function SocketProvider({ children }: { children: React.ReactNode
       connectSocket();
     };
 
+    syncRef.current = sync;
     s.on("connect", onConnect);
     s.on("connect_error", onError);
     sync();
@@ -61,6 +72,7 @@ export default function SocketProvider({ children }: { children: React.ReactNode
       unsubscribe();
       window.removeEventListener("focus", revive);
       window.removeEventListener("online", revive);
+      syncRef.current = () => {};
       s.off("connect", onConnect);
       s.off("connect_error", onError);
       disconnectSocket();

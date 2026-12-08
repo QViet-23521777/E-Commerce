@@ -3,6 +3,8 @@ import type { Duplex } from "node:stream";
 import httpProxy from "http-proxy";
 import { visitorIp } from "./utils/clientIp";
 
+const NOT_FOUND = ["HTTP/1.1 404 Not Found", "Connection: close", "Content-Length: 0", "", ""].join("\r\n");
+
 /**
  * Proxies WebSocket upgrades on /socket.io/ to realtime-service. Hono only
  * sees HTTP requests, so upgrades bypass its middleware (rate limit, auth):
@@ -22,7 +24,7 @@ export function attachSocketProxy(server: http.Server, target: string, maxPerIp 
 
   server.on("upgrade", (req: http.IncomingMessage, socket: Duplex, head: Buffer) => {
     if (!req.url?.startsWith("/socket.io/")) {
-      socket.destroy();
+      socket.end(NOT_FOUND);
       return;
     }
     const ip = visitorIp(req.socket.remoteAddress ?? "", req.headers);

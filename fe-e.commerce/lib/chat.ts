@@ -41,7 +41,10 @@ export function mergeMessages(prev: ChatMessage[], incoming: ChatMessage[]): Cha
     seen.add(m.id);
     return true;
   });
-  return fresh.length ? [...prev, ...fresh] : prev;
+  if (!fresh.length) return prev;
+  // Ids are uuidv7: within a conversation their order is commit order, so a
+  // refetch that lands after a newer push still slots into place.
+  return [...prev, ...fresh].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 /** Chat needs a logged-in user (the gateway authenticates every chat route). */

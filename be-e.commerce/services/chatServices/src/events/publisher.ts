@@ -24,13 +24,27 @@ let connecting: Promise<Producer> | null = null;
 function getProducer(broker: string): Promise<Producer> {
   if (producer) return Promise.resolve(producer);
   if (!connecting) {
-    const p = new Kafka({ clientId: "chat-service", brokers: [broker], logLevel: logLevel.ERROR }).producer();
+    // Best-effort: fail fast while Kafka is down (the next send tries again)
+    // instead of keeping a long retry cycle per send.
+    const p = new Kafka({
+      clientId: "chat-service",
+      brokers: [broker],
+      logLevel: logLevel.NOTHING,
+      connectionTimeout: 1000,
+      retry: { retries: 1, initialRetryTime: 200, maxRetryTime: 500 },
+    }).producer();
     connecting = p
       .connect()
-      .then(() => {
-        producer = p;
-        return p;
-      })
+      .then(
+        () => {
+          producer = p;
+          return p;
+        },
+        async (err) => {
+          await p.disconnect().catch(() => {});
+          throw err;
+        },
+      )
       .finally(() => {
         connecting = null;
       });

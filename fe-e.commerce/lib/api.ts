@@ -18,7 +18,20 @@ type RequestOptions = Omit<RequestInit, "body"> & { body?: unknown };
  * null (and clears the session when the server rejects the refresh token) on
  * failure. Shared with lib/cart.ts, whose sync calls bypass apiRequest.
  */
-export async function refreshAccessToken(): Promise<string | null> {
+// One refresh at a time: a second caller (socket + API request after a laptop
+// wakes) would otherwise spend the same refresh token twice.
+let inFlightRefresh: Promise<string | null> | null = null;
+
+export function refreshAccessToken(): Promise<string | null> {
+  if (!inFlightRefresh) {
+    inFlightRefresh = doRefresh().finally(() => {
+      inFlightRefresh = null;
+    });
+  }
+  return inFlightRefresh;
+}
+
+async function doRefresh(): Promise<string | null> {
   const refresh = getRefreshToken();
   if (!refresh) return null;
   try {
