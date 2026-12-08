@@ -7,6 +7,7 @@ import { seedHubs } from "./db/seed";
 import { config } from "./config";
 import { startOutboxRelay } from "./events/outbox";
 import { startOrderConsumer } from "./events/consumer";
+import { backfillLinkPolylines } from "./geo/backfill";
 import trackingRoutes, { internalRoutes } from "./routes/tracking.routes";
 
 const app = new Hono();
@@ -50,6 +51,11 @@ runMigrations()
     console.log("Connected to PostgreSQL");
     console.log(`Tracking service is running on http://localhost:${port}`);
     serve({ fetch: app.fetch.bind(app), port });
+    if (config.osrmUrl) {
+      void backfillLinkPolylines(getDb())
+        .then((n) => console.log(`[tracking] stored ${n} road polylines`))
+        .catch((err) => console.error("[tracking] polyline backfill failed:", err));
+    }
     const broker = process.env.KAFKA_BROKER;
     if (broker) {
       stopRelay = startOutboxRelay(getDb(), broker);
