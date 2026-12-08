@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-const PROTECTED = ["/profile", "/orders", "/checkout", "/chat"];
+const PROTECTED = ["/profile", "/orders", "/checkout", "/chat", "/hub"];
 const ADMIN_PUBLIC = ["/admin/login", "/admin/register", "/admin/verify"];
 
 function getJwtRole(token: string): string | null {
@@ -80,6 +80,7 @@ export const config = {
     "/orders/:path*",
     "/checkout/:path*",
     "/chat/:path*",
+    "/hub/:path*",
     "/admin/:path*",
     "/shop/:path*",
   ],

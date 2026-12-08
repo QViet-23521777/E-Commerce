@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import ProductLineItem from "@/components/ProductLineItem";
 import { useParams, useRouter } from "next/navigation";
@@ -28,6 +28,44 @@ import {
 import { getOrderSnapshot, fetchOrderSnapshot, type OrderSnapshot } from "@/lib/cart";
 import { fetchSellerPublicProfile, type PublicShop } from "@/lib/seller";
 import { isLoggedIn } from "@/lib/auth";
+import { fetchTracking, type TrackingView, type TrackingPush } from "@/lib/tracking";
+import { useSocketEvent, useSocketConnected } from "@/lib/socket";
+import OrderTimeline from "@/components/OrderTimeline";
+
+const RANK: Record<Order["fulfillmentStatus"], number> = {
+  to_confirm: 0,
+  processing: 1,
+  shipped: 2,
+  delivered: 3,
+  cancelled: 3,
+};
+
+function fromShipment(s: TrackingView["status"]): Order["fulfillmentStatus"] | null {
+  switch (s) {
+    case "picked_up":
+    case "in_transit":
+    case "at_hub":
+    case "out_for_delivery":
+      return "shipped";
+    case "delivered":
+      return "delivered";
+    case "cancelled":
+      return "cancelled";
+    default:
+      return null;
+  }
+}
+
+/** The order's own status, advanced by the shipment when that is further along. */
+function effectiveStatus(
+  order: Order["fulfillmentStatus"],
+  tracking: TrackingView | null,
+): Order["fulfillmentStatus"] {
+  const ship = tracking ? fromShipment(tracking.status) : null;
+  if (!ship) return order;
+  if (order === "cancelled" || ship === "cancelled") return "cancelled";
+  return RANK[ship] > RANK[order] ? ship : order;
+}
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 const PLACEHOLDER_IMG = "https://placehold.co/80x80/e2e2e2/6a7a7b?text=IMG";
@@ -151,6 +189,47 @@ export default function OrderDetailPage() {
     };
   }, [orderId, router]);
 
+  const [tracking, setTracking] = useState<TrackingView | null>(null);
+  const followUp = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const refetchTracking = useCallback(() => {
+    if (!orderId) return;
+    fetchTracking(orderId).then((t) => setTracking(t));
+  }, [orderId]);
+
+  useEffect(() => {
+    if (!orderId || !isLoggedIn()) return;
+    let active = true;
+    fetchTracking(orderId).then((t) => {
+      if (active) setTracking(t);
+    });
+    return () => {
+      active = false;
+    };
+  }, [orderId]);
+
+  // Clear a pending follow-up refetch on unmount.
+  useEffect(
+    () => () => {
+      if (followUp.current) clearTimeout(followUp.current);
+    },
+    [],
+  );
+
+  useSocketEvent<TrackingPush>("tracking:event", (p) => {
+    if (p.orderId !== orderId) return;
+    refetchTracking();
+    // Payment applies the same event in parallel; re-read the order once it has.
+    if (followUp.current) clearTimeout(followUp.current);
+    followUp.current = setTimeout(() => {
+      followUp.current = null;
+      fetchOrderById(orderId).then((o) => {
+        if (o) setOrder(o);
+      });
+    }, 2000);
+  });
+  useSocketConnected(refetchTracking);
+
   const handleCancel = async () => {
     if (!order) return;
     setActionError("");
@@ -203,8 +282,9 @@ export default function OrderDetailPage() {
 
   const items =
     order.items && order.items.length > 0 ? order.items : snapshot?.items ?? [];
-  const isCancelled = order.fulfillmentStatus === "cancelled";
-  const steps = buildSteps(order);
+  const status = effectiveStatus(order.fulfillmentStatus, tracking);
+  const isCancelled = status === "cancelled";
+  const steps = buildSteps({ ...order, fulfillmentStatus: status });
   const progressPct = Math.round(
     (steps.filter((s) => s.done).length / steps.length) * 100,
   );
@@ -249,7 +329,7 @@ export default function OrderDetailPage() {
                 Cancel Order
               </button>
             )}
-            {order.fulfillmentStatus === "delivered" && (
+            {status === "delivered" && (
               <Link
                 href={`/orders/${order.orderId}/review`}
                 className="flex items-center gap-2 bg-primary-container text-deep-navy px-4 py-2.5 rounded-lg text-button border-2 border-transparent hover:border-deep-navy transition-all duration-150 active:scale-[0.97]"
@@ -307,7 +387,7 @@ export default function OrderDetailPage() {
                     </div>
                     <div className="flex-1">
                       <p className="font-semibold text-on-surface">
-                        {FULFILLMENT_LABEL[order.fulfillmentStatus]}
+                        {FULFILLMENT_LABEL[status]}
                       </p>
                       <p className="text-xs text-on-surface-variant">
                         {order.status === "paid"
@@ -316,7 +396,7 @@ export default function OrderDetailPage() {
                       </p>
                     </div>
                     <span className="text-label-caps border border-tertiary/30 text-tertiary bg-tertiary/5 px-2 py-0.5 rounded-full">
-                      {FULFILLMENT_LABEL[order.fulfillmentStatus]}
+                      {FULFILLMENT_LABEL[status]}
                     </span>
                   </div>
 
@@ -404,6 +484,8 @@ export default function OrderDetailPage() {
                 </>
               )}
             </motion.div>
+
+            <OrderTimeline tracking={tracking} />
 
             {/* Items */}
             <motion.div

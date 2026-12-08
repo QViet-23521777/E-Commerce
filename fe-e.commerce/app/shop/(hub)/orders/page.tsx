@@ -30,6 +30,8 @@ import {
   type FulfillmentStatus,
 } from "@/lib/orders";
 import { isLoggedIn } from "@/lib/auth";
+import { useSocketEvent } from "@/lib/socket";
+import type { TrackingPush } from "@/lib/tracking";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
@@ -159,6 +161,14 @@ export default function OrdersPage() {
       cancelled = true;
     };
   }, [router]);
+
+  // Live refresh when a parcel of one of this shop's orders is scanned.
+  useSocketEvent<TrackingPush>("tracking:event", (p) => {
+    if (!orders.some((o) => o.id === p.orderId)) return;
+    fetchSellerOrders()
+      .then((data) => setOrders(data.map(toVM)))
+      .catch(() => {});
+  });
 
   async function advanceStatus(id: string) {
     const order = orders.find((o) => o.id === id);
