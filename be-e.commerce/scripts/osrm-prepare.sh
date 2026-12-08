@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepare OSRM road data for Vietnam (one-time, ~300 MB download, needs ~8 GB RAM for Docker). Run from be-e.commerce:
+# Prepare OSRM road data for Vietnam (one-time, ~300 MB download, needs ~10 GB RAM for Docker: extract peaks near 7.2 GB, set WSL memory=12GB in .wslconfig). Run from be-e.commerce:
 #   bash scripts/osrm-prepare.sh
 # Then start the router with: docker compose --profile osrm up -d osrm
 set -euo pipefail
