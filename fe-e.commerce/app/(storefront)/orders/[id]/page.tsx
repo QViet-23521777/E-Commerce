@@ -49,9 +49,10 @@ function fromShipment(s: TrackingView["status"]): Order["fulfillmentStatus"] | n
       return "shipped";
     case "delivered":
       return "delivered";
-    case "cancelled":
-      return "cancelled";
     default:
+      // "cancelled" is deliberately ignored: only payment decides that an
+      // order is cancelled (a rolled-back cancel leaves the shipment cancelled
+      // while the order is not, and the buyer must still be able to retry).
       return null;
   }
 }
@@ -63,7 +64,7 @@ function effectiveStatus(
 ): Order["fulfillmentStatus"] {
   const ship = tracking ? fromShipment(tracking.status) : null;
   if (!ship) return order;
-  if (order === "cancelled" || ship === "cancelled") return "cancelled";
+  if (order === "cancelled") return "cancelled";
   return RANK[ship] > RANK[order] ? ship : order;
 }
 
