@@ -109,6 +109,28 @@ services:
       - ./services/chatServices/src:/app/src
     command: npm run dev
 
+  tracking-service:
+    build:
+      context: ./services/trackingServices
+      target: dev
+    container_name: ecommerce-tracking-service
+    ports:
+      - "3011:3011"
+    env_file: ./services/trackingServices/.env.docker
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_started
+      user-service:
+        condition: service_started
+    networks:
+      - ecommerce-net
+    restart: on-failure
+    volumes:
+      - ./services/trackingServices/src:/app/src
+    command: npm run dev
+
   realtime-service:
     build:
       context: ./services/realtimeServices

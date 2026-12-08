@@ -15,3 +15,5 @@ CREATE DATABASE chat;
 CREATE DATABASE chat_test;
 CREATE DATABASE support;
 CREATE DATABASE support_test;
+CREATE DATABASE tracking;
+CREATE DATABASE tracking_test;
