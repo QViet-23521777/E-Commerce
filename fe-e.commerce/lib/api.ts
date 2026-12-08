@@ -8,6 +8,8 @@ const LOGIN_BY_KIND = {
 
 const _envUrl = process.env.NEXT_PUBLIC_API_URL;
 const BASE = _envUrl && _envUrl.startsWith("http") ? _envUrl : "http://localhost:3000";
+/** Gateway origin; lib/socket.ts connects to the same place. */
+export const API_BASE = BASE;
 
 type RequestOptions = Omit<RequestInit, "body"> & { body?: unknown };
 

@@ -18,11 +18,11 @@ import {
   subscribeOpenChat,
   chatInitials,
   chatTimeLabel,
+  mergeMessages,
 } from "@/lib/chat";
+import { useSocketConnected, useSocketEvent } from "@/lib/socket";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
-const CONV_POLL_MS = 10000;
-const MSG_POLL_MS = 4000;
 
 export default function ChatWidget() {
   const [open, setOpen] = useState(false);
@@ -82,12 +82,10 @@ export default function ChatWidget() {
     }
   }, []);
 
-  // Poll the conversation list while the widget is open.
+  // Load the list when the widget opens; after that the socket pushes changes.
   useEffect(() => {
     if (!open || !loggedIn) return;
     refreshConversations();
-    const iv = setInterval(refreshConversations, CONV_POLL_MS);
-    return () => clearInterval(iv);
   }, [open, loggedIn, refreshConversations]);
 
   const openConversation = useCallback(
@@ -108,28 +106,30 @@ export default function ChatWidget() {
     [],
   );
 
-  // Poll the open thread for new messages.
-  useEffect(() => {
-    if (!activeId || !open) return;
-    const tick = async () => {
-      const last = messagesRef.current[messagesRef.current.length - 1]?.id;
-      try {
-        const newer = await getMessages(activeId, last);
-        if (newer.length) {
-          setMessages((prev) => {
-            const seen = new Set(prev.map((m) => m.id));
-            return [...prev, ...newer.filter((m) => !seen.has(m.id))];
-          });
-          markRead(activeId).catch(() => {});
-          refreshConversations();
-        }
-      } catch {
-        /* ignore transient poll errors */
+  // A message for this user (or one they sent from another tab) was pushed.
+  useSocketEvent<{ conversationId: string; message: ChatMessage }>(
+    "chat:message",
+    ({ conversationId, message }) => {
+      if (open && conversationId === activeId) {
+        setMessages((prev) => mergeMessages(prev, [message]));
+        markRead(conversationId).catch(() => {});
       }
-    };
-    const iv = setInterval(tick, MSG_POLL_MS);
-    return () => clearInterval(iv);
-  }, [activeId, open, refreshConversations]);
+      refreshConversations();
+    },
+  );
+
+  // (Re)connected: fetch whatever arrived while the socket was down.
+  useSocketConnected(async () => {
+    refreshConversations();
+    if (!activeId) return;
+    const last = messagesRef.current[messagesRef.current.length - 1]?.id;
+    try {
+      const newer = await getMessages(activeId, last);
+      if (newer.length) setMessages((prev) => mergeMessages(prev, newer));
+    } catch {
+      /* the next push or reopen catches up */
+    }
+  });
 
   // Product page → open the widget to a specific shop (existing thread or draft).
   useEffect(() => {
@@ -188,9 +188,7 @@ export default function ChatWidget() {
       } else if (activeId) {
         const { message } = await sendMessage({ conversationId: activeId, text });
         setInput("");
-        setMessages((prev) =>
-          prev.some((m) => m.id === message.id) ? prev : [...prev, message],
-        );
+        setMessages((prev) => mergeMessages(prev, [message]));
         refreshConversations();
       }
     } catch {

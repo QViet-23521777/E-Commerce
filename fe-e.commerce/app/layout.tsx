@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import ChatWidget from "@/components/ChatWidget";
+import SocketProvider from "@/components/SocketProvider";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -34,8 +35,10 @@ export default function RootLayout({
         suppressHydrationWarning
         className={`${inter.variable} ${inter.className} antialiased bg-background text-on-surface`}
       >
-        {children}
-        <ChatWidget />
+        <SocketProvider>
+          {children}
+          <ChatWidget />
+        </SocketProvider>
       </body>
     </html>
   );

@@ -14,11 +14,11 @@ import {
   markRead,
   chatInitials,
   chatTimeLabel,
+  mergeMessages,
 } from "@/lib/chat";
+import { useSocketConnected, useSocketEvent } from "@/lib/socket";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
-const CONV_POLL_MS = 10000;
-const MSG_POLL_MS = 4000;
 
 export default function ShopMessagesPage() {
   const router = useRouter();
@@ -52,12 +52,10 @@ export default function ShopMessagesPage() {
     }
   }, []);
 
-  // Poll conversation list.
+  // Load the inbox once; after that the socket pushes changes.
   useEffect(() => {
     if (!ready) return;
     refreshConversations();
-    const iv = setInterval(refreshConversations, CONV_POLL_MS);
-    return () => clearInterval(iv);
   }, [ready, refreshConversations]);
 
   const openConversation = useCallback(async (id: string) => {
@@ -77,28 +75,32 @@ export default function ShopMessagesPage() {
     markRead(id).catch(() => {});
   }, []);
 
-  // Poll the open thread.
-  useEffect(() => {
-    if (!activeId) return;
-    const tick = async () => {
-      const last = messagesRef.current[messagesRef.current.length - 1]?.id;
-      try {
-        const newer = await getMessages(activeId, last);
-        if (newer.length) {
-          setMessages((prev) => {
-            const seen = new Set(prev.map((m) => m.id));
-            return [...prev, ...newer.filter((m) => !seen.has(m.id))];
-          });
-          markRead(activeId).catch(() => {});
-          refreshConversations();
-        }
-      } catch {
-        /* ignore transient poll errors */
+  // A message for this shop (or one it sent from another tab) was pushed.
+  useSocketEvent<{ conversationId: string; message: ChatMessage }>(
+    "chat:message",
+    ({ conversationId, message }) => {
+      if (!ready) return;
+      if (conversationId === activeId) {
+        setMessages((prev) => mergeMessages(prev, [message]));
+        markRead(conversationId).catch(() => {});
       }
-    };
-    const iv = setInterval(tick, MSG_POLL_MS);
-    return () => clearInterval(iv);
-  }, [activeId, refreshConversations]);
+      refreshConversations();
+    },
+  );
+
+  // (Re)connected: fetch whatever arrived while the socket was down.
+  useSocketConnected(async () => {
+    if (!ready) return;
+    refreshConversations();
+    if (!activeId) return;
+    const last = messagesRef.current[messagesRef.current.length - 1]?.id;
+    try {
+      const newer = await getMessages(activeId, last);
+      if (newer.length) setMessages((prev) => mergeMessages(prev, newer));
+    } catch {
+      /* the next push or reopen catches up */
+    }
+  });
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -111,9 +113,7 @@ export default function ShopMessagesPage() {
     try {
       const { message } = await sendMessage({ conversationId: activeId, text });
       setInput("");
-      setMessages((prev) =>
-        prev.some((m) => m.id === message.id) ? prev : [...prev, message],
-      );
+      setMessages((prev) => mergeMessages(prev, [message]));
       refreshConversations();
     } catch {
       /* leave input for retry */

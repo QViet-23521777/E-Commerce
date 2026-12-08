@@ -30,6 +30,20 @@ export type ChatMessage = {
   createdAt: string;
 };
 
+/**
+ * Appends `incoming` to `prev`, skipping ids already present. The same message
+ * can arrive from the POST response, the socket echo and a reconnect refetch.
+ */
+export function mergeMessages(prev: ChatMessage[], incoming: ChatMessage[]): ChatMessage[] {
+  const seen = new Set(prev.map((m) => m.id));
+  const fresh = incoming.filter((m) => {
+    if (seen.has(m.id)) return false;
+    seen.add(m.id);
+    return true;
+  });
+  return fresh.length ? [...prev, ...fresh] : prev;
+}
+
 /** Chat needs a logged-in user (the gateway authenticates every chat route). */
 export function isChatAvailable(): boolean {
   return getUser() !== null;
