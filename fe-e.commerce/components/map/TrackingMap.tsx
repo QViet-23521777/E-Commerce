@@ -107,12 +107,17 @@ export default function TrackingMap({
   view: TrackingView;
   focusSeq?: number | null;
 }) {
-  // Re-place the estimated dot every 30 s; a push changes `view` and re-renders too.
-  const [now, setNow] = useState(() => Date.now());
+  // Re-place the estimated dot every 30 s (tick) and on every push (a new `view`):
+  // the clock is re-read whenever either changes, so a fresh departure is not
+  // measured against a stale time.
+  const [tick, setTick] = useState(0);
   useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), TICK_MS);
+    const id = setInterval(() => setTick((t) => t + 1), TICK_MS);
     return () => clearInterval(id);
   }, []);
+  // `view` and `tick` are triggers, not inputs: re-read the clock when either changes.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const now = useMemo(() => Date.now(), [view, tick]);
 
   const drawn = useMemo(
     () => view.legs.map((leg) => ({ leg, points: legPoints(leg) })),
