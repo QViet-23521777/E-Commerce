@@ -28,9 +28,15 @@ import {
 import { getOrderSnapshot, fetchOrderSnapshot, type OrderSnapshot } from "@/lib/cart";
 import { fetchSellerPublicProfile, type PublicShop } from "@/lib/seller";
 import { isLoggedIn } from "@/lib/auth";
-import { fetchTracking, type TrackingView, type TrackingPush } from "@/lib/tracking";
+import {
+  fetchTracking,
+  type TrackingView,
+  type TrackingPush,
+  type TrackingGps,
+} from "@/lib/tracking";
 import { useSocketEvent, useSocketConnected } from "@/lib/socket";
 import OrderTimeline from "@/components/OrderTimeline";
+import { TrackingMap } from "@/components/map";
 
 const RANK: Record<Order["fulfillmentStatus"], number> = {
   to_confirm: 0,
@@ -45,6 +51,7 @@ function fromShipment(s: TrackingView["status"]): Order["fulfillmentStatus"] | n
     case "picked_up":
     case "in_transit":
     case "at_hub":
+    case "in_customs":
     case "out_for_delivery":
       return "shipped";
     case "delivered":
@@ -191,6 +198,7 @@ export default function OrderDetailPage() {
   }, [orderId, router]);
 
   const [tracking, setTracking] = useState<TrackingView | null>(null);
+  const [focusSeq, setFocusSeq] = useState<number | null>(null);
   const followUp = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Only the latest request may apply its result; a failed refetch keeps the
@@ -237,6 +245,12 @@ export default function OrderDetailPage() {
     }, 2000);
   });
   useSocketConnected(refetchTracking);
+
+  // Live shipper position: moves the dot locally, no refetch.
+  useSocketEvent<TrackingGps>("tracking:gps", (p) => {
+    if (p.orderId !== orderId) return;
+    setTracking((t) => (t ? { ...t, lastLocation: { lat: p.lat, lng: p.lng, at: p.at } } : t));
+  });
 
   const handleCancel = async () => {
     if (!order) return;
@@ -493,7 +507,12 @@ export default function OrderDetailPage() {
               )}
             </motion.div>
 
-            <OrderTimeline tracking={tracking} />
+            <OrderTimeline
+              tracking={tracking}
+              map={tracking ? <TrackingMap view={tracking} focusSeq={focusSeq} /> : null}
+              onSelectLeg={setFocusSeq}
+              selectedSeq={focusSeq}
+            />
 
             {/* Items */}
             <motion.div

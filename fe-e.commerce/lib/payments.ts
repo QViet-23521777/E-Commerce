@@ -26,6 +26,9 @@ export interface ShippingAddress {
   line1?: string;
   city?: string;
   zip?: string;
+  /** Optional delivery pin; the payment service ignores it when absent. */
+  lat?: number;
+  lng?: number;
 }
 
 export interface Payment {

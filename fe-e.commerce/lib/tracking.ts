@@ -6,25 +6,38 @@ export type ScanType =
   | "departed_hub"
   | "out_for_delivery"
   | "delivered"
-  | "failed_attempt";
+  | "failed_attempt"
+  | "customs_cleared";
 
 export type ShipmentStatus =
   | "created"
   | "picked_up"
   | "in_transit"
   | "at_hub"
+  | "in_customs"
   | "out_for_delivery"
   | "delivered"
   | "cancelled";
+
+export interface TrackingPoint {
+  lat: number;
+  lng: number;
+}
 
 export interface TrackingLeg {
   seq: number;
   from: string;
   to: string;
-  mode: "road" | "air" | "last_mile";
+  mode: "road" | "air" | "sea" | "last_mile";
   status: "pending" | "in_transit" | "done";
+  plannedMin: number;
   departedAt: string | null;
   arrivedAt: string | null;
+  fromPoint: TrackingPoint | null;
+  toPoint: TrackingPoint | null;
+  shape: "path" | "straight" | "arc";
+  /** Encoded polyline (precision 5) when shape is "path". */
+  polyline: string | null;
 }
 
 export interface TrackingEvent {
@@ -39,6 +52,9 @@ export interface TrackingView {
   status: ShipmentStatus;
   eta: string | null;
   currentLegSeq: number;
+  /** Simulation speed multiplier (1 = real time). */
+  speed: number;
+  lastLocation: { lat: number; lng: number; at: string } | null;
   legs: TrackingLeg[];
   events: TrackingEvent[];
 }
@@ -71,7 +87,27 @@ export const SCAN_LABEL: Record<ScanType, string> = {
   out_for_delivery: "Đang giao",
   delivered: "Đã giao",
   failed_attempt: "Giao không thành công",
+  customs_cleared: "Đã thông quan",
 };
+
+export const STATUS_LABEL: Record<ShipmentStatus, string> = {
+  created: "Đã tạo vận đơn",
+  picked_up: "Đã lấy hàng",
+  in_transit: "Đang vận chuyển",
+  at_hub: "Tại kho",
+  in_customs: "Đang thông quan",
+  out_for_delivery: "Đang giao",
+  delivered: "Đã giao",
+  cancelled: "Đã hủy",
+};
+
+/** Payload of the "tracking:gps" socket event. */
+export interface TrackingGps {
+  orderId: string;
+  lat: number;
+  lng: number;
+  at: string;
+}
 
 export const SCAN_TYPES: ScanType[] = [
   "picked_up",
@@ -80,6 +116,7 @@ export const SCAN_TYPES: ScanType[] = [
   "out_for_delivery",
   "delivered",
   "failed_attempt",
+  "customs_cleared",
 ];
 
 type DataResponse<T> = { success: boolean; data: T };

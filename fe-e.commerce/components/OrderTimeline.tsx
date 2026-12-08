@@ -1,17 +1,20 @@
 "use client";
 
-import { Check, Circle, Plane, Truck, Home } from "lucide-react";
-import { SCAN_LABEL, type TrackingLeg, type TrackingView } from "@/lib/tracking";
+import type { ReactNode } from "react";
+import { Check, Circle, Plane, Ship, Truck, Home } from "lucide-react";
+import { SCAN_LABEL, STATUS_LABEL, type TrackingLeg, type TrackingView } from "@/lib/tracking";
 
 const MODE_LABEL: Record<TrackingLeg["mode"], string> = {
   road: "Đường bộ",
   air: "Đường hàng không",
+  sea: "Đường biển",
   last_mile: "Giao tận nơi",
 };
 
 const MODE_ICON: Record<TrackingLeg["mode"], typeof Truck> = {
   road: Truck,
   air: Plane,
+  sea: Ship,
   last_mile: Home,
 };
 
@@ -42,7 +45,18 @@ function fmtDay(iso?: string | null): string {
   }
 }
 
-export default function OrderTimeline({ tracking }: { tracking: TrackingView | null }) {
+export default function OrderTimeline({
+  tracking,
+  map,
+  onSelectLeg,
+  selectedSeq,
+}: {
+  tracking: TrackingView | null;
+  /** Rendered above the legs, inside the same card. */
+  map?: ReactNode;
+  onSelectLeg?: (seq: number) => void;
+  selectedSeq?: number | null;
+}) {
   if (!tracking) return null;
 
   const currentSeq =
@@ -56,11 +70,16 @@ export default function OrderTimeline({ tracking }: { tracking: TrackingView | n
   return (
     <div className="border-2 border-deep-navy rounded-xl p-6 bg-surface-container-lowest">
       <h2 className="font-semibold text-on-surface mb-1">Hành trình đơn hàng</h2>
+      {tracking.status === "in_customs" && (
+        <p className="text-sm font-medium text-on-surface mb-1">{STATUS_LABEL.in_customs}</p>
+      )}
       {tracking.eta && tracking.status !== "delivered" && tracking.status !== "cancelled" && (
         <p className="text-sm text-on-surface-variant mb-4">
           Dự kiến giao: <span className="font-semibold text-on-surface">{fmtDay(tracking.eta)}</span>
         </p>
       )}
+
+      {map && <div className="mt-4">{map}</div>}
 
       {tracking.legs.length > 0 && (
         <ol className="mt-4">
@@ -69,8 +88,28 @@ export default function OrderTimeline({ tracking }: { tracking: TrackingView | n
             const current = leg.seq === currentSeq;
             const Icon = MODE_ICON[leg.mode];
             const isLast = i === tracking.legs.length - 1;
+            const selected = selectedSeq === leg.seq;
             return (
-              <li key={leg.seq} className="flex gap-4">
+              <li
+                key={leg.seq}
+                className={`flex gap-4 ${onSelectLeg ? "cursor-pointer rounded-lg -mx-2 px-2 hover:bg-surface-container" : ""} ${
+                  selected ? "bg-surface-container" : ""
+                }`}
+                onClick={onSelectLeg ? () => onSelectLeg(leg.seq) : undefined}
+                onKeyDown={
+                  onSelectLeg
+                    ? (e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          onSelectLeg(leg.seq);
+                        }
+                      }
+                    : undefined
+                }
+                role={onSelectLeg ? "button" : undefined}
+                tabIndex={onSelectLeg ? 0 : undefined}
+                aria-pressed={onSelectLeg ? selected : undefined}
+              >
                 <div className="flex flex-col items-center">
                   <div
                     className={`w-8 h-8 rounded-full flex items-center justify-center border-2 shrink-0 ${

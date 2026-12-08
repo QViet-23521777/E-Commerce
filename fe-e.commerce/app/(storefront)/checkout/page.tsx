@@ -33,6 +33,7 @@ import { walletCheckout, createMomoPayment } from "@/lib/payments";
 import { fetchWallet, type Wallet } from "@/lib/wallet";
 import { isLoggedIn, getUser } from "@/lib/auth";
 import { flushActivities } from "@/lib/activity";
+import { PinPicker, type Pin } from "@/components/map";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 const SHIPPING_THRESHOLD = 500000;
@@ -64,6 +65,8 @@ export default function CheckoutPage() {
   const [step, setStep] = useState<Step>(0);
   const [payMethod, setPayMethod] = useState<PayMethod>("wallet");
   const [shipping, setShipping] = useState<"standard" | "express">("standard");
+  // Optional delivery pin; null until the buyer drags it or uses their location.
+  const [pin, setPin] = useState<Pin | null>(null);
 
   // Controlled delivery fields (keyed by DELIVERY_FIELDS[].key).
   const [delivery, setDelivery] = useState<Record<string, string>>({
@@ -178,6 +181,7 @@ export default function CheckoutPage() {
         line1: delivery.line1,
         city: delivery.city,
         zip: delivery.zip,
+        ...(pin ? { lat: pin.lat, lng: pin.lng } : {}),
       };
 
       // Always charge the storefront `total` (it carries shipping + discount,
@@ -233,7 +237,7 @@ export default function CheckoutPage() {
       }
       setPlacing(false);
     }
-  }, [items, payMethod, total, subtotal, discount, validation, promoItems, router, delivery, shipping]);
+  }, [items, payMethod, total, subtotal, discount, validation, promoItems, router, delivery, shipping, pin]);
 
   if (items.length === 0) {
     return (
@@ -397,6 +401,13 @@ export default function CheckoutPage() {
                       Fill in all required fields to continue.
                     </p>
                   )}
+
+                  <div className="mb-6">
+                    <p className="block text-xs font-semibold uppercase tracking-wider text-on-surface-variant mb-1.5">
+                      Ghim vị trí giao hàng (không bắt buộc)
+                    </p>
+                    <PinPicker value={pin} onChange={setPin} city={delivery.city} />
+                  </div>
 
                   <h3 className="font-semibold text-on-surface mb-3">Shipping Method</h3>
                   <div className="space-y-2">
