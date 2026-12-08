@@ -1,0 +1,26 @@
+import "dotenv/config";
+
+export type RealtimeConfig = {
+  port: number;
+  jwtSecret: string;
+  allowedOrigins: string[];
+  redisUrl: string;
+  kafkaBroker: string;
+  chatTopic: string;
+};
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): RealtimeConfig {
+  const jwtSecret = env.JWT_SECRET ?? "";
+  if (!jwtSecret) throw new Error("JWT_SECRET is required");
+  return {
+    port: parseInt(env.PORT ?? "3010", 10) || 3010,
+    jwtSecret,
+    allowedOrigins: (env.ALLOWED_ORIGINS ?? "")
+      .split(",")
+      .map((o) => o.trim())
+      .filter(Boolean),
+    redisUrl: env.REDIS_URL ?? "redis://localhost:6379",
+    kafkaBroker: env.KAFKA_BROKER ?? "",
+    chatTopic: env.CHAT_TOPIC || "chat-events",
+  };
+}

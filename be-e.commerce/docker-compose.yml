@@ -106,6 +106,26 @@ services:
       - ./services/chatServices/src:/app/src
     command: npm run dev
 
+  realtime-service:
+    build:
+      context: ./services/realtimeServices
+      target: dev
+    container_name: ecommerce-realtime-service
+    ports:
+      - "3010:3010"
+    env_file: ./services/realtimeServices/.env.docker
+    depends_on:
+      redis:
+        condition: service_started
+      kafka:
+        condition: service_started
+    networks:
+      - ecommerce-net
+    restart: on-failure
+    volumes:
+      - ./services/realtimeServices/src:/app/src
+    command: npm run dev
+
   cart-service:
     build:
       context: ./services/cartServices
