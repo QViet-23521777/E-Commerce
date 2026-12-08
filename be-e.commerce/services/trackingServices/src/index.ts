@@ -9,6 +9,16 @@ import { startOutboxRelay } from "./events/outbox";
 import { startOrderConsumer } from "./events/consumer";
 import { backfillLinkPolylines } from "./geo/backfill";
 import trackingRoutes, { internalRoutes } from "./routes/tracking.routes";
+import { RedisGpsStore, getGpsStore, setGpsStore } from "./gps/store";
+import { clearLastPoint, sweepOldLocations } from "./gps/location";
+import { setOnDelivered } from "./services/shipments";
+
+if (process.env.REDIS_URL) {
+  setGpsStore(new RedisGpsStore(process.env.REDIS_URL));
+} else {
+  console.warn("[tracking] REDIS_URL is unset; GPS points stay in this process and are not pushed to realtime");
+}
+setOnDelivered(clearLastPoint);
 
 const app = new Hono();
 
@@ -32,6 +42,13 @@ const KAFKA_RETRY_MS = 10_000;
 let stopRelay: (() => Promise<void>) | null = null;
 let stopConsumer: (() => Promise<void>) | null = null;
 let retryTimer: NodeJS.Timeout | null = null;
+let sweepTimer: NodeJS.Timeout | null = null;
+
+const SWEEP_EVERY_MS = 60 * 60 * 1000;
+const sweep = () =>
+  sweepOldLocations()
+    .then((n) => n > 0 && console.log(`[tracking] swept ${n} old GPS points`))
+    .catch((err) => console.error("[tracking] GPS sweep failed:", (err as Error).message));
 
 async function connectConsumer(broker: string): Promise<void> {
   try {
@@ -51,6 +68,8 @@ runMigrations()
     console.log("Connected to PostgreSQL");
     console.log(`Tracking service is running on http://localhost:${port}`);
     serve({ fetch: app.fetch.bind(app), port });
+    void sweep();
+    sweepTimer = setInterval(() => void sweep(), SWEEP_EVERY_MS);
     if (config.osrmUrl) {
       void backfillLinkPolylines(getDb())
         .then((n) => console.log(`[tracking] stored ${n} road polylines`))
@@ -71,6 +90,8 @@ runMigrations()
 
 process.on("SIGTERM", async () => {
   if (retryTimer) clearTimeout(retryTimer);
+  if (sweepTimer) clearInterval(sweepTimer);
+  await getGpsStore().close?.().catch(() => {});
   await stopRelay?.().catch(() => {});
   await stopConsumer?.().catch(() => {});
   process.exit(0);

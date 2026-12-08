@@ -19,6 +19,7 @@ import { Edge } from "../routing/dijkstra";
 import { HubRef, matchHub } from "../routing/match";
 import { PlannedLeg, computeEta, planRoute } from "../routing/plan";
 import { sellerAddress } from "../lookup/seller";
+import { getGpsStore } from "../gps/store";
 
 export type OrderProcessing = {
   eventId: string;
@@ -91,10 +92,10 @@ let nowFn: (() => Date) | null = null;
 export const setNow = (fn: (() => Date) | null) => {
   nowFn = fn;
 };
-const now = () => (nowFn ? nowFn() : new Date());
+export const now = () => (nowFn ? nowFn() : new Date());
 
 let onDeliveredFn: ((orderId: string) => unknown) | null = null;
-/** Runs after a delivered scan commits (Task 5 clears the shipper's last GPS point here). */
+/** Runs after a delivered scan commits; index.ts clears the shipper's last GPS point here. */
 export const setOnDelivered = (fn: ((orderId: string) => unknown) | null) => {
   onDeliveredFn = fn;
 };
@@ -416,9 +417,20 @@ export const applyScan = async (input: {
 
 type Viewer = "party" | "staff";
 
-// `viewer` is "staff" for hub staff who are neither buyer nor seller (Task 5 hides lastLocation from them).
+// The shipper's live point, for the buyer and sellers only, while the parcel is out for delivery.
+const lastLocationOf = async (s: ShipmentRow, viewer: Viewer): Promise<TrackingView["lastLocation"]> => {
+  if (viewer !== "party" || s.status !== "out_for_delivery") return null;
+  try {
+    const p = await getGpsStore().getLast(s.orderId);
+    return p ? { lat: p.lat, lng: p.lng, at: p.at } : null;
+  } catch (err) {
+    console.error(`[tracking] gps last point unavailable for order ${s.orderId}:`, (err as Error).message);
+    return null;
+  }
+};
+
+// `viewer` is "staff" for hub staff who are neither buyer nor seller; they never see lastLocation.
 const buildView = async (orderId: string, viewer: Viewer): Promise<TrackingView | null> => {
-  void viewer;
   const db = getDb();
   const [s] = await db.select().from(shipments).where(eq(shipments.orderId, orderId));
   if (!s) return null;
@@ -453,7 +465,7 @@ const buildView = async (orderId: string, viewer: Viewer): Promise<TrackingView 
     eta: s.eta ? s.eta.toISOString() : null,
     currentLegSeq: s.currentLegSeq,
     speed: s.simSpeed ?? 1,
-    lastLocation: null,
+    lastLocation: await lastLocationOf(s, viewer),
     legs: legs.map((l) => {
       const polyline =
         l.polyline ?? (l.fromHubId && l.toHubId ? (linkLines.get(linkKey(l.fromHubId, l.toHubId)) ?? null) : null);
@@ -499,6 +511,7 @@ export const listHubShipments = async (
 ): Promise<{
   hub: { code: string; name: string };
   shipments: { orderId: string; status: string; nextActions: ScanType[] }[];
+  shippers: string[];
 } | null> => {
   const db = getDb();
   const [row] = await db
@@ -527,7 +540,12 @@ export const listHubShipments = async (
     );
     if (touches) out.push({ orderId: s.orderId, status: s.status, nextActions: allowedActions(s, mine, row.hubId) });
   }
-  return { hub: { code: row.code, name: row.name }, shipments: out };
+  const staffShippers = await db
+    .select({ userId: shippers.userId })
+    .from(shippers)
+    .where(eq(shippers.hubId, row.hubId))
+    .orderBy(asc(shippers.userId));
+  return { hub: { code: row.code, name: row.name }, shipments: out, shippers: staffShippers.map((r) => r.userId) };
 };
 
 export const assignHubStaff = async (userId: string, hubCode: string): Promise<void> => {

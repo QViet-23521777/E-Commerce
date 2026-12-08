@@ -11,6 +11,8 @@ import {
   removeHubStaff,
   scan,
 } from "../services/shipments";
+import { assignShipper, completeDelivery, listShipperJobs, removeShipper } from "../services/shippers";
+import { acceptLocation } from "../gps/location";
 
 const fail = (c: Context, status: number, message: string) =>
   c.json({ success: false, message }, status as 400);
@@ -78,6 +80,45 @@ trackingRoutes.post("/hub/scan", async (c) => {
   }
 });
 
+trackingRoutes.get("/shipper/me", async (c) => {
+  try {
+    const data = await listShipperJobs(userId(c));
+    if (!data) return fail(c, 403, "Bạn không phải shipper của kho nào");
+    return c.json({ success: true, data });
+  } catch (e) {
+    return handleError(c, e);
+  }
+});
+
+trackingRoutes.post("/shipper/orders/:orderId/location", async (c) => {
+  try {
+    const body = await c.req.json().catch(() => null);
+    if (!body || typeof body !== "object") return fail(c, 400, "Toạ độ không hợp lệ");
+    const result = await acceptLocation(c.req.param("orderId")!, userId(c), {
+      lat: body.lat,
+      lng: body.lng,
+      accuracy: body.accuracy,
+    });
+    return c.json({ success: true, data: { accepted: result === "accepted" } });
+  } catch (e) {
+    return handleError(c, e);
+  }
+});
+
+trackingRoutes.post("/shipper/orders/:orderId/complete", async (c) => {
+  try {
+    const body = await c.req.json().catch(() => null);
+    if (!body || (body.result !== "delivered" && body.result !== "failed")) {
+      return fail(c, 400, "Kết quả giao hàng không hợp lệ");
+    }
+    const note = typeof body.note === "string" ? body.note : undefined;
+    const data = await completeDelivery(c.req.param("orderId")!, userId(c), body.result, note);
+    return c.json({ success: true, data });
+  } catch (e) {
+    return handleError(c, e);
+  }
+});
+
 trackingRoutes.get("/admin/hubs", requireAdmin, async (c) => {
   try {
     return c.json({ success: true, data: await listHubs() });
@@ -100,6 +141,26 @@ trackingRoutes.put("/admin/hub-staff/:userId", requireAdmin, async (c) => {
 trackingRoutes.delete("/admin/hub-staff/:userId", requireAdmin, async (c) => {
   try {
     await removeHubStaff(c.req.param("userId")!);
+    return c.json({ success: true, data: null });
+  } catch (e) {
+    return handleError(c, e);
+  }
+});
+
+trackingRoutes.put("/admin/shippers/:userId", requireAdmin, async (c) => {
+  try {
+    const body = await c.req.json().catch(() => null);
+    if (!body || typeof body.hubCode !== "string") return fail(c, 400, "Thiếu mã kho");
+    await assignShipper(c.req.param("userId")!, body.hubCode);
+    return c.json({ success: true, data: { userId: c.req.param("userId")!, hubCode: body.hubCode } });
+  } catch (e) {
+    return handleError(c, e);
+  }
+});
+
+trackingRoutes.delete("/admin/shippers/:userId", requireAdmin, async (c) => {
+  try {
+    await removeShipper(c.req.param("userId")!);
     return c.json({ success: true, data: null });
   } catch (e) {
     return handleError(c, e);

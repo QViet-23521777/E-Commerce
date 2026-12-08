@@ -6,6 +6,8 @@ import { seedHubs } from "../db/seed";
 import { setupTestDb, resetTables, teardownTestDb } from "./helpers/db";
 import { setSellerAddressLookup } from "../lookup/seller";
 import { assignHubStaff, createShipmentForOrder } from "../services/shipments";
+import { assignShipper } from "../services/shippers";
+import { MemoryGpsStore, setGpsStore } from "../gps/store";
 import trackingRoutes from "../routes/tracking.routes";
 
 const app = new Hono().route("/api/tracking", trackingRoutes);
@@ -23,7 +25,8 @@ after(async () => {
 });
 beforeEach(async () => {
   setSellerAddressLookup(async () => "Quận 7, TP. Hồ Chí Minh");
-  await resetTables("shipments", "hub_staff", "outbox");
+  setGpsStore(new MemoryGpsStore());
+  await resetTables("shipments", "hub_staff", "shippers", "outbox");
   await createShipmentForOrder({
     eventId: "e1",
     type: "order.processing",
@@ -51,6 +54,9 @@ test("GET /hub/me: 403 for non-staff, 200 for staff", async () => {
   const r = await get("/hub/me", { "x-user-id": "u1" });
   assert.equal(r.status, 200);
   assert.equal((await r.json()).data.hub.code, "HCM-Q7");
+  await assignShipper("s1", "HCM-Q7");
+  const withShippers = await get("/hub/me", { "x-user-id": "u1" });
+  assert.deepEqual((await withShippers.json()).data.shippers, ["s1"]);
 });
 
 test("POST /hub/scan maps ScanError to its status", async () => {
@@ -90,4 +96,46 @@ test("admin hub-staff routes: 403 for role user, 200 for admin", async () => {
     headers: { "x-user-id": "boss", "x-user-role": "admin" },
   });
   assert.equal(del.status, 200);
+});
+
+const send = (method: string, path: string, headers: Record<string, string>, body?: unknown) =>
+  app.request(`/api/tracking${path}`, {
+    method,
+    headers: { ...headers, "content-type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+test("GET /shipper/me: 403 for a non-shipper, 200 for a shipper", async () => {
+  assert.equal((await get("/shipper/me", { "x-user-id": "u1" })).status, 403);
+  await assignShipper("u1", "HN-CG");
+  const r = await get("/shipper/me", { "x-user-id": "u1" });
+  assert.equal(r.status, 200);
+  const body = await r.json();
+  assert.equal(body.data.hub.code, "HN-CG");
+  assert.deepEqual(body.data.jobs, []);
+});
+
+test("admin shipper routes: 403 for role user, 200 for admin", async () => {
+  const put = (role: string, body: unknown = { hubCode: "HN-CG" }) =>
+    send("PUT", "/admin/shippers/u1", { "x-user-id": "boss", "x-user-role": role }, body);
+  assert.equal((await put("user")).status, 403);
+  assert.equal((await put("admin")).status, 200);
+  assert.equal((await put("admin", {})).status, 400);
+  assert.equal((await put("admin", { hubCode: "NOPE" })).status, 404);
+  assert.equal((await get("/shipper/me", { "x-user-id": "u1" })).status, 200);
+  const del = await send("DELETE", "/admin/shippers/u1", { "x-user-id": "boss", "x-user-role": "user" });
+  assert.equal(del.status, 403);
+  const ok = await send("DELETE", "/admin/shippers/u1", { "x-user-id": "boss", "x-user-role": "admin" });
+  assert.equal(ok.status, 200);
+  assert.equal((await get("/shipper/me", { "x-user-id": "u1" })).status, 403);
+});
+
+test("shipper location and complete: 403 for a stranger, 400 for a bad body", async () => {
+  const loc = (uid: string, body: unknown) => send("POST", "/shipper/orders/o1/location", { "x-user-id": uid }, body);
+  assert.equal((await loc("stranger", { lat: 21, lng: 105 })).status, 403);
+  assert.equal((await loc("stranger", { lat: 200, lng: 105 })).status, 400);
+  assert.equal((await loc("stranger", null)).status, 400);
+  const done = (body: unknown) => send("POST", "/shipper/orders/o1/complete", { "x-user-id": "stranger" }, body);
+  assert.equal((await done({ result: "delivered" })).status, 403);
+  assert.equal((await done({ result: "lost" })).status, 400);
 });
