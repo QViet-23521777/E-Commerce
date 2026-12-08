@@ -46,7 +46,7 @@ export type PaymentDoc = {
   orderInfo: string;
   status: PaymentStatus;
   fulfillmentStatus: FulfillmentStatus;
-  shippingAddress: Required<IShippingAddress> | null;
+  shippingAddress: (Required<Omit<IShippingAddress, "lat" | "lng">> & { lat: number | null; lng: number | null }) | null;
   shippingMethod: string | null;
   trackingNo: string | null;
   cancelledAt: Date | null;
@@ -125,6 +125,8 @@ const flattenShipping = (s: IShippingAddress | null | undefined) =>
         shipLine1: s.line1 ?? "",
         shipCity: s.city ?? "",
         shipZip: s.zip ?? "",
+        shipLat: s.lat ?? null,
+        shipLng: s.lng ?? null,
       }
     : {};
 
@@ -148,6 +150,8 @@ const toShipping = (r: PaymentRow): PaymentDoc["shippingAddress"] =>
         line1: r.shipLine1 ?? "",
         city: r.shipCity ?? "",
         zip: r.shipZip ?? "",
+        lat: r.shipLat,
+        lng: r.shipLng,
       };
 
 const toDoc = (r: PaymentRow, items: ItemRow[]): PaymentDoc => ({

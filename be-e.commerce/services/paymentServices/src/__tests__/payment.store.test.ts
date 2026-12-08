@@ -57,7 +57,7 @@ test("insertPayment round-trips the document shape", async () => {
   assert.equal(found.id, doc.id);
   assert.deepEqual(found.items.map((i) => i.sellerId), ["s1", "s2"]);
   assert.deepEqual(Object.keys(found.items[0]), ITEM_KEYS);
-  assert.deepEqual(found.shippingAddress, { fullName: "B", phone: "", line1: "", city: "HCM", zip: "" });
+  assert.deepEqual(found.shippingAddress, { fullName: "B", phone: "", line1: "", city: "HCM", zip: "", lat: null, lng: null });
   assert.equal(found.gateway.callbackPayload, null);
   assert.equal(found.gateway.returnUrl, "r");
   assert.deepEqual(found.gateway.meta, { requestId: "q" });
@@ -68,7 +68,7 @@ test("insertPayment round-trips the document shape", async () => {
 
   assert.equal((await insertPayment(getDb(), order({ orderId: "O-noaddr" }))).shippingAddress, null);
   assert.deepEqual((await insertPayment(getDb(), order({ orderId: "O-empty", shippingAddress: {} }))).shippingAddress, {
-    fullName: "", phone: "", line1: "", city: "", zip: "",
+    fullName: "", phone: "", line1: "", city: "", zip: "", lat: null, lng: null,
   });
 });
 

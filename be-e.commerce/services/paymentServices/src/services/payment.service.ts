@@ -43,6 +43,8 @@ type ShippingAddressInput = {
   line1?: string;
   city?: string;
   zip?: string;
+  lat?: number;
+  lng?: number;
 };
 
 type CreatePaymentInput = {
@@ -1016,7 +1018,7 @@ export type OrderProcessing = {
   orderId: string;
   buyerId: string;
   sellerIds: string[];
-  shipping: { fullName: string; phone: string; line1: string; city: string };
+  shipping: { fullName: string; phone: string; line1: string; city: string; lat: number | null; lng: number | null };
   occurredAt: string;
 };
 
@@ -1054,6 +1056,8 @@ const buildOrderProcessing = (payment: PaymentDoc): OrderProcessing => {
       phone: a?.phone ?? "",
       line1: a?.line1 ?? "",
       city: a?.city ?? "",
+      lat: a?.lat ?? null,
+      lng: a?.lng ?? null,
     },
     occurredAt: new Date().toISOString(),
   };

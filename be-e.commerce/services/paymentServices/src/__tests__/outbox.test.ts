@@ -82,7 +82,7 @@ test("confirm writes exactly one order.processing row with buyer, sellers and sh
   assert.equal(p.orderId, o.orderId);
   assert.equal(p.buyerId, "u1");
   assert.deepEqual([...p.sellerIds].sort(), ["s1", "s2"]);
-  assert.deepEqual(p.shipping, { fullName: "An", phone: "0900", line1: "1 Le Loi", city: "Hanoi" });
+  assert.deepEqual(p.shipping, { fullName: "An", phone: "0900", line1: "1 Le Loi", city: "Hanoi", lat: null, lng: null });
   assert.equal(typeof p.eventId, "string");
   assert.ok(!Number.isNaN(Date.parse(p.occurredAt)));
 });
@@ -91,7 +91,29 @@ test("confirm without a shipping address defaults every shipping field to an emp
   const o = await paidOrder({ shippingAddress: undefined });
   await advanceFulfillment(o.orderId, "s1", "confirm");
   const p = (await rows())[0].payload as any;
-  assert.deepEqual(p.shipping, { fullName: "", phone: "", line1: "", city: "" });
+  assert.deepEqual(p.shipping, { fullName: "", phone: "", line1: "", city: "", lat: null, lng: null });
+});
+
+test("a checkout with lat/lng stores them and order.processing carries them", async () => {
+  const o = await paidOrder({
+    shippingAddress: { fullName: "An", phone: "0900", line1: "1 Le Loi", city: "Hanoi", lat: 21.0285, lng: 105.8542 },
+  });
+  assert.equal((await findPayment({ orderId: o.orderId }))!.shippingAddress!.lat, 21.0285);
+  await advanceFulfillment(o.orderId, "s1", "confirm");
+  const p = (await rows())[0].payload as any;
+  assert.equal(p.shipping.lat, 21.0285);
+  assert.equal(p.shipping.lng, 105.8542);
+});
+
+test("a checkout without a pin sends lat/lng null", async () => {
+  const o = await paidOrder();
+  const stored = (await findPayment({ orderId: o.orderId }))!.shippingAddress!;
+  assert.equal(stored.lat, null);
+  assert.equal(stored.lng, null);
+  await advanceFulfillment(o.orderId, "s1", "confirm");
+  const p = (await rows())[0].payload as any;
+  assert.equal(p.shipping.lat, null);
+  assert.equal(p.shipping.lng, null);
 });
 
 test("a confirm that fails (wrong status) writes no outbox row", async () => {

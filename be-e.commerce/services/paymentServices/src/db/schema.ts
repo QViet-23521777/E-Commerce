@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
   bigint,
   check,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -43,6 +44,8 @@ export interface IShippingAddress {
   line1?: string;
   city?: string;
   zip?: string;
+  lat?: number;
+  lng?: number;
 }
 
 const id = () => uuid("id").primaryKey().default(sql`uuidv7()`);
@@ -80,6 +83,9 @@ export const payments = pgTable(
     shipLine1: text("ship_line1"),
     shipCity: text("ship_city"),
     shipZip: text("ship_zip"),
+    // Buyer's map pin; both null when the buyer skipped it.
+    shipLat: doublePrecision("ship_lat"),
+    shipLng: doublePrecision("ship_lng"),
     shippingMethod: text("shipping_method"),
     trackingNo: text("tracking_no"),
     cancelledAt: ts("cancelled_at"),

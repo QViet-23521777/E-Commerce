@@ -46,6 +46,20 @@ test("validator rejects non-string and NUL fields", async () => {
   );
 });
 
+test("validator checks the map pin", async () => {
+  const withPin = (pin: Record<string, unknown>) => ({ amount: 1000, shippingAddress: { city: "HCM", ...pin } });
+  assert.equal((await post("/create", withPin({ lat: 10.77, lng: 106.7 }))).status, 200);
+  assert.ok(
+    (await createErrors(withPin({ lat: 10.77 }))).includes("shippingAddress.lat and lng must be given together"),
+  );
+  assert.ok(
+    (await createErrors(withPin({ lng: 106.7 }))).includes("shippingAddress.lat and lng must be given together"),
+  );
+  assert.equal((await createErrors(withPin({ lat: 91, lng: 106.7 }))).length > 0, true);
+  assert.equal((await createErrors(withPin({ lat: 10, lng: 181 }))).length > 0, true);
+  assert.equal((await createErrors(withPin({ lat: "10", lng: 106 }))).length > 0, true);
+});
+
 const post = (url: string, body: unknown) =>
   app.request(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 

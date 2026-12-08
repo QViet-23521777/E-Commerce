@@ -54,6 +54,16 @@ export const validateCreateMomoPayment = async (c: Context, next: Next) => {
           errors.push(`shippingAddress.${k} must be a string without NUL`);
         }
       }
+      const { lat, lng } = s as Record<string, unknown>;
+      const given = (v: unknown) => v !== undefined && v !== null;
+      if (given(lat) !== given(lng)) {
+        errors.push("shippingAddress.lat and lng must be given together");
+      } else if (given(lat)) {
+        const inRange = (v: unknown, max: number) =>
+          typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= max;
+        if (!inRange(lat, 90)) errors.push("shippingAddress.lat must be a number between -90 and 90");
+        if (!inRange(lng, 180)) errors.push("shippingAddress.lng must be a number between -180 and 180");
+      }
     }
   }
 
