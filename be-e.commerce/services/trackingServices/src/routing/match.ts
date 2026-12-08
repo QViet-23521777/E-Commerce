@@ -1,7 +1,8 @@
 export type HubRef = {
   id: string;
   code: string;
-  type: "pickup" | "sorting" | "delivery";
+  type: "pickup" | "sorting" | "delivery" | "customs";
+  country: string;
   provinceKeys: string[];
   handlingMin: number;
 };
@@ -24,8 +25,12 @@ export const matchHub = (
   candidates: string[],
   hubs: HubRef[],
   fallbackCode = "HCM-Q7",
+  opts: { vnOnly?: boolean } = {},
 ): HubRef => {
-  const routable = hubs.filter((h) => h.type !== "sorting");
+  const routable = hubs.filter(
+    (h) =>
+      (h.type === "pickup" || h.type === "delivery") && (!opts.vnOnly || h.country === "VN"),
+  );
   for (const candidate of candidates) {
     const text = asWords(candidate);
     if (text.trim() === "") continue;

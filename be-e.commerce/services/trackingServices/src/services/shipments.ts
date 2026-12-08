@@ -88,6 +88,7 @@ const toHubRef = (h: typeof hubs.$inferSelect): HubRef => ({
   id: h.id,
   code: h.code,
   type: h.type as HubRef["type"],
+  country: h.country,
   provinceKeys: h.provinceKeys,
   handlingMin: h.handlingMin,
 });
@@ -109,7 +110,7 @@ export const createShipmentForOrder = async (e: OrderProcessing): Promise<{ crea
   const all = await loadHubs(db);
   const refs = all.map((h) => h.ref);
   const pickup = matchHub([address], refs);
-  const delivery = matchHub([e.shipping.city, e.shipping.line1], refs);
+  const delivery = matchHub([e.shipping.city, e.shipping.line1], refs, "HCM-Q7", { vnOnly: true });
   const links = await db.select().from(hubLinks);
   const edges: Edge[] = links.map((l) => ({
     from: l.fromHubId,

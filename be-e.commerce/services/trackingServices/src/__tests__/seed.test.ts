@@ -15,17 +15,17 @@ const count = async (table: string) => {
   return r.rows[0].n as number;
 };
 
-test("seedHubs creates 15 hubs and both directions of every link", async () => {
+test("seed creates 22 hubs and 44 links and both directions of every link", async () => {
   await resetTables("hub_links", "hubs");
   await seedHubs(getDb());
-  assert.equal(await count("hubs"), 15);
+  assert.equal(await count("hubs"), 22);
 
   const links = (await getDb().execute(sql`
     SELECT l.mode, l.duration_min, r.duration_min AS rev_duration, r.id AS rev_id
     FROM hub_links l
     LEFT JOIN hub_links r ON r.from_hub_id = l.to_hub_id AND r.to_hub_id = l.from_hub_id
   `)).rows as any[];
-  assert.ok(links.length > 0);
+  assert.equal(links.length, 44);
   for (const l of links) {
     assert.ok(l.rev_id, "reverse link exists");
     assert.equal(l.rev_duration, l.duration_min);
@@ -45,6 +45,6 @@ test("seedHubs is idempotent", async () => {
   await seedHubs(getDb());
   const links = await count("hub_links");
   await seedHubs(getDb());
-  assert.equal(await count("hubs"), 15);
+  assert.equal(await count("hubs"), 22);
   assert.equal(await count("hub_links"), links);
 });

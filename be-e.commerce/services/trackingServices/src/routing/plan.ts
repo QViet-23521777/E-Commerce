@@ -5,7 +5,7 @@ export type PlannedLeg = {
   seq: number;
   fromHubId: string | null;
   toHubId: string | null;
-  mode: "road" | "air" | "last_mile";
+  mode: "road" | "air" | "sea" | "last_mile";
   plannedMin: number;
 };
 

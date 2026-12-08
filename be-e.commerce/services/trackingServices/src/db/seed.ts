@@ -7,15 +7,16 @@ type Db = NodePgDatabase<typeof schema>;
 type HubSeed = {
   code: string;
   name: string;
-  type: "pickup" | "sorting" | "delivery";
-  region: "north" | "central" | "south";
+  type: "pickup" | "sorting" | "delivery" | "customs";
+  region: "north" | "central" | "south" | "intl";
+  country?: string;
   province: string;
   provinceKeys: string[];
   lat: number;
   lng: number;
 };
 
-const HANDLING = { sorting: 90, delivery: 60, pickup: 60 } as const;
+const HANDLING = { sorting: 90, delivery: 60, pickup: 60, customs: 240 } as const;
 
 const HUBS: HubSeed[] = [
   { code: "HCM-Q7", name: "Kho Quận 7", type: "delivery", region: "south", province: "Hồ Chí Minh", provinceKeys: ["ho chi minh", "hcm", "tphcm", "sai gon", "saigon"], lat: 10.7329, lng: 106.7217 },
@@ -33,10 +34,17 @@ const HUBS: HubSeed[] = [
   { code: "HN-CG", name: "Kho Cầu Giấy", type: "delivery", region: "north", province: "Hà Nội", provinceKeys: ["ha noi", "hanoi", "hn"], lat: 21.0333, lng: 105.7900 },
   { code: "HP", name: "Kho Hải Phòng", type: "delivery", region: "north", province: "Hải Phòng", provinceKeys: ["hai phong"], lat: 20.8449, lng: 106.6881 },
   { code: "VINH", name: "Kho Vinh", type: "delivery", region: "north", province: "Nghệ An", provinceKeys: ["tp vinh", "thanh pho vinh", "nghe an"], lat: 18.6796, lng: 105.6813 },
+  { code: "CN-GZ", name: "Kho Quảng Châu", type: "pickup", region: "intl", country: "CN", province: "Quảng Châu, Trung Quốc", provinceKeys: ["guangzhou", "quang chau trung quoc"], lat: 23.1291, lng: 113.2644 },
+  { code: "CN-SZ", name: "Kho Thâm Quyến", type: "pickup", region: "intl", country: "CN", province: "Thâm Quyến, Trung Quốc", provinceKeys: ["shenzhen", "tham quyen trung quoc"], lat: 22.5431, lng: 114.0579 },
+  { code: "KR-SEL", name: "Kho Seoul", type: "pickup", region: "intl", country: "KR", province: "Seoul, Hàn Quốc", provinceKeys: ["seoul"], lat: 37.5665, lng: 126.9780 },
+  { code: "JP-TYO", name: "Kho Tokyo", type: "pickup", region: "intl", country: "JP", province: "Tokyo, Nhật Bản", provinceKeys: ["tokyo"], lat: 35.6762, lng: 139.6503 },
+  { code: "CUS-HAN", name: "Kho ngoại quan Nội Bài", type: "customs", region: "north", province: "Hà Nội", provinceKeys: [], lat: 21.2187, lng: 105.8042 },
+  { code: "CUS-SGN", name: "Kho ngoại quan Tân Sơn Nhất", type: "customs", region: "south", province: "Hồ Chí Minh", provinceKeys: [], lat: 10.8188, lng: 106.6519 },
+  { code: "CUS-HPH", name: "Cảng Hải Phòng (hải quan)", type: "customs", region: "north", province: "Hải Phòng", provinceKeys: [], lat: 20.8651, lng: 106.7830 },
 ];
 
 // [a, b, mode, duration_min, distance_km]; each is stored in both directions.
-const LINKS: [string, string, "road" | "air", number, number][] = [
+const LINKS: [string, string, "road" | "air" | "sea", number, number][] = [
   ["HCM-Q7", "HCM-SORT", "road", 45, 20],
   ["BD", "HCM-SORT", "road", 60, 40],
   ["DNAI", "HCM-SORT", "road", 60, 35],
@@ -52,6 +60,13 @@ const LINKS: [string, string, "road" | "air", number, number][] = [
   ["HCM-SORT", "DN-SORT", "road", 900, 960],
   ["DN-SORT", "HN-SORT", "road", 840, 770],
   ["HCM-SORT", "HN-SORT", "air", 130, 1160],
+  ["CN-GZ", "CUS-HAN", "air", 150, 870],
+  ["CN-SZ", "CUS-HPH", "sea", 2880, 900],
+  ["KR-SEL", "CUS-SGN", "air", 330, 3580],
+  ["JP-TYO", "CUS-HAN", "air", 330, 3670],
+  ["CUS-HAN", "HN-SORT", "road", 45, 30],
+  ["CUS-SGN", "HCM-SORT", "road", 30, 10],
+  ["CUS-HPH", "HN-SORT", "road", 120, 110],
 ];
 
 // Idempotent: safe to run on every boot.

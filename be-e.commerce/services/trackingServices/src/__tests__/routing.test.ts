@@ -5,12 +5,13 @@ import { shortestPath, Edge } from "../routing/dijkstra";
 import { planRoute, computeEta } from "../routing/plan";
 
 // Fixtures mirror src/db/seed.ts (hub id == code for readability).
-const mk = (code: string, type: HubRef["type"], provinceKeys: string[]): HubRef => ({
+const mk = (code: string, type: HubRef["type"], provinceKeys: string[], country = "VN"): HubRef => ({
   id: code,
   code,
   type,
+  country,
   provinceKeys,
-  handlingMin: type === "sorting" ? 90 : 60,
+  handlingMin: type === "sorting" ? 90 : type === "customs" ? 240 : 60,
 });
 const HUBS: HubRef[] = [
   mk("HCM-Q7", "delivery", ["ho chi minh", "hcm", "tphcm", "sai gon", "saigon"]),
@@ -28,8 +29,15 @@ const HUBS: HubRef[] = [
   mk("HN-CG", "delivery", ["ha noi", "hanoi", "hn"]),
   mk("HP", "delivery", ["hai phong"]),
   mk("VINH", "delivery", ["tp vinh", "thanh pho vinh", "nghe an"]),
+  mk("CN-GZ", "pickup", ["guangzhou", "quang chau trung quoc"], "CN"),
+  mk("CN-SZ", "pickup", ["shenzhen", "tham quyen trung quoc"], "CN"),
+  mk("KR-SEL", "pickup", ["seoul"], "KR"),
+  mk("JP-TYO", "pickup", ["tokyo"], "JP"),
+  mk("CUS-HAN", "customs", []),
+  mk("CUS-SGN", "customs", []),
+  mk("CUS-HPH", "customs", []),
 ];
-const LINKS: [string, string, "road" | "air", number][] = [
+const LINKS: [string, string, "road" | "air" | "sea", number][] = [
   ["HCM-Q7", "HCM-SORT", "road", 45],
   ["BD", "HCM-SORT", "road", 60],
   ["DNAI", "HCM-SORT", "road", 60],
@@ -45,6 +53,13 @@ const LINKS: [string, string, "road" | "air", number][] = [
   ["HCM-SORT", "DN-SORT", "road", 900],
   ["DN-SORT", "HN-SORT", "road", 840],
   ["HCM-SORT", "HN-SORT", "air", 130],
+  ["CN-GZ", "CUS-HAN", "air", 150],
+  ["CN-SZ", "CUS-HPH", "sea", 2880],
+  ["KR-SEL", "CUS-SGN", "air", 330],
+  ["JP-TYO", "CUS-HAN", "air", 330],
+  ["CUS-HAN", "HN-SORT", "road", 45],
+  ["CUS-SGN", "HCM-SORT", "road", 30],
+  ["CUS-HPH", "HN-SORT", "road", 120],
 ];
 const EDGES: Edge[] = LINKS.flatMap(([a, b, mode, durationMin]) => [
   { from: a, to: b, mode, durationMin },
@@ -128,4 +143,49 @@ test("computeEta adds remaining legs and hub handling", () => {
   const now = new Date("2026-01-01T00:00:00Z");
   assert.equal(computeEta(now, legs, 1, hubsById).getTime(), now.getTime() + 815 * 60_000);
   assert.equal(computeEta(now, legs, 3, hubsById).getTime(), now.getTime() + 500 * 60_000);
+});
+
+test("'Quảng Châu, Trung Quốc' matches CN-GZ; 'Shenzhen, China' matches CN-SZ; a Bắc Giang commune does not match CN-GZ", () => {
+  assert.equal(matchHub(["Quảng Châu, Trung Quốc"], HUBS).code, "CN-GZ");
+  assert.equal(matchHub(["Shenzhen, China"], HUBS).code, "CN-SZ");
+  assert.notEqual(matchHub(["xã Quảng Châu, Bắc Giang"], HUBS).code, "CN-GZ");
+});
+
+test("an unknown foreign city falls back to HCM-Q7", () => {
+  assert.equal(matchHub(["Bangkok, Thailand"], HUBS).code, "HCM-Q7");
+});
+
+test("vnOnly never returns a foreign hub even for 'Seoul'", () => {
+  assert.equal(matchHub(["Seoul"], HUBS).code, "KR-SEL");
+  assert.equal(matchHub(["Seoul"], HUBS, "HCM-Q7", { vnOnly: true }).code, "HCM-Q7");
+});
+
+test("customs and sorting hubs are never matched", () => {
+  const hs = [...HUBS, mk("CUS-X", "customs", ["atlantis"])];
+  assert.equal(matchHub(["Atlantis"], hs).code, "HCM-Q7");
+});
+
+test("CN-GZ → HN-CG plans CN-GZ→CUS-HAN (air) → HN-SORT → HN-CG", () => {
+  const legs = planRoute(hub("CN-GZ"), hub("HN-CG"), EDGES);
+  assert.deepEqual(
+    legs.map((l) => [l.fromHubId, l.toHubId, l.mode]),
+    [
+      [null, "CN-GZ", "road"],
+      ["CN-GZ", "CUS-HAN", "air"],
+      ["CUS-HAN", "HN-SORT", "road"],
+      ["HN-SORT", "HN-CG", "road"],
+      ["HN-CG", null, "last_mile"],
+    ],
+  );
+});
+
+test("CN-SZ → HN-CG goes by sea through CUS-HPH", () => {
+  const legs = planRoute(hub("CN-SZ"), hub("HN-CG"), EDGES);
+  assert.deepEqual(
+    legs.slice(1, 3).map((l) => [l.fromHubId, l.toHubId, l.mode]),
+    [
+      ["CN-SZ", "CUS-HPH", "sea"],
+      ["CUS-HPH", "HN-SORT", "road"],
+    ],
+  );
 });

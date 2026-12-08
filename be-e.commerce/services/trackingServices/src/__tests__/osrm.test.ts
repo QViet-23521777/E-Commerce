@@ -74,3 +74,17 @@ test("backfillLinkPolylines leaves polyline null when OSRM fails and returns 0",
   const n = (await getDb().execute(sql`SELECT count(*)::int AS n FROM hub_links WHERE polyline IS NOT NULL`)).rows[0].n;
   assert.equal(n, 0);
 });
+
+test("backfillLinkPolylines skips road links touching a foreign hub", async () => {
+  await resetTables("hub_links", "hubs");
+  await seedHubs(getDb());
+  await getDb().execute(sql`UPDATE hubs SET country = 'CN' WHERE code = 'CUS-HAN'`);
+  setOsrmFetch(reply(200, okBody));
+  await backfillLinkPolylines(getDb());
+  const rows = (await getDb().execute(sql`
+    SELECT l.polyline FROM hub_links l
+    JOIN hubs a ON a.id = l.from_hub_id JOIN hubs b ON b.id = l.to_hub_id
+    WHERE l.mode = 'road' AND (a.code = 'CUS-HAN' OR b.code = 'CUS-HAN')`)).rows as any[];
+  assert.equal(rows.length, 2);
+  assert.ok(rows.every((r) => r.polyline === null));
+});

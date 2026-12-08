@@ -81,7 +81,7 @@ test("admin hub-staff routes: 403 for role user, 200 for admin", async () => {
   assert.equal((await put("admin", { hubCode: "NOPE" })).status, 404);
   const hubs = await get("/admin/hubs", { "x-user-id": "boss", "x-user-role": "superadmin" });
   assert.equal(hubs.status, 200);
-  assert.equal((await hubs.json()).data.length, 15);
+  assert.equal((await hubs.json()).data.length, 22);
   const del = await app.request("/api/tracking/admin/hub-staff/u1", {
     method: "DELETE",
     headers: { "x-user-id": "boss", "x-user-role": "admin" },

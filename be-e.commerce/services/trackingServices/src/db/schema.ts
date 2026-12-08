@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  bigserial,
   check,
   doublePrecision,
   index,
@@ -12,15 +13,16 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-export const HUB_TYPES = ["pickup", "sorting", "delivery"] as const;
-export const REGIONS = ["north", "central", "south"] as const;
-export const LINK_MODES = ["road", "air"] as const;
-export const LEG_MODES = ["road", "air", "last_mile"] as const;
+export const HUB_TYPES = ["pickup", "sorting", "delivery", "customs"] as const;
+export const REGIONS = ["north", "central", "south", "intl"] as const;
+export const LINK_MODES = ["road", "air", "sea"] as const;
+export const LEG_MODES = ["road", "air", "sea", "last_mile"] as const;
 export const LEG_STATUSES = ["pending", "in_transit", "done"] as const;
 export const SHIPMENT_STATUSES = [
   "created",
   "picked_up",
   "in_transit",
+  "in_customs",
   "at_hub",
   "out_for_delivery",
   "delivered",
@@ -30,6 +32,7 @@ export const SCAN_TYPES = [
   "picked_up",
   "arrived_hub",
   "departed_hub",
+  "customs_cleared",
   "out_for_delivery",
   "delivered",
   "failed_attempt",
@@ -52,6 +55,7 @@ export const hubs = pgTable(
     name: text("name").notNull(),
     type: text("type").notNull(),
     region: text("region").notNull(),
+    country: text("country").notNull().default("VN"),
     province: text("province").notNull(),
     provinceKeys: text("province_keys").array().notNull().default(sql`'{}'`),
     lat: doublePrecision("lat").notNull(),
@@ -104,6 +108,7 @@ export const shipments = pgTable(
     shipperId: text("shipper_id"),
     eta: timestamp("eta", { withTimezone: true }),
     attempts: integer("attempts").notNull().default(0),
+    simSpeed: integer("sim_speed"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
@@ -166,6 +171,27 @@ export const hubStaff = pgTable("hub_staff", {
     .notNull()
     .references(() => hubs.id),
 });
+
+export const shippers = pgTable("shippers", {
+  userId: text("user_id").primaryKey(),
+  hubId: uuid("hub_id")
+    .notNull()
+    .references(() => hubs.id),
+});
+
+export const shipperLocations = pgTable(
+  "shipper_locations",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    shipmentId: uuid("shipment_id").references(() => shipments.id, { onDelete: "cascade" }),
+    shipperId: text("shipper_id").notNull(),
+    lat: doublePrecision("lat").notNull(),
+    lng: doublePrecision("lng").notNull(),
+    accuracyM: doublePrecision("accuracy_m"),
+    recordedAt: timestamp("recorded_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [index("shipper_locations_recorded_at_idx").on(t.recordedAt)],
+);
 
 export const outbox = pgTable(
   "outbox",

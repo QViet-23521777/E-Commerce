@@ -20,7 +20,14 @@ export async function backfillLinkPolylines(db: Db): Promise<number> {
     .from(hubLinks)
     .innerJoin(a, eq(a.id, hubLinks.fromHubId))
     .innerJoin(b, eq(b.id, hubLinks.toHubId))
-    .where(and(eq(hubLinks.mode, "road"), isNull(hubLinks.polyline)));
+    .where(
+      and(
+        eq(hubLinks.mode, "road"),
+        isNull(hubLinks.polyline),
+        eq(a.country, "VN"),
+        eq(b.country, "VN"),
+      ),
+    );
 
   let stored = 0;
   for (const row of rows) {

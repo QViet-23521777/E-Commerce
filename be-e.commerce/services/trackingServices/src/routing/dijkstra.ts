@@ -1,7 +1,7 @@
 export type Edge = {
   from: string;
   to: string;
-  mode: "road" | "air";
+  mode: "road" | "air" | "sea";
   durationMin: number;
 };
 
