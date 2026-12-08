@@ -1,3 +1,5 @@
+import type http from "node:http";
+import { attachSocketProxy } from "./socketProxy";
 import path from "path";
 import dotenv from "dotenv";
 import { serve } from "@hono/node-server";
@@ -17,10 +19,14 @@ const app = createApp();
 //startHealthMonitor();
 const port = Number(process.env.PORT) || 3000;
 
-serve({
+const server = serve({
   fetch: app.fetch,
   port,
 });
+
+if (process.env.REALTIME_SERVICE_URL) {
+  attachSocketProxy(server as http.Server, process.env.REALTIME_SERVICE_URL);
+}
 
 console.log(`Gateway running on port ${port}`);
 
