@@ -6,6 +6,7 @@ import { createAdapter } from "@socket.io/redis-adapter";
 import { loadConfig } from "./config";
 import { createSocketServer } from "./socket/server";
 import { startEventConsumer } from "./events/consumer";
+import { parseGpsMessage, deliverGps } from "./events/gps";
 
 const KAFKA_RETRY_MS = 10_000;
 
@@ -25,6 +26,15 @@ const sub = pub.duplicate();
 pub.on("error", (err) => console.error("[realtime] redis pub:", err.message));
 sub.on("error", (err) => console.error("[realtime] redis sub:", err.message));
 io.adapter(createAdapter(pub, sub));
+
+// Shipper GPS from tracking-service; a subscriber connection can't run other commands, so it gets its own.
+const gpsSub = new Redis(cfg.redisUrl);
+gpsSub.on("error", (err) => console.error("[realtime] redis gps:", err.message));
+gpsSub.on("pmessage", (_pattern, _channel, raw) => {
+  const m = parseGpsMessage(raw);
+  if (m) deliverGps(io, m);
+});
+gpsSub.psubscribe("gps:*").catch((err) => console.error("[realtime] gps subscribe failed:", (err as Error).message));
 
 let stopConsumer: (() => Promise<void>) | null = null;
 let retryTimer: NodeJS.Timeout | null = null;
@@ -50,6 +60,6 @@ process.on("SIGTERM", async () => {
   if (retryTimer) clearTimeout(retryTimer);
   await stopConsumer?.().catch(() => {});
   io.close();
-  await Promise.allSettled([pub.quit(), sub.quit()]);
+  await Promise.allSettled([pub.quit(), sub.quit(), gpsSub.quit()]);
   process.exit(0);
 });
