@@ -1,8 +1,13 @@
 import type http from "node:http";
 import { Hono } from "hono";
 import { serve } from "@hono/node-server";
+import Redis from "ioredis";
+import { createAdapter } from "@socket.io/redis-adapter";
 import { loadConfig } from "./config";
 import { createSocketServer } from "./socket/server";
+import { startChatConsumer } from "./events/consumer";
+
+const KAFKA_RETRY_MS = 10_000;
 
 const cfg = loadConfig();
 
@@ -13,5 +18,38 @@ app.get("/health", (c) =>
 );
 
 const server = serve({ fetch: app.fetch.bind(app), port: cfg.port }) as http.Server;
-createSocketServer(server, cfg);
+const io = createSocketServer(server, cfg);
+
+const pub = new Redis(cfg.redisUrl);
+const sub = pub.duplicate();
+pub.on("error", (err) => console.error("[realtime] redis pub:", err.message));
+sub.on("error", (err) => console.error("[realtime] redis sub:", err.message));
+io.adapter(createAdapter(pub, sub));
+
+let stopConsumer: (() => Promise<void>) | null = null;
+let retryTimer: NodeJS.Timeout | null = null;
+
+async function connectKafka(): Promise<void> {
+  if (!cfg.kafkaBroker) {
+    console.warn("[realtime] KAFKA_BROKER is unset; chat events are not consumed");
+    return;
+  }
+  try {
+    stopConsumer = await startChatConsumer(io, cfg);
+    console.log(`[realtime] consuming ${cfg.chatTopic}`);
+  } catch (err) {
+    console.error(`[realtime] kafka unavailable, retrying in ${KAFKA_RETRY_MS / 1000}s:`, (err as Error).message);
+    retryTimer = setTimeout(connectKafka, KAFKA_RETRY_MS);
+  }
+}
+
+void connectKafka();
 console.log(`Realtime service is running on http://localhost:${cfg.port}`);
+
+process.on("SIGTERM", async () => {
+  if (retryTimer) clearTimeout(retryTimer);
+  await stopConsumer?.().catch(() => {});
+  io.close();
+  await Promise.allSettled([pub.quit(), sub.quit()]);
+  process.exit(0);
+});
