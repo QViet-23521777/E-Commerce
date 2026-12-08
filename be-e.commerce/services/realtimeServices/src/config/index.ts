@@ -7,6 +7,7 @@ export type RealtimeConfig = {
   redisUrl: string;
   kafkaBroker: string;
   chatTopic: string;
+  trackingTopic: string;
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): RealtimeConfig {
@@ -22,5 +23,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): RealtimeConfig
     redisUrl: env.REDIS_URL ?? "redis://localhost:6379",
     kafkaBroker: env.KAFKA_BROKER ?? "",
     chatTopic: env.CHAT_TOPIC || "chat-events",
+    trackingTopic: env.TRACKING_TOPIC || "tracking-events",
   };
 }

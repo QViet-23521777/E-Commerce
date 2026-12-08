@@ -5,7 +5,7 @@ import Redis from "ioredis";
 import { createAdapter } from "@socket.io/redis-adapter";
 import { loadConfig } from "./config";
 import { createSocketServer } from "./socket/server";
-import { startChatConsumer } from "./events/consumer";
+import { startEventConsumer } from "./events/consumer";
 
 const KAFKA_RETRY_MS = 10_000;
 
@@ -31,12 +31,12 @@ let retryTimer: NodeJS.Timeout | null = null;
 
 async function connectKafka(): Promise<void> {
   if (!cfg.kafkaBroker) {
-    console.warn("[realtime] KAFKA_BROKER is unset; chat events are not consumed");
+    console.warn("[realtime] KAFKA_BROKER is unset; events are not consumed");
     return;
   }
   try {
-    stopConsumer = await startChatConsumer(io, cfg);
-    console.log(`[realtime] consuming ${cfg.chatTopic}`);
+    stopConsumer = await startEventConsumer(io, cfg);
+    console.log(`[realtime] consuming ${cfg.chatTopic}, ${cfg.trackingTopic}`);
   } catch (err) {
     console.error(`[realtime] kafka unavailable, retrying in ${KAFKA_RETRY_MS / 1000}s:`, (err as Error).message);
     retryTimer = setTimeout(connectKafka, KAFKA_RETRY_MS);
