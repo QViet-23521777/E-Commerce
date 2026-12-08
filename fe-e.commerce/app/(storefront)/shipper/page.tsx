@@ -1,0 +1,361 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Loader2, Bike, AlertCircle, WifiOff, MapPin } from "lucide-react";
+import { isLoggedIn } from "@/lib/auth";
+import {
+  completeJob,
+  fetchShipperJobs,
+  sendLocation,
+  type ShipperJob,
+  type ShipperMe,
+} from "@/lib/tracking";
+import { ShipperMap } from "@/components/map";
+
+const SEND_EVERY_MS = 7_000;
+const GPS_LOST_MS = 30_000;
+
+type Dialog = { orderId: string; kind: "delivered" | "failed" } | null;
+
+export default function ShipperPage() {
+  const router = useRouter();
+  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<ShipperMe | null>(null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [me, setMe] = useState<{ lat: number; lng: number } | null>(null);
+  const [gpsLost, setGpsLost] = useState(false);
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const watchId = useRef<number | null>(null);
+  const lastSent = useRef(0);
+  const lastFix = useRef(0);
+  const invalidShown = useRef(false);
+  const wakeLock = useRef<WakeLockSentinel | null>(null);
+  const activeRef = useRef<string | null>(null);
+
+  const load = useCallback(async () => {
+    setData(await fetchShipperJobs());
+  }, []);
+
+  const acquireWake = useCallback(async () => {
+    try {
+      if (!("wakeLock" in navigator) || wakeLock.current) return;
+      wakeLock.current = await navigator.wakeLock.request("screen");
+      wakeLock.current.addEventListener("release", () => {
+        wakeLock.current = null;
+      });
+    } catch {
+      // Unsupported or refused: skip silently.
+    }
+  }, []);
+
+  const stop = useCallback(() => {
+    if (watchId.current !== null) navigator.geolocation.clearWatch(watchId.current);
+    watchId.current = null;
+    activeRef.current = null;
+    setActiveId(null);
+    setGpsLost(false);
+    void wakeLock.current?.release().catch(() => {});
+    wakeLock.current = null;
+  }, []);
+
+  useEffect(() => {
+    if (!isLoggedIn()) {
+      router.replace("/login?redirect=/shipper");
+      return;
+    }
+    let cancelled = false;
+    fetchShipperJobs()
+      .then((d) => {
+        if (!cancelled) setData(d);
+      })
+      .catch((e) => {
+        if (!cancelled)
+          setError((e as { message?: string })?.message || "Không tải được danh sách giao hàng.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [router]);
+
+  // Stop everything when leaving the page.
+  useEffect(() => stop, [stop]);
+
+  // Re-acquire the wake lock when the tab becomes visible again while delivering.
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible" && activeRef.current) void acquireWake();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [acquireWake]);
+
+  // "Mất tín hiệu GPS" when no position has arrived for 30 s.
+  useEffect(() => {
+    if (!activeId) return;
+    const id = setInterval(() => {
+      setGpsLost(Date.now() - lastFix.current > GPS_LOST_MS);
+    }, 5_000);
+    return () => clearInterval(id);
+  }, [activeId]);
+
+  function start(orderId: string) {
+    if (!("geolocation" in navigator)) {
+      setError("Thiết bị không hỗ trợ định vị.");
+      return;
+    }
+    stop();
+    setError("");
+    setNotice("");
+    invalidShown.current = false;
+    lastSent.current = 0;
+    lastFix.current = Date.now();
+    activeRef.current = orderId;
+    setActiveId(orderId);
+    void acquireWake();
+    watchId.current = navigator.geolocation.watchPosition(
+      (pos) => {
+        const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+        lastFix.current = Date.now();
+        setGpsLost(false);
+        setMe({ lat, lng });
+        if (Date.now() - lastSent.current < SEND_EVERY_MS) return;
+        lastSent.current = Date.now();
+        sendLocation(orderId, { lat, lng, accuracy }).catch((e) => {
+          if ((e as { status?: number })?.status === 422) {
+            if (!invalidShown.current) {
+              invalidShown.current = true;
+              setNotice("Vị trí không hợp lệ");
+            }
+          } else if ((e as { status?: number })?.status === 409) {
+            stop();
+          }
+        });
+      },
+      (err) => {
+        if (err.code === err.PERMISSION_DENIED) {
+          setError("Bạn chưa cấp quyền truy cập vị trí.");
+          stop();
+        }
+      },
+      { enableHighAccuracy: true, maximumAge: 5_000, timeout: 20_000 },
+    );
+  }
+
+  function openDialog(orderId: string, kind: "delivered" | "failed") {
+    setNote("");
+    setError("");
+    setDialog({ orderId, kind });
+  }
+
+  async function confirm() {
+    if (!dialog) return;
+    const text = note.trim();
+    if (dialog.kind === "failed" && !text) {
+      setError("Vui lòng nhập lý do giao không được.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await completeJob(dialog.orderId, dialog.kind, text || undefined);
+      if (activeRef.current === dialog.orderId) stop();
+      setDialog(null);
+      await load();
+    } catch (e) {
+      setError((e as { message?: string })?.message || "Không cập nhật được đơn hàng.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Loader2 className="w-6 h-6 animate-spin text-on-surface-variant" />
+      </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center px-4">
+        <div className="text-center max-w-sm">
+          <Bike className="w-12 h-12 text-outline mx-auto mb-4" />
+          <p className="text-on-surface">Tài khoản này chưa được gán làm shipper.</p>
+          {error && <p className="text-sm text-error mt-3">{error}</p>}
+        </div>
+      </div>
+    );
+  }
+
+  const jobs: ShipperJob[] = data.jobs;
+
+  return (
+    <div className="min-h-screen bg-background">
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-10 py-10">
+        <p className="text-label-caps text-primary mb-1">Shipper</p>
+        <h1 className="text-display-lg-mobile text-on-surface mb-6">Giao hàng</h1>
+
+        {gpsLost && (
+          <div className="mb-4 flex items-center gap-2 text-sm text-error border-2 border-error/30 bg-error/5 rounded-xl px-4 py-3">
+            <WifiOff className="w-4 h-4 shrink-0" /> Mất tín hiệu GPS
+          </div>
+        )}
+        {notice && (
+          <div className="mb-4 flex items-center gap-2 text-sm text-on-surface border-2 border-deep-navy/20 rounded-xl px-4 py-3">
+            <MapPin className="w-4 h-4 shrink-0" /> {notice}
+          </div>
+        )}
+        {error && !dialog && (
+          <div className="mb-4 flex items-center gap-2 text-sm text-error border-2 border-error/30 bg-error/5 rounded-xl px-4 py-3">
+            <AlertCircle className="w-4 h-4 shrink-0" /> {error}
+          </div>
+        )}
+
+        <div className="grid lg:grid-cols-[380px_1fr] gap-6">
+          <div className="space-y-6">
+            <div className="border-2 border-deep-navy rounded-xl p-5 bg-surface-container-lowest">
+              <h2 className="font-semibold text-on-surface mb-3">Thông tin chung</h2>
+              <dl className="text-sm space-y-1">
+                <div className="flex justify-between gap-3">
+                  <dt className="text-on-surface-variant">Kho</dt>
+                  <dd className="font-semibold text-deep-navy text-right">{data.hub.name}</dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-on-surface-variant">Số điểm giao</dt>
+                  <dd className="font-semibold text-deep-navy">{jobs.length}</dd>
+                </div>
+              </dl>
+            </div>
+
+            <div className="border-2 border-deep-navy rounded-xl p-5 bg-surface-container-lowest">
+              <h2 className="font-semibold text-on-surface mb-3">Danh sách điểm giao</h2>
+              {jobs.length === 0 ? (
+                <p className="text-sm text-on-surface-variant">Chưa có đơn nào cần giao.</p>
+              ) : (
+                <ol className="space-y-3">
+                  {jobs.map((j, i) => {
+                    const active = activeId === j.orderId;
+                    return (
+                      <li
+                        key={j.orderId}
+                        className={`rounded-xl border-2 p-3 ${active ? "border-primary-container bg-primary-container/10" : "border-deep-navy/15"}`}
+                      >
+                        <div className="flex gap-3">
+                          <span className="w-7 h-7 shrink-0 rounded-full bg-deep-navy text-white text-xs font-bold flex items-center justify-center">
+                            {i + 1}
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <p className="text-sm font-mono font-bold text-deep-navy break-all">
+                              {j.orderId}
+                            </p>
+                            <p className="text-xs text-on-surface-variant mt-0.5">
+                              {j.destAddress ?? "Chưa có địa chỉ giao"}
+                            </p>
+                            <p className="text-xs text-on-surface-variant mt-0.5">
+                              Dự kiến:{" "}
+                              {j.eta ? new Date(j.eta).toLocaleString("vi-VN") : "Chưa xác định"}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5 mt-3">
+                          {active ? (
+                            <button
+                              onClick={stop}
+                              className="px-2.5 py-1.5 rounded-lg border-2 border-deep-navy/20 text-xs font-semibold text-deep-navy hover:border-deep-navy"
+                            >
+                              Dừng
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => start(j.orderId)}
+                              className="px-2.5 py-1.5 rounded-lg bg-primary-container text-deep-navy text-xs font-bold border-2 border-transparent hover:border-deep-navy"
+                            >
+                              Bắt đầu giao
+                            </button>
+                          )}
+                          <button
+                            onClick={() => openDialog(j.orderId, "delivered")}
+                            className="px-2.5 py-1.5 rounded-lg border-2 border-deep-navy/20 text-xs font-semibold text-deep-navy hover:border-deep-navy"
+                          >
+                            Xác nhận hoàn thành
+                          </button>
+                          <button
+                            onClick={() => openDialog(j.orderId, "failed")}
+                            className="px-2.5 py-1.5 rounded-lg border-2 border-error/30 text-xs font-semibold text-error hover:border-error"
+                          >
+                            Giao không được
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </div>
+          </div>
+
+          <div className="h-[420px] lg:h-[calc(100vh-200px)] min-h-[360px] border-2 border-deep-navy rounded-xl overflow-hidden">
+            <ShipperMap jobs={jobs} me={me} activeId={activeId} />
+          </div>
+        </div>
+      </div>
+
+      {dialog && (
+        <div
+          className="fixed inset-0 z-[2000] bg-black/40 flex items-center justify-center px-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="complete-title"
+        >
+          <div className="w-full max-w-md bg-white rounded-xl border-2 border-deep-navy p-6">
+            <h3 id="complete-title" className="font-semibold text-on-surface mb-1">
+              {dialog.kind === "delivered" ? "Xác nhận hoàn thành" : "Giao không được"}
+            </h3>
+            <p className="text-xs font-mono text-on-surface-variant mb-3 break-all">
+              {dialog.orderId}
+            </p>
+            <textarea
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              rows={3}
+              placeholder={
+                dialog.kind === "delivered" ? "Ghi chú (không bắt buộc)" : "Lý do (bắt buộc)"
+              }
+              className="w-full px-3 py-2 border-2 border-deep-navy/20 rounded-xl text-sm text-on-surface focus:border-primary-container outline-none"
+            />
+            {error && <p className="text-sm text-error mt-2">{error}</p>}
+            <div className="flex justify-end gap-2 mt-4">
+              <button
+                onClick={() => {
+                  setDialog(null);
+                  setError("");
+                }}
+                disabled={busy}
+                className="px-4 py-2 rounded-lg border-2 border-deep-navy/20 text-sm font-semibold text-deep-navy disabled:opacity-50"
+              >
+                Huỷ
+              </button>
+              <button
+                onClick={confirm}
+                disabled={busy}
+                className="px-4 py-2 rounded-lg bg-primary-container text-deep-navy text-sm font-bold border-2 border-transparent hover:border-deep-navy disabled:opacity-50"
+              >
+                Xác nhận
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

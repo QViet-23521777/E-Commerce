@@ -10,6 +10,7 @@ import {
   Package,
   ShieldCheck,
   Star,
+  Truck,
   LogOut,
   ChevronRight,
   X,
@@ -26,6 +27,7 @@ const NAV = [
   { href: "/admin/categories", label: "Categories", icon: FolderTree },
   { href: "/admin/feedback", label: "Feedback", icon: MessageSquare, badge: 8 },
   { href: "/admin/products", label: "Product Moderation", icon: Package, badge: 12 },
+  { href: "/admin/tracking", label: "Tracking", icon: Truck },
   { href: "/admin/reviews", label: "Review Moderation", icon: Star },
 ];
 

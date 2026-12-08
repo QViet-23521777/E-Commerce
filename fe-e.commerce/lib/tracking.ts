@@ -78,6 +78,30 @@ export interface HubShipment {
 export interface MyHub {
   hub: { code: string; name: string };
   shipments: HubShipment[];
+  /** User ids of the shippers assigned to this hub. */
+  shippers: string[];
+}
+
+export interface ShipperJob {
+  orderId: string;
+  status: ShipmentStatus;
+  destAddress: string | null;
+  dest: TrackingPoint | null;
+  eta: string | null;
+}
+
+export interface ShipperMe {
+  hub: { code: string; name: string };
+  jobs: ShipperJob[];
+}
+
+export interface AdminHub {
+  code: string;
+  name: string;
+  type: "pickup" | "sorting" | "delivery" | "customs";
+  province: string | null;
+  country?: string;
+  staff: string[];
 }
 
 export const SCAN_LABEL: Record<ScanType, string> = {
@@ -153,10 +177,97 @@ export async function scanParcel(
   orderId: string,
   type: ScanType,
   note?: string,
+  shipperId?: string,
 ): Promise<TrackingView> {
   const res = await apiRequest<DataResponse<TrackingView>>("/api/tracking/hub/scan", {
     method: "POST",
-    body: { orderId, type, ...(note ? { note } : {}) },
+    body: {
+      orderId,
+      type,
+      ...(note ? { note } : {}),
+      ...(shipperId ? { shipperId } : {}),
+    },
   });
+  return res.data;
+}
+
+/** null when the account is not a shipper (403). */
+export async function fetchShipperJobs(): Promise<ShipperMe | null> {
+  try {
+    const res = await apiRequest<DataResponse<ShipperMe>>("/api/tracking/shipper/me", {
+      method: "GET",
+    });
+    return res.data ?? null;
+  } catch (e) {
+    if ((e as { status?: number })?.status === 403) return null;
+    throw e;
+  }
+}
+
+/** Throws `{ status }` on refusal; 422 means the point was out of range or too fast. */
+export async function sendLocation(
+  orderId: string,
+  p: { lat: number; lng: number; accuracy?: number },
+): Promise<boolean> {
+  const res = await apiRequest<DataResponse<{ accepted: boolean }>>(
+    `/api/tracking/shipper/orders/${encodeURIComponent(orderId)}/location`,
+    { method: "POST", body: p },
+  );
+  return !!res.data?.accepted;
+}
+
+export async function completeJob(
+  orderId: string,
+  result: "delivered" | "failed",
+  note?: string,
+): Promise<TrackingView> {
+  const res = await apiRequest<DataResponse<TrackingView>>(
+    `/api/tracking/shipper/orders/${encodeURIComponent(orderId)}/complete`,
+    { method: "POST", body: { result, ...(note ? { note } : {}) } },
+  );
+  return res.data;
+}
+
+export async function fetchAdminHubs(): Promise<AdminHub[]> {
+  const res = await apiRequest<DataResponse<AdminHub[]>>("/api/tracking/admin/hubs", {
+    method: "GET",
+  });
+  return res.data ?? [];
+}
+
+export async function assignHubStaff(userId: string, hubCode: string): Promise<void> {
+  await apiRequest(`/api/tracking/admin/hub-staff/${encodeURIComponent(userId)}`, {
+    method: "PUT",
+    body: { hubCode },
+  });
+}
+
+export async function removeHubStaff(userId: string): Promise<void> {
+  await apiRequest(`/api/tracking/admin/hub-staff/${encodeURIComponent(userId)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function assignShipper(userId: string, hubCode: string): Promise<void> {
+  await apiRequest(`/api/tracking/admin/shippers/${encodeURIComponent(userId)}`, {
+    method: "PUT",
+    body: { hubCode },
+  });
+}
+
+export async function removeShipper(userId: string): Promise<void> {
+  await apiRequest(`/api/tracking/admin/shippers/${encodeURIComponent(userId)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function simulate(
+  orderId: string,
+  speed: number,
+): Promise<{ started: boolean; speed: number }> {
+  const res = await apiRequest<DataResponse<{ started: boolean; speed: number }>>(
+    `/api/tracking/admin/shipments/${encodeURIComponent(orderId)}/simulate`,
+    { method: "POST", body: { speed } },
+  );
   return res.data;
 }
