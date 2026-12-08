@@ -1,0 +1,131 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { normalizeText, matchHub, HubRef } from "../routing/match";
+import { shortestPath, Edge } from "../routing/dijkstra";
+import { planRoute, computeEta } from "../routing/plan";
+
+// Fixtures mirror src/db/seed.ts (hub id == code for readability).
+const mk = (code: string, type: HubRef["type"], provinceKeys: string[]): HubRef => ({
+  id: code,
+  code,
+  type,
+  provinceKeys,
+  handlingMin: type === "sorting" ? 90 : 60,
+});
+const HUBS: HubRef[] = [
+  mk("HCM-Q7", "delivery", ["ho chi minh", "hcm", "tphcm", "sai gon", "saigon"]),
+  mk("HCM-SORT", "sorting", []),
+  mk("BD", "delivery", ["binh duong", "thu dau mot"]),
+  mk("DNAI", "delivery", ["dong nai", "bien hoa"]),
+  mk("VT", "delivery", ["vung tau", "ba ria"]),
+  mk("CT", "delivery", ["can tho"]),
+  mk("DN-SORT", "sorting", []),
+  mk("DN", "delivery", ["da nang"]),
+  mk("HUE", "delivery", ["hue", "thua thien"]),
+  mk("NT", "delivery", ["nha trang", "khanh hoa"]),
+  mk("BMT", "delivery", ["buon ma thuot", "dak lak"]),
+  mk("HN-SORT", "sorting", []),
+  mk("HN-CG", "delivery", ["ha noi", "hanoi", "hn"]),
+  mk("HP", "delivery", ["hai phong"]),
+  mk("VINH", "delivery", ["tp vinh", "thanh pho vinh", "nghe an"]),
+];
+const LINKS: [string, string, "road" | "air", number][] = [
+  ["HCM-Q7", "HCM-SORT", "road", 45],
+  ["BD", "HCM-SORT", "road", 60],
+  ["DNAI", "HCM-SORT", "road", 60],
+  ["VT", "HCM-SORT", "road", 120],
+  ["CT", "HCM-SORT", "road", 210],
+  ["DN", "DN-SORT", "road", 30],
+  ["HUE", "DN-SORT", "road", 150],
+  ["NT", "DN-SORT", "road", 540],
+  ["BMT", "DN-SORT", "road", 600],
+  ["HN-CG", "HN-SORT", "road", 40],
+  ["HP", "HN-SORT", "road", 120],
+  ["VINH", "HN-SORT", "road", 330],
+  ["HCM-SORT", "DN-SORT", "road", 900],
+  ["DN-SORT", "HN-SORT", "road", 840],
+  ["HCM-SORT", "HN-SORT", "air", 130],
+];
+const EDGES: Edge[] = LINKS.flatMap(([a, b, mode, durationMin]) => [
+  { from: a, to: b, mode, durationMin },
+  { from: b, to: a, mode, durationMin },
+]);
+const byCode = new Map(HUBS.map((h) => [h.code, h]));
+const hub = (c: string) => byCode.get(c)!;
+
+test("normalizeText strips Vietnamese marks", () =>
+  assert.equal(normalizeText("  Thành phố Hồ Chí Minh "), "thanh pho ho chi minh"));
+
+test("matchHub finds the province in a free-text address", () => {
+  assert.equal(matchHub(["TP.HCM", "12 Lê Lợi"], HUBS).code, "HCM-Q7");
+  assert.equal(matchHub(["Hà Nội", "Cầu Giấy"], HUBS).code, "HN-CG");
+  assert.equal(matchHub(["Biên Hòa"], HUBS).code, "DNAI");
+});
+
+test("matchHub is not fooled by street and ward names", () => {
+  assert.equal(matchHub(["TP.HCM", "Vĩnh Lộc, Bình Chánh"], HUBS).code, "HCM-Q7");
+  assert.equal(matchHub(["Hồ Chí Minh", "45 Nguyễn Huệ"], HUBS).code, "HCM-Q7");
+  assert.equal(matchHub(["TP.HCM", "12 Nguyễn Huệ, Quận 1, TP.HCM"], HUBS).code, "HCM-Q7");
+  // keys match whole words only
+  assert.equal(matchHub(["Nhà Nội Thất"], HUBS).code, "HCM-Q7");
+  assert.equal(matchHub(["Phường Hưng Thịnh hn1x"], HUBS).code, "HCM-Q7");
+});
+
+test("matchHub never returns a sorting hub and falls back to HCM-Q7", () => {
+  assert.equal(matchHub([""], HUBS).code, "HCM-Q7");
+  assert.equal(matchHub(["Mars"], HUBS).code, "HCM-Q7");
+  assert.equal(matchHub([], HUBS).code, "HCM-Q7");
+  assert.equal(matchHub(["Mars"], HUBS, "HN-CG").code, "HN-CG");
+  const withSortKey = [...HUBS, mk("X-SORT", "sorting", ["atlantis"])];
+  assert.equal(matchHub(["Atlantis"], withSortKey).code, "HCM-Q7");
+});
+
+test("matchHub prefers the longest key within one candidate", () => {
+  const hs = [mk("A", "delivery", ["thanh pho"]), mk("B", "delivery", ["thanh pho vinh"])];
+  assert.equal(matchHub(["Thành phố Vinh"], hs, "A").code, "B");
+});
+
+test("shortestPath prefers the air link HCM→HN", () => {
+  const path = shortestPath(EDGES, "HCM-Q7", "HN-CG")!;
+  assert.deepEqual(
+    path.map((e) => [e.from, e.to, e.mode]),
+    [
+      ["HCM-Q7", "HCM-SORT", "road"],
+      ["HCM-SORT", "HN-SORT", "air"],
+      ["HN-SORT", "HN-CG", "road"],
+    ],
+  );
+});
+
+test("shortestPath returns [] for the same hub and null when unreachable", () => {
+  assert.deepEqual(shortestPath(EDGES, "BD", "BD"), []);
+  assert.equal(shortestPath(EDGES, "BD", "NOWHERE"), null);
+  assert.equal(shortestPath([{ from: "A", to: "B", mode: "road", durationMin: 1 }], "B", "A"), null);
+});
+
+test("planRoute for one city has two legs", () => {
+  const legs = planRoute(hub("HCM-Q7"), hub("HCM-Q7"), EDGES);
+  assert.deepEqual(
+    legs.map((l) => [l.seq, l.mode, l.plannedMin]),
+    [
+      [1, "road", 120],
+      [2, "last_mile", 180],
+    ],
+  );
+});
+
+test("planRoute throws NO_ROUTE when unreachable", () => {
+  assert.throws(() => planRoute(hub("HCM-Q7"), hub("HN-CG"), []), /NO_ROUTE/);
+});
+
+test("computeEta adds remaining legs and hub handling", () => {
+  const legs = planRoute(hub("HCM-Q7"), hub("HN-CG"), EDGES);
+  assert.deepEqual(
+    legs.map((l) => l.plannedMin),
+    [120, 45, 130, 40, 180],
+  );
+  const hubsById = new Map(HUBS.map((h) => [h.id, h]));
+  const now = new Date("2026-01-01T00:00:00Z");
+  assert.equal(computeEta(now, legs, 1, hubsById).getTime(), now.getTime() + 815 * 60_000);
+  assert.equal(computeEta(now, legs, 3, hubsById).getTime(), now.getTime() + 500 * 60_000);
+});
