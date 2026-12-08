@@ -158,7 +158,14 @@ export const startSimulation = async (
       const msg = e instanceof Error ? e.message : String(e);
       console.log(`[tracking] simulation of order ${orderId} ended: ${msg}`);
     })
-    .finally(() => running.delete(orderId));
+    .finally(async () => {
+      try {
+        await getDb().update(shipments).set({ simSpeed: null }).where(eq(shipments.orderId, orderId));
+      } catch (e) {
+        console.error(`[tracking] could not clear sim_speed of order ${orderId}:`, (e as Error).message);
+      }
+      running.delete(orderId);
+    });
 };
 
 /** Test hook: resolves once no runner is active for the order. */

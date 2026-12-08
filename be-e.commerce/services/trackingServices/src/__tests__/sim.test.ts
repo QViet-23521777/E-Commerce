@@ -140,3 +140,11 @@ test("an order without a pin still simulates to delivered along a straight last 
   await settle("o6");
   assert.equal((await scansOf("o6")).at(-1), "delivered");
 });
+
+test("sim_speed is cleared when a run ends", async () => {
+  await createShipmentForOrder(order("o-clear"));
+  await startSimulation("o-clear", 600, { sleep: instant });
+  await settle("o-clear");
+  const [s] = await rows(`SELECT sim_speed FROM shipments WHERE order_id = 'o-clear'`);
+  assert.equal(s.sim_speed, null);
+});

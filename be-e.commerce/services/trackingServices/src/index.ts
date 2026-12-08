@@ -7,7 +7,7 @@ import { seedHubs } from "./db/seed";
 import { config } from "./config";
 import { startOutboxRelay } from "./events/outbox";
 import { startOrderConsumer } from "./events/consumer";
-import { backfillLinkPolylines } from "./geo/backfill";
+import { backfillLinkPolylines, startBackfillRetry } from "./geo/backfill";
 import trackingRoutes, { internalRoutes } from "./routes/tracking.routes";
 import { RedisGpsStore, getGpsStore, setGpsStore } from "./gps/store";
 import { clearLastPoint, sweepOldLocations } from "./gps/location";
@@ -43,6 +43,7 @@ let stopRelay: (() => Promise<void>) | null = null;
 let stopConsumer: (() => Promise<void>) | null = null;
 let retryTimer: NodeJS.Timeout | null = null;
 let sweepTimer: NodeJS.Timeout | null = null;
+let stopBackfill: (() => void) | null = null;
 
 const SWEEP_EVERY_MS = 60 * 60 * 1000;
 const sweep = () =>
@@ -71,9 +72,7 @@ runMigrations()
     void sweep();
     sweepTimer = setInterval(() => void sweep(), SWEEP_EVERY_MS);
     if (config.osrmUrl) {
-      void backfillLinkPolylines(getDb())
-        .then((n) => console.log(`[tracking] stored ${n} road polylines`))
-        .catch((err) => console.error("[tracking] polyline backfill failed:", err));
+      stopBackfill = startBackfillRetry(() => backfillLinkPolylines(getDb()));
     }
     const broker = process.env.KAFKA_BROKER;
     if (broker) {
@@ -91,6 +90,7 @@ runMigrations()
 process.on("SIGTERM", async () => {
   if (retryTimer) clearTimeout(retryTimer);
   if (sweepTimer) clearInterval(sweepTimer);
+  stopBackfill?.();
   await getGpsStore().close?.().catch(() => {});
   await stopRelay?.().catch(() => {});
   await stopConsumer?.().catch(() => {});
