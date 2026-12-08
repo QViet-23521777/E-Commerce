@@ -39,16 +39,28 @@ export default function SocketProvider({ children }: { children: React.ReactNode
       if (token && currentUserId() === expected) connectSocket();
     };
 
+    // A refused socket is not retried by socket.io. When the tab regains
+    // focus or the network comes back, try again (with one more refresh), so a
+    // refresh that failed offline does not leave chat dead until reload.
+    const revive = () => {
+      sync();
+      if (!uid || s.connected || s.active) return;
+      refreshed = false;
+      connectSocket();
+    };
+
     s.on("connect", onConnect);
     s.on("connect_error", onError);
     sync();
     const iv = setInterval(sync, 2000);
     const unsubscribe = subscribeAuth(sync);
-    window.addEventListener("focus", sync);
+    window.addEventListener("focus", revive);
+    window.addEventListener("online", revive);
     return () => {
       clearInterval(iv);
       unsubscribe();
-      window.removeEventListener("focus", sync);
+      window.removeEventListener("focus", revive);
+      window.removeEventListener("online", revive);
       s.off("connect", onConnect);
       s.off("connect_error", onError);
       disconnectSocket();

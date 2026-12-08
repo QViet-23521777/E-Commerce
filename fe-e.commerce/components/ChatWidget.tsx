@@ -37,6 +37,8 @@ export default function ChatWidget() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const messagesRef = useRef<ChatMessage[]>([]);
   messagesRef.current = messages;
+  const activeIdRef = useRef<string | null>(null);
+  activeIdRef.current = activeId;
   const userIdRef = useRef<string | null>(currentUserId());
 
   const active = conversations.find((c) => c.id === activeId) ?? null;
@@ -83,9 +85,23 @@ export default function ChatWidget() {
   }, []);
 
   // Load the list when the widget opens; after that the socket pushes changes.
+  // Pushes for the open thread are not applied while the widget is closed, so
+  // a thread left selected catches up here.
   useEffect(() => {
     if (!open || !loggedIn) return;
     refreshConversations();
+    const id = activeIdRef.current;
+    if (!id) return;
+    const last = messagesRef.current[messagesRef.current.length - 1]?.id;
+    getMessages(id, last)
+      .then((newer) => {
+        if (activeIdRef.current !== id || !newer.length) return;
+        setMessages((prev) => mergeMessages(prev, newer));
+        markRead(id).catch(() => {});
+      })
+      .catch(() => {
+        /* the next push or reopen catches up */
+      });
   }, [open, loggedIn, refreshConversations]);
 
   const openConversation = useCallback(
