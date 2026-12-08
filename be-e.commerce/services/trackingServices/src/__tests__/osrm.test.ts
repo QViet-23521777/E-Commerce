@@ -30,7 +30,7 @@ test("routePolyline returns the geometry, km and minutes from an Ok response", a
   const r = await routePolyline(A, B);
   assert.deepEqual(r, { polyline: "abc~@?", distanceKm: 20, durationMin: 45 });
   assert.ok(called.startsWith("http://osrm.test:5000/route/v1/driving/106.7217,10.7329;106.7719,10.8506"));
-  assert.ok(called.includes("overview=full") && called.includes("geometries=polyline"));
+  assert.ok(called.includes("overview=simplified") && called.includes("geometries=polyline"));
 });
 
 test("routePolyline returns null on 500, on code NoRoute, on timeout and when OSRM_URL is unset", async () => {

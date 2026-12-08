@@ -1,7 +1,7 @@
 export type LatLng = { lat: number; lng: number };
 export type RoadRoute = { polyline: string; distanceKm: number; durationMin: number };
 
-const TIMEOUT_MS = 8000;
+const TIMEOUT_MS = 3000;
 
 let fetchImpl: typeof fetch | null = null;
 
@@ -16,7 +16,7 @@ export async function routePolyline(from: LatLng, to: LatLng): Promise<RoadRoute
   if (!base) return null;
   const url =
     `${base.replace(/\/+$/, "")}/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}` +
-    `?overview=full&geometries=polyline`;
+    `?overview=simplified&geometries=polyline`;
   try {
     const res = await (fetchImpl ?? fetch)(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (res.status !== 200) return null;
