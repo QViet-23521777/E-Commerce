@@ -20,7 +20,7 @@ import {
 import { and, eq, isNull, lt, ne, or, SQL, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { guardDb, hasNul, isLockTimeout, rethrowDb } from "../db/pgErrors";
-import { FulfillmentStatus, paymentItems, payments } from "../db/schema";
+import { FulfillmentStatus, outbox, paymentItems, payments } from "../db/schema";
 import {
   findPayment,
   insertPayment,
@@ -30,6 +30,7 @@ import {
   PaymentGateway,
   updatePayment,
 } from "./payment.store";
+import { cancelShipment, TRACKING_UNAVAILABLE } from "./tracking.client";
 
 type CreatePaymentItemInput = {
   productId: string;
@@ -1009,6 +1010,75 @@ const lockedOrRethrow = (error: unknown): never => {
   return rethrowDb(error);
 };
 
+export type OrderProcessing = {
+  eventId: string;
+  type: "order.processing";
+  orderId: string;
+  buyerId: string;
+  sellerIds: string[];
+  shipping: { fullName: string; phone: string; line1: string; city: string };
+  occurredAt: string;
+};
+
+export type TrackingEventMessage = {
+  eventId: string;
+  type: "tracking.event";
+  orderId: string;
+  buyerId: string;
+  sellerIds: string[];
+  scan: "picked_up" | "arrived_hub" | "departed_hub" | "out_for_delivery" | "delivered" | "failed_attempt";
+  hubName: string | null;
+  shipmentStatus: string;
+  eta: string | null;
+  occurredAt: string;
+};
+
+const buildOrderProcessing = (payment: PaymentDoc): OrderProcessing => {
+  const a = payment.shippingAddress;
+  const sellerIds = [
+    ...new Set(
+      (payment.items || [])
+        .map((i: { sellerId?: string | null }) => i.sellerId)
+        .filter((id): id is string => !!id)
+        .map(String),
+    ),
+  ];
+  return {
+    eventId: crypto.randomUUID(),
+    type: "order.processing",
+    orderId: payment.orderId,
+    buyerId: payment.userId,
+    sellerIds,
+    shipping: {
+      fullName: a?.fullName ?? "",
+      phone: a?.phone ?? "",
+      line1: a?.line1 ?? "",
+      city: a?.city ?? "",
+    },
+    occurredAt: new Date().toISOString(),
+  };
+};
+
+/**
+ * Follows tracking: picked_up moves processing → shipped, delivered moves shipped →
+ * delivered. The WHERE on the current status makes replays and out-of-order events no-ops
+ * (and leaves cancelled orders alone). A DB failure propagates so the consumer redelivers.
+ */
+export const applyTrackingEvent = async (msg: TrackingEventMessage): Promise<void> => {
+  if (msg.type !== "tracking.event") return;
+  const move =
+    msg.scan === "picked_up"
+      ? { from: "processing", to: "shipped" }
+      : msg.scan === "delivered"
+        ? { from: "shipped", to: "delivered" }
+        : null;
+  if (!move) return;
+  await getDb()
+    .update(payments)
+    .set({ fulfillmentStatus: move.to as FulfillmentStatus })
+    .where(and(eq(payments.orderId, msg.orderId), eq(payments.fulfillmentStatus, move.from as FulfillmentStatus)));
+};
+
 export const advanceFulfillment = async (
   orderId: string,
   sellerId: string,
@@ -1054,12 +1124,22 @@ export const advanceFulfillment = async (
         fulfillmentStatus: nextStatus as FulfillmentStatus,
         ...(action === "ship" && trackingNo ? { trackingNo } : {}),
       });
+      // Same transaction as the status change: the event exists iff the order is processing.
+      if (action === "confirm") {
+        await tx.insert(outbox).values({
+          topic: "order-events",
+          key: payment.orderId,
+          payload: buildOrderProcessing(payment),
+        });
+      }
       return normalizeSellerOrder(updated, sellerId);
     });
   } catch (error) {
     return lockedOrRethrow(error);
   }
 };
+
+export const CARRIER_TOO_LATE = "Đơn đã được giao cho đơn vị vận chuyển, không thể huỷ";
 
 export const cancelOrder = async (orderId: string, actorId: string) => {
   try {
@@ -1088,6 +1168,19 @@ export const cancelOrder = async (orderId: string, actorId: string) => {
         throw new Error(
           `Cannot cancel an order that is already "${payment.fulfillmentStatus}"`,
         );
+      }
+
+      // A processing order may already be with the carrier: tracking decides, after the
+      // row lock (so a concurrent cancel serialises) and before any money moves.
+      if (payment.fulfillmentStatus === "processing") {
+        let outcome: Awaited<ReturnType<typeof cancelShipment>>;
+        try {
+          outcome = await cancelShipment(orderId);
+        } catch {
+          throw new Error(TRACKING_UNAVAILABLE);
+        }
+        if (outcome === "too_late") throw new Error(CARRIER_TOO_LATE);
+        if (outcome !== "cancelled") throw new Error(TRACKING_UNAVAILABLE);
       }
 
       // Refund + restore only for a paid wallet order. MoMo refunds are out of scope.

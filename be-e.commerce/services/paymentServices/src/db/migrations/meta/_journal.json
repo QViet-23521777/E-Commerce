@@ -15,6 +15,13 @@
       "when": 1795706522464,
       "tag": "0001_bigint_points_balance_cap",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796729302146,
+      "tag": "0002_outbox",
+      "breakpoints": true
     }
   ]
 }

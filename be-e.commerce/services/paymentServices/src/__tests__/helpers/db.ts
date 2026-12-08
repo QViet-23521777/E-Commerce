@@ -12,7 +12,7 @@ import { sql } from "drizzle-orm";
 import { closeDb, getDb } from "../../db/client";
 import { runMigrations } from "../../db/migrate";
 
-export const PAYMENT_TABLES = ["payment_items", "payments", "points_transactions", "wallets"];
+export const PAYMENT_TABLES = ["payment_items", "payments", "points_transactions", "wallets", "outbox"];
 
 export const setupTestDb = () => runMigrations();
 

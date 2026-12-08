@@ -2,6 +2,7 @@ import { Context } from "hono";
 import {
   advanceFulfillment,
   cancelOrder,
+  CARRIER_TOO_LATE,
   checkoutWithWallet,
   createMomoPaymentSession,
   createVnpayPaymentSession,
@@ -11,6 +12,7 @@ import {
   processMomoIpn,
   processVnpayCallback,
 } from "../services/payment.service";
+import { TRACKING_UNAVAILABLE } from "../services/tracking.client";
 
 export const createMomoPaymentController = async (c: Context) => {
   try {
@@ -215,7 +217,13 @@ export const advanceFulfillmentController = async (c: Context) => {
 
 // Another request holds the order's row lock → 409, retryable.
 const orderErrorStatus = (message: string) =>
-  message === "Payment not found" ? 404 : message === "Order is busy, retry" ? 409 : 400;
+  message === "Payment not found"
+    ? 404
+    : message === "Order is busy, retry" || message === CARRIER_TOO_LATE
+      ? 409
+      : message === TRACKING_UNAVAILABLE
+        ? 503
+        : 400;
 
 export const cancelOrderController = async (c: Context) => {
   try {

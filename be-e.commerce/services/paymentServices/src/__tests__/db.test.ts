@@ -24,13 +24,13 @@ test("pingDb reaches the test database", async () => {
   assert.equal(await pingDb(), true);
 });
 
-test("the four payment tables exist", async () => {
+test("the payment tables exist", async () => {
   const rows = await getDb().execute(
     sql`select table_name from information_schema.tables where table_schema = 'public' and table_name not like '%drizzle%' order by 1`,
   );
   assert.deepEqual(
     rows.rows.map((r: any) => r.table_name),
-    ["payment_items", "payments", "points_transactions", "wallets"],
+    ["outbox", "payment_items", "payments", "points_transactions", "wallets"],
   );
 });
 

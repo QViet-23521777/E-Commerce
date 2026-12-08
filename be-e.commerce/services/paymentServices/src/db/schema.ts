@@ -185,3 +185,18 @@ export const pointsTransactions = pgTable(
     check("points_transactions_type_valid", sql`${t.type} in ('earn','redeem')`),
   ],
 );
+
+// Transactional outbox: rows are written in the same transaction as the state
+// change and published to Kafka by events/outbox.ts.
+export const outbox = pgTable(
+  "outbox",
+  {
+    id: id(),
+    topic: text("topic").notNull(),
+    key: text("key").notNull(),
+    payload: jsonb("payload").notNull(),
+    createdAt: ts("created_at").defaultNow().notNull(),
+    publishedAt: ts("published_at"),
+  },
+  (t) => [index("outbox_unpublished_idx").on(t.createdAt).where(sql`published_at IS NULL`)],
+);
