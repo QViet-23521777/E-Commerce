@@ -7,7 +7,7 @@ import {
 import { ipWhitelist } from "../middleware/ip.whitelist";
 import { Request } from "../utils/proxy";
 
-// Exactly the six browser-facing tracking routes, each declared explicitly.
+// Exactly the browser-facing tracking routes, each declared explicitly.
 // tracking-service also serves /internal/* (shipment cancel); there is
 // deliberately no catch-all here so that surface is never reachable.
 const router = new Hono();
@@ -53,6 +53,40 @@ router.put("/admin/hub-staff/:userId", ...adminChain, validId("userId"), (c) =>
 
 router.delete("/admin/hub-staff/:userId", ...adminChain, validId("userId"), (c) =>
   Request(c, `${base()}/admin/hub-staff/${param(c, "userId")}`, "DELETE"),
+);
+
+router.get("/shipper/me", authenticate, (c) =>
+  Request(c, `${base()}/shipper/me`, "GET"),
+);
+
+router.post(
+  "/shipper/orders/:orderId/location",
+  authenticate,
+  validId("orderId"),
+  (c) => Request(c, `${base()}/shipper/orders/${param(c, "orderId")}/location`, "POST"),
+);
+
+router.post(
+  "/shipper/orders/:orderId/complete",
+  authenticate,
+  validId("orderId"),
+  (c) => Request(c, `${base()}/shipper/orders/${param(c, "orderId")}/complete`, "POST"),
+);
+
+router.put("/admin/shippers/:userId", ...adminChain, validId("userId"), (c) =>
+  Request(c, `${base()}/admin/shippers/${param(c, "userId")}`, "PUT"),
+);
+
+router.delete("/admin/shippers/:userId", ...adminChain, validId("userId"), (c) =>
+  Request(c, `${base()}/admin/shippers/${param(c, "userId")}`, "DELETE"),
+);
+
+router.post(
+  "/admin/shipments/:orderId/simulate",
+  ...adminChain,
+  validId("orderId"),
+  (c) =>
+    Request(c, `${base()}/admin/shipments/${param(c, "orderId")}/simulate`, "POST"),
 );
 
 export default router;

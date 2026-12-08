@@ -186,3 +186,88 @@ test("internal and unlisted tracking paths never reach the service", async () =>
     s.restore();
   }
 });
+
+test("no bearer -> 401 on the shipper, GPS and simulation routes", async () => {
+  const s = setup();
+  try {
+    for (const [m, p] of [
+      ["GET", "/api/tracking/shipper/me"],
+      ["POST", "/api/tracking/shipper/orders/o1/location"],
+      ["POST", "/api/tracking/shipper/orders/o1/complete"],
+      ["PUT", "/api/tracking/admin/shippers/u1"],
+      ["DELETE", "/api/tracking/admin/shippers/u1"],
+      ["POST", "/api/tracking/admin/shipments/o1/simulate"],
+    ]) {
+      assert.equal((await req(p, { method: m })).status, 401, `${m} ${p}`);
+    }
+    assert.equal(s.calls.length, 0);
+  } finally {
+    s.restore();
+  }
+});
+
+test("user token on the admin shipper and simulate routes -> 403", async () => {
+  const s = setup("user");
+  try {
+    for (const [m, p] of [
+      ["PUT", "/api/tracking/admin/shippers/u1"],
+      ["DELETE", "/api/tracking/admin/shippers/u1"],
+      ["POST", "/api/tracking/admin/shipments/x/simulate"],
+    ]) {
+      const res = await req(p, { method: m, headers: { Authorization: `Bearer ${s.token}` } });
+      assert.equal(res.status, 403, `${m} ${p}`);
+    }
+    assert.equal(s.calls.length, 0);
+  } finally {
+    s.restore();
+  }
+});
+
+test("admin token reaches the shipper and simulate routes", async () => {
+  const s = setup("admin");
+  try {
+    const h = { Authorization: `Bearer ${s.token}`, "content-type": "application/json" };
+    assert.equal((await req("/api/tracking/admin/shippers/u1", { method: "PUT", headers: h, body: "{}" })).status, 200);
+    assert.equal((await req("/api/tracking/admin/shippers/u1", { method: "DELETE", headers: h })).status, 200);
+    assert.equal((await req("/api/tracking/admin/shipments/o1/simulate", { method: "POST", headers: h, body: "{}" })).status, 200);
+    assert.deepEqual(
+      s.calls.map((c) => `${c.method} ${c.url}`),
+      [
+        "PUT http://tracking-service/api/tracking/admin/shippers/u1",
+        "DELETE http://tracking-service/api/tracking/admin/shippers/u1",
+        "POST http://tracking-service/api/tracking/admin/shipments/o1/simulate",
+      ],
+    );
+  } finally {
+    s.restore();
+  }
+});
+
+test("user token reaches shipper routes with x-user-id; traversal ids are 404", async () => {
+  const s = setup("user");
+  try {
+    const h = { Authorization: `Bearer ${s.token}`, "content-type": "application/json" };
+    assert.equal((await req("/api/tracking/shipper/me", { headers: h })).status, 200);
+    const body = JSON.stringify({ lat: 10.7, lng: 106.7 });
+    assert.equal((await req("/api/tracking/shipper/orders/o1/location", { method: "POST", headers: h, body })).status, 200);
+    assert.equal((await req("/api/tracking/shipper/orders/o1/complete", { method: "POST", headers: h, body: "{}" })).status, 200);
+    assert.deepEqual(
+      s.calls.map((c) => `${c.method} ${c.url}`),
+      [
+        "GET http://tracking-service/api/tracking/shipper/me",
+        "POST http://tracking-service/api/tracking/shipper/orders/o1/location",
+        "POST http://tracking-service/api/tracking/shipper/orders/o1/complete",
+      ],
+    );
+    assert.equal(s.calls[1].headers["x-user-id"], "user_1");
+    assert.equal(s.calls[1].body, body);
+    const n = s.calls.length;
+    for (const sub of ["location", "complete"]) {
+      const res = await req(`/api/tracking/shipper/orders/..%2Finternal/${sub}`, { method: "POST", headers: h, body: "{}" });
+      assert.equal(res.status, 404);
+    }
+    assert.equal(s.calls.length, n);
+  } finally {
+    s.restore();
+  }
+});
