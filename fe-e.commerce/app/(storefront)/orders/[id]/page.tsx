@@ -192,21 +192,28 @@ export default function OrderDetailPage() {
   const [tracking, setTracking] = useState<TrackingView | null>(null);
   const followUp = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // Only the latest request may apply its result; a failed refetch keeps the
+  // timeline already on screen (only a 404 clears it).
+  const trackingReq = useRef(0);
   const refetchTracking = useCallback(() => {
     if (!orderId) return;
-    fetchTracking(orderId).then((t) => setTracking(t));
+    const req = ++trackingReq.current;
+    fetchTracking(orderId)
+      .then((t) => {
+        if (req === trackingReq.current) setTracking(t);
+      })
+      .catch(() => {});
   }, [orderId]);
 
   useEffect(() => {
     if (!orderId || !isLoggedIn()) return;
-    let active = true;
-    fetchTracking(orderId).then((t) => {
-      if (active) setTracking(t);
-    });
+    refetchTracking();
     return () => {
-      active = false;
+      // Invalidate in-flight requests; a counter, not a DOM ref.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      trackingReq.current++;
     };
-  }, [orderId]);
+  }, [orderId, refetchTracking]);
 
   // Clear a pending follow-up refetch on unmount.
   useEffect(
@@ -315,7 +322,7 @@ export default function OrderDetailPage() {
             </p>
           </div>
           <div className="flex gap-2 flex-wrap">
-            {isCancellable(order) && (
+            {isCancellable({ fulfillmentStatus: status }) && (
               <button
                 onClick={handleCancel}
                 disabled={cancelling}

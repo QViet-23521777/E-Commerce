@@ -84,7 +84,7 @@ export const SCAN_TYPES: ScanType[] = [
 
 type DataResponse<T> = { success: boolean; data: T };
 
-/** null when the order has no shipment (404) or tracking is unavailable. */
+/** null only when the order has no shipment (404); any other failure throws. */
 export async function fetchTracking(orderId: string): Promise<TrackingView | null> {
   try {
     const res = await apiRequest<DataResponse<TrackingView>>(
@@ -92,8 +92,9 @@ export async function fetchTracking(orderId: string): Promise<TrackingView | nul
       { method: "GET" },
     );
     return res.data ?? null;
-  } catch {
-    return null;
+  } catch (e) {
+    if ((e as { status?: number })?.status === 404) return null;
+    throw e;
   }
 }
 
