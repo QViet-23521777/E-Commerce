@@ -1,7 +1,18 @@
 import { Kafka, logLevel } from "kafkajs";
 import { createShipmentForOrder, OrderProcessing } from "../services/shipments";
 
-/** Never throws: a bad or failing message is logged and skipped so it cannot block the partition. */
+const isValid = (e: Partial<OrderProcessing>): boolean =>
+  typeof e.orderId === "string" &&
+  typeof e.buyerId === "string" &&
+  Array.isArray(e.sellerIds) &&
+  !!e.shipping &&
+  typeof e.shipping === "object";
+
+/**
+ * Malformed messages and unroutable orders are logged and skipped so they cannot block the
+ * partition. Any other failure (e.g. Postgres unreachable) is rethrown so kafkajs does not
+ * commit the offset and redelivers the message.
+ */
 export async function handleOrderEvent(raw: Buffer | null): Promise<void> {
   let event: Partial<OrderProcessing>;
   try {
@@ -11,10 +22,18 @@ export async function handleOrderEvent(raw: Buffer | null): Promise<void> {
     return;
   }
   if (!event || event.type !== "order.processing") return;
+  if (!isValid(event)) {
+    console.warn("[tracking] skipped an order.processing event with missing fields");
+    return;
+  }
   try {
     await createShipmentForOrder(event as OrderProcessing);
   } catch (err) {
-    console.error("[tracking] failed to create shipment:", (err as Error).message);
+    if ((err as Error).message === "NO_ROUTE") {
+      console.error(`[tracking] no route for order ${event.orderId}; skipped`);
+      return;
+    }
+    throw err;
   }
 }
 

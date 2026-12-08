@@ -86,3 +86,15 @@ test("handleOrderEvent replayed does not duplicate", async () => {
   await handleOrderEvent(orderBuf("o1"));
   assert.equal(await count("shipments"), 1);
 });
+
+test("handleOrderEvent rethrows when the shipment write fails", async () => {
+  setSellerAddressLookup(async () => {
+    throw new Error("connection refused");
+  });
+  await assert.rejects(handleOrderEvent(orderBuf("o9")), /connection refused/);
+});
+
+test("handleOrderEvent skips an order.processing payload missing required fields", async () => {
+  await handleOrderEvent(Buffer.from(JSON.stringify({ type: "order.processing", orderId: "o1" })));
+  assert.equal(await count("shipments"), 0);
+});
