@@ -1,18 +1,28 @@
 <#
 .SYNOPSIS
-  Put the shop online from this PC: start the production stack with the
-  Cloudflare tunnel, then point the Vercel frontend at the tunnel's URL.
+  Put the shop online from this PC: start the production stack with Tailscale
+  Funnel (or a Cloudflare quick tunnel with -Quick), then point the Vercel
+  frontend at the public URL.
 
 .DESCRIPTION
-  1. Starts docker-compose.yml + docker-compose.prod.yml + docker-compose.tunnel.yml.
-  2. Reads the tunnel URL (https://<random>.trycloudflare.com) from cloudflared's log.
+  1. Starts docker-compose.yml + docker-compose.prod.yml + docker-compose.funnel.yml
+     (or docker-compose.tunnel.yml with -Quick).
+  2. Reads the public URL: https://ecommerce.<tailnet>.ts.net from the tailscale
+     container, which stays the same across restarts; or, with -Quick,
+     https://<random>.trycloudflare.com from cloudflared's log.
   3. Waits until the gateway answers through that URL.
   4. If the URL differs from the last run, sets NEXT_PUBLIC_API_URL on Vercel
      (production) and redeploys the production site, because the value is baked
      into the frontend at build time.
 
   One-time setup, in fe-e.commerce:  npx vercel login   then   npx vercel link
-  Settings come from be-e.commerce/.env (POSTGRES_PASSWORD, VERCEL_PRODUCTION_HOST).
+  Funnel also needs the Tailscale setup described in docker-compose.funnel.yml.
+  Settings come from be-e.commerce/.env (POSTGRES_PASSWORD, VERCEL_PRODUCTION_HOST,
+  TS_AUTHKEY for the first Funnel start).
+
+.PARAMETER Quick
+  Use the Cloudflare quick tunnel instead of Tailscale Funnel. Its URL changes
+  on every restart, so Vercel is redeployed each time.
 
 .PARAMETER Build
   Rebuild the images first (after pulling or changing backend code).
@@ -30,6 +40,7 @@
   powershell -ExecutionPolicy Bypass -File scripts\start-public.ps1
 #>
 param(
+  [switch]$Quick,
   [switch]$Build,
   [switch]$Stop,
   [switch]$SkipVercel,
@@ -42,7 +53,8 @@ $ErrorActionPreference = 'Stop'
 $BeDir = Split-Path $PSScriptRoot -Parent
 $FeDir = Join-Path (Split-Path $BeDir -Parent) 'fe-e.commerce'
 $LastUrlFile = Join-Path $BeDir '.tunnel-url'
-$Compose = @('compose', '-f', 'docker-compose.yml', '-f', 'docker-compose.prod.yml', '-f', 'docker-compose.tunnel.yml')
+$TunnelFile = if ($Quick) { 'docker-compose.tunnel.yml' } else { 'docker-compose.funnel.yml' }
+$Compose = @('compose', '-f', 'docker-compose.yml', '-f', 'docker-compose.prod.yml', '-f', $TunnelFile)
 $VercelCli = @('--yes', 'vercel@68.6.0')
 
 function Write-Step([string]$text) { Write-Host "`n==> $text" -ForegroundColor Cyan }
@@ -84,25 +96,45 @@ try {
   $settings = Read-DotEnv (Join-Path $BeDir '.env')
   if (-not $settings['POSTGRES_PASSWORD']) { throw 'POSTGRES_PASSWORD is missing from be-e.commerce/.env (copy .env.example and fill it in).' }
 
+  if (-not $Quick -and -not $settings['TS_AUTHKEY']) {
+    Write-Host 'TS_AUTHKEY is empty in be-e.commerce/.env. Fine if Funnel has started before (the ts-state volume keeps the sign-in); a first start needs it.' -ForegroundColor Yellow
+  }
+
   Write-Step 'Starting the production stack and the tunnel (first run builds images: several minutes)'
-  $up = $Compose + @('up', '-d', '--wait', '--wait-timeout', '400')
+  # --remove-orphans drops the other tunnel's container (cloudflared or
+  # tailscale): both claim 172.29.250.10, so the new one cannot start beside it.
+  $up = $Compose + @('up', '-d', '--remove-orphans', '--wait', '--wait-timeout', '400')
   if ($Build) { $up += '--build' }
   Invoke-Native 'docker' $up
 
-  Write-Step 'Reading the tunnel URL'
+  Write-Step 'Reading the public URL'
   $url = $null
   for ($i = 0; $i -lt 30 -and -not $url; $i++) {
-    # cloudflared logs to stderr; cmd keeps PowerShell 5.1 from turning that into errors.
-    $log = cmd /c 'docker logs ecommerce-cloudflared 2>&1'
-    $found = $log | Select-String -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com' -AllMatches
-    if ($found) { $url = $found[-1].Matches[-1].Value } else { Start-Sleep -Seconds 2 }
+    if ($Quick) {
+      # cloudflared logs to stderr; cmd keeps PowerShell 5.1 from turning that into errors.
+      $log = cmd /c 'docker logs ecommerce-cloudflared 2>&1'
+      $found = $log | Select-String -Pattern 'https://[a-z0-9-]+\.trycloudflare\.com' -AllMatches
+      if ($found) { $url = $found[-1].Matches[-1].Value }
+    } else {
+      # DNSName is "ecommerce.<tailnet>.ts.net." once the node has signed in.
+      $status = cmd /c 'docker exec ecommerce-tailscale tailscale status --json 2>nul'
+      if ($LASTEXITCODE -eq 0 -and $status) {
+        $name = (($status -join "`n") | ConvertFrom-Json).Self.DNSName
+        if ($name) { $url = 'https://' + $name.TrimEnd('.') }
+      }
+    }
+    if (-not $url) { Start-Sleep -Seconds 2 }
   }
-  if (-not $url) { throw 'No tunnel URL in the cloudflared log. Check: docker logs ecommerce-cloudflared' }
-  Write-Host "Tunnel: $url"
+  if (-not $url) {
+    if ($Quick) { throw 'No tunnel URL in the cloudflared log. Check: docker logs ecommerce-cloudflared' }
+    throw 'Tailscale has not signed in. Check TS_AUTHKEY in .env, then: docker logs ecommerce-tailscale'
+  }
+  Write-Host "Public URL: $url"
 
-  Write-Step 'Waiting for the gateway to answer through the tunnel'
+  Write-Step 'Waiting for the gateway to answer through the tunnel (a first Funnel start can take up to 10 minutes)'
   $healthy = $false
-  for ($i = 0; $i -lt 30 -and -not $healthy; $i++) {
+  $tries = if ($Quick) { 30 } else { 120 }
+  for ($i = 0; $i -lt $tries -and -not $healthy; $i++) {
     try {
       $res = Invoke-WebRequest -UseBasicParsing -TimeoutSec 10 -Uri "$url/health"
       $healthy = $res.StatusCode -eq 200
@@ -141,7 +173,8 @@ try {
   Write-Host ''
   Write-Host "Online:  https://$site" -ForegroundColor Green
   Write-Host "API:     $url"
-  Write-Host 'Keep this PC awake with Docker running. To go offline: scripts\start-public.ps1 -Stop'
+  $stopCmd = if ($Quick) { 'scripts\start-public.ps1 -Quick -Stop' } else { 'scripts\start-public.ps1 -Stop' }
+  Write-Host "Keep this PC awake with Docker running. To go offline: $stopCmd"
 } finally {
   Pop-Location
 }

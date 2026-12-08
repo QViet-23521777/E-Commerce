@@ -1,0 +1,73 @@
+# Public access through Tailscale Funnel, at an address that never changes:
+#
+#   https://ecommerce.<tailnet>.ts.net
+#
+# Layer on top of the production files, instead of docker-compose.tunnel.yml:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.funnel.yml up -d --build
+#
+# One-time setup in the Tailscale admin console:
+#   1. DNS: MagicDNS and HTTPS Certificates enabled.
+#   2. Access controls: tag:ecommerce in tagOwners, and a nodeAttrs entry
+#      giving tag:ecommerce the "funnel" attribute.
+#   3. Settings > Keys: an auth key, not reusable, not ephemeral, tagged
+#      tag:ecommerce, saved in be-e.commerce/.env as TS_AUTHKEY.
+#
+# The key is used only for the first sign-in; the ts-state volume keeps the
+# node's identity after that. Never `down -v` this stack: losing the volume
+# signs the container in as a new node, and the address may change.
+#
+# Like cloudflared, tailscale runs in a container with a fixed address on its
+# own network, never on the host: from the host every visitor would arrive as
+# the Docker bridge address. The gateway trusts the visitor address in the
+# last X-Forwarded-For entry only from that fixed address.
+
+services:
+  tailscale:
+    image: tailscale/tailscale:stable
+    container_name: ecommerce-tailscale
+    hostname: ecommerce
+    environment:
+      TS_AUTHKEY: ${TS_AUTHKEY:-}
+      TS_HOSTNAME: ecommerce
+      TS_EXTRA_ARGS: --advertise-tags=tag:ecommerce
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_USERSPACE: "true"
+    volumes:
+      - ts-state:/var/lib/tailscale
+      - ./tailscale/serve.json:/config/serve.json:ro
+    depends_on:
+      gateway:
+        condition: service_healthy
+    networks:
+      tunnel-net:
+        ipv4_address: 172.29.250.10
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  gateway:
+    networks:
+      - ecommerce-net
+      - tunnel-net
+    environment:
+      TRUSTED_PROXY_IPS: 172.29.250.10
+      # Admins sign in from anywhere through the funnel; the password and the
+      # emailed OTP (5-minute code, 5 guesses) protect the admin routes instead.
+      ADMIN_IP_WHITELIST_ENABLED: "false"
+
+volumes:
+  ts-state:
+
+networks:
+  tunnel-net:
+    driver: bridge
+    ipam:
+      config:
+        # .0-.15; Docker hands out .1-.7 on its own, so the fixed .10 never collides.
+        - subnet: 172.29.250.0/28
+          ip_range: 172.29.250.0/29
