@@ -19,6 +19,7 @@ services:
       - cart-service
       - support-service
       - realtime-service
+      - tracking-service
     networks:
       - ecommerce-net
     restart: on-failure
