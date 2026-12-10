@@ -179,10 +179,11 @@ export const refreshUserToken = guardDb(async (refreshToken: string) => {
     throw new Error("INVALID_TOKEN");
   }
 
+  // The account's current role: a seller's refreshed token must still open the shop hub.
   const accessToken = JwtService.generateAccessToken({
     userId: user.id,
     email: user.email,
-    role: "user",
+    role: (await getRoleName(user.roleId)) ?? "user",
   });
 
   return { accessToken };

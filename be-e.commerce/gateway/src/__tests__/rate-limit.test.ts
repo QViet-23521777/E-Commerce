@@ -75,3 +75,39 @@ test("behind a trusted proxy each visitor gets their own login budget", async ()
     delete process.env.TRUSTED_PROXY_IPS;
   }
 });
+
+test("successful logins do not use up the login budget", async () => {
+  process.env.JWT_SECRET = "test_secret";
+  process.env.INTERNAL_SECRET = "internal_secret";
+  process.env.USER_SERVICE_URL = "http://user-service";
+  process.env.ALLOWED_ORIGINS = "http://localhost:3100";
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ success: true }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    })) as any;
+
+  try {
+    const app = createApp();
+    // Its own socket address, so earlier tests' failures are not in this budget.
+    const own = { incoming: { socket: { remoteAddress: "10.9.9.9" } } };
+    const statuses: number[] = [];
+    for (let i = 0; i < 8; i++) {
+      const res = await app.request(
+        "/api/users/login",
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ email: "a@b.c", password: "right" }),
+        },
+        own,
+      );
+      statuses.push(res.status);
+    }
+    assert.deepEqual(statuses, Array(8).fill(200));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

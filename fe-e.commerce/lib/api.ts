@@ -1,4 +1,5 @@
 import { getAccessToken, getRefreshToken, saveTokens, clearTokens, currentKind } from "./auth";
+import { isCredentialRequest } from "./authPaths";
 
 const LOGIN_BY_KIND = {
   user: "/login",
@@ -69,7 +70,7 @@ export async function apiRequest<T = unknown>(
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
   });
 
-  if (res.status === 401 && _retry) {
+  if (res.status === 401 && _retry && !isCredentialRequest(path)) {
     const newToken = await refreshAccessToken();
     if (newToken) return apiRequest<T>(path, options, false);
     clearTokens();

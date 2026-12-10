@@ -204,3 +204,12 @@ test("deleteUserAccount cascades", async () => {
   assert.equal((await getDb().select().from(userWishlist)).length, 0);
   await deleteUserAccount("not-an-id");
 });
+
+test("refreshUserToken keeps the account's real role (a seller stays a seller)", async () => {
+  const { user, tokens } = await register("seller.refresh@example.com");
+  const [seller] = await getDb().select().from(roles).where(eq(roles.name, "seller"));
+  await getDb().update(users).set({ roleId: seller.id }).where(eq(users.id, user.id));
+  const { accessToken } = await refreshUserToken(tokens.refreshToken);
+  const decoded = JwtService.verifyAccessToken(accessToken) as { role: string };
+  assert.equal(decoded.role, "seller");
+});
