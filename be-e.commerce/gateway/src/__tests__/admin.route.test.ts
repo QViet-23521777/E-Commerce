@@ -136,3 +136,49 @@ test("POST /api/admin/create proxies when admin role", async () => {
   }
 });
 
+
+test("POST /api/admin/staff-accounts: 403 for a user, proxied with identity for an admin", async () => {
+  process.env.JWT_SECRET = "test_secret";
+  process.env.INTERNAL_SECRET = "internal_secret";
+  process.env.USER_SERVICE_URL = "http://user-service";
+  const sign = (role: string) =>
+    jwt.sign({ userId: `${role}_1`, email: `${role}@example.com`, role }, process.env.JWT_SECRET!);
+  const body = JSON.stringify({ name: "Shipper Mot", email: "s1@example.com", password: "Staff123!" });
+  const prevWhitelist = process.env.ADMIN_IP_WHITELIST_ENABLED;
+  process.env.ADMIN_IP_WHITELIST_ENABLED = "false";
+
+  const calls: { url: string; method?: string; headers: Record<string, string>; body?: string }[] = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: any, init: any) => {
+    const headers: Record<string, string> =
+      init?.headers instanceof Headers ? Object.fromEntries(init.headers.entries()) : (init?.headers ?? {});
+    calls.push({ url: String(input), method: init?.method, headers, body: init?.body });
+    return new Response(JSON.stringify({ success: true, data: { id: "u9" } }), {
+      status: 201,
+      headers: { "content-type": "application/json" },
+    });
+  }) as any;
+
+  try {
+    const app = createApp();
+    const send = (role: string) =>
+      app.request("/api/admin/staff-accounts", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${sign(role)}`, "content-type": "application/json" },
+        body,
+      });
+    assert.equal((await send("user")).status, 403);
+    assert.equal(calls.length, 0);
+    const ok = await send("admin");
+    assert.equal(ok.status, 201, JSON.stringify(await json(ok.clone())));
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, "http://user-service/api/admin/staff-accounts");
+    assert.equal(calls[0].method, "POST");
+    assert.equal(calls[0].headers["x-user-role"], "admin");
+    assert.equal(calls[0].headers["x-internal-secret"], "internal_secret");
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (prevWhitelist === undefined) delete process.env.ADMIN_IP_WHITELIST_ENABLED;
+    else process.env.ADMIN_IP_WHITELIST_ENABLED = prevWhitelist;
+  }
+});

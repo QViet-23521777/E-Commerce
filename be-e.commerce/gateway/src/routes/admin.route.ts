@@ -63,6 +63,16 @@ router.get(
 );
 
 router.post(
+  "/staff-accounts",
+  authenticate,
+  injectInternalSecret,
+  ipWhitelist,
+  checkAdminAuthorization,
+  (c) =>
+    Request(c, `${process.env.USER_SERVICE_URL}/api/admin/staff-accounts`, "POST"),
+);
+
+router.post(
   "/unban-user",
   authenticate,
   injectInternalSecret,

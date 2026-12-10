@@ -32,3 +32,20 @@ export async function setAccountActive(
     body: { userId },
   });
 }
+
+/**
+ * An account for a hub worker or shipper, made by an admin: verified and with
+ * 2FA off, so the person signs in at /login straight away. The hub job is
+ * granted separately (assignHubStaff / assignShipper in lib/tracking).
+ */
+export async function createStaffAccount(input: {
+  name: string;
+  email: string;
+  password: string;
+}): Promise<{ id: string; name: string; email: string }> {
+  const res = await apiRequest<{ success: boolean; data: { id: string; name: string; email: string } }>(
+    `/api/admin/staff-accounts`,
+    { method: "POST", body: input },
+  );
+  return res.data;
+}

@@ -68,3 +68,31 @@ test("still allows unauthenticated admin login through the gate", async () => {
   });
   assert.notEqual(res.status, 403);
 });
+
+test("rejects staff account creation from a non-admin role", async () => {
+  const res = await mount().request("/api/admin/staff-accounts", {
+    method: "POST",
+    headers: {
+      "x-internal-secret": "internal_secret",
+      "x-user-id": "user_1",
+      "x-user-role": "user",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ name: "Mallory Kho", email: "m@evil.test", password: "Staff123!" }),
+  });
+  assert.equal(res.status, 403);
+});
+
+test("staff account creation validates the body before touching the database", async () => {
+  const res = await mount().request("/api/admin/staff-accounts", {
+    method: "POST",
+    headers: {
+      "x-internal-secret": "internal_secret",
+      "x-user-id": "admin_1",
+      "x-user-role": "admin",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ name: "Kho", email: "not-an-email", password: "short" }),
+  });
+  assert.equal(res.status, 400);
+});

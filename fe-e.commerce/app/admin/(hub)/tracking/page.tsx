@@ -1,92 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import {
-  assignHubStaff,
-  assignShipper,
-  fetchAdminHubs,
-  removeHubStaff,
-  removeShipper,
-  simulate,
-  type AdminHub,
-} from "@/lib/tracking";
+import { fetchAdminHubs, simulate, type AdminHub } from "@/lib/tracking";
+import StaffPanel from "@/components/StaffPanel";
 
 const INPUT =
   "h-10 px-3 border-2 border-deep-navy/20 rounded-lg bg-white text-sm text-on-surface focus:border-primary-container outline-none";
 const BTN =
   "px-3 py-2 rounded-lg bg-primary-container text-deep-navy text-sm font-bold border-2 border-transparent hover:border-deep-navy disabled:opacity-50";
-const BTN_GHOST =
-  "px-3 py-2 rounded-lg border-2 border-deep-navy/20 text-sm font-semibold text-deep-navy hover:border-deep-navy disabled:opacity-50";
-
-function AssignForm({
-  title,
-  hubs,
-  onAssign,
-  onRemove,
-}: {
-  title: string;
-  hubs: AdminHub[];
-  onAssign: (userId: string, hubCode: string) => Promise<void>;
-  onRemove: (userId: string) => Promise<void>;
-}) {
-  const [userId, setUserId] = useState("");
-  const [hubCode, setHubCode] = useState("");
-  const [msg, setMsg] = useState("");
-  const [busy, setBusy] = useState(false);
-
-  async function run(fn: () => Promise<void>, ok: string) {
-    setBusy(true);
-    setMsg("");
-    try {
-      await fn();
-      setMsg(ok);
-    } catch (e) {
-      setMsg((e as { message?: string })?.message || "Thao tác thất bại.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const id = userId.trim();
-  return (
-    <div className="border-2 border-deep-navy rounded-xl p-5 bg-surface-container-lowest">
-      <h2 className="font-semibold text-on-surface mb-3">{title}</h2>
-      <div className="flex flex-wrap gap-2">
-        <input
-          value={userId}
-          onChange={(e) => setUserId(e.target.value)}
-          placeholder="User ID"
-          className={`${INPUT} flex-1 min-w-[180px] font-mono`}
-        />
-        <select value={hubCode} onChange={(e) => setHubCode(e.target.value)} className={INPUT}>
-          <option value="">Chọn kho</option>
-          {hubs.map((h) => (
-            <option key={h.code} value={h.code}>
-              {h.code} - {h.name}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="flex gap-2 mt-3">
-        <button
-          disabled={busy || !id || !hubCode}
-          onClick={() => run(() => onAssign(id, hubCode), "Đã gán.")}
-          className={BTN}
-        >
-          Gán
-        </button>
-        <button
-          disabled={busy || !id}
-          onClick={() => run(() => onRemove(id), "Đã gỡ.")}
-          className={BTN_GHOST}
-        >
-          Gỡ
-        </button>
-      </div>
-      {msg && <p className="text-sm text-on-surface-variant mt-2">{msg}</p>}
-    </div>
-  );
-}
 
 export default function AdminTrackingPage() {
   const [hubs, setHubs] = useState<AdminHub[]>([]);
@@ -136,7 +57,7 @@ export default function AdminTrackingPage() {
               <th className="p-3">Tên kho</th>
               <th className="p-3">Loại</th>
               <th className="p-3">Quốc gia</th>
-              <th className="p-3">Nhân viên</th>
+              <th className="p-3">Nhân viên kho</th>
             </tr>
           </thead>
           <tbody>
@@ -146,30 +67,14 @@ export default function AdminTrackingPage() {
                 <td className="p-3">{h.name}</td>
                 <td className="p-3">{h.type}</td>
                 <td className="p-3">{h.country}</td>
-                <td className="p-3 font-mono text-xs break-all">
-                  {h.staff.length ? h.staff.join(", ") : "-"}
-                </td>
+                <td className="p-3">{h.staff.length ? `${h.staff.length} người` : "-"}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
 
-      <div className="grid md:grid-cols-2 gap-6 mb-6">
-        <AssignForm
-          title="Gán nhân viên kho"
-          hubs={hubs}
-          onAssign={async (u, h) => {
-            await assignHubStaff(u, h);
-            await load();
-          }}
-          onRemove={async (u) => {
-            await removeHubStaff(u);
-            await load();
-          }}
-        />
-        <AssignForm title="Gán shipper" hubs={hubs} onAssign={assignShipper} onRemove={removeShipper} />
-      </div>
+      <StaffPanel hubs={hubs} onChange={load} />
 
       <div className="border-2 border-deep-navy rounded-xl p-5 bg-surface-container-lowest">
         <h2 className="font-semibold text-on-surface mb-3">Giả lập đơn</h2>

@@ -1,4 +1,5 @@
 import { apiRequest } from "./api";
+import type { StaffAssignment } from "./staff";
 
 export type ScanType =
   | "picked_up"
@@ -230,6 +231,14 @@ export async function completeJob(
 
 export async function fetchAdminHubs(): Promise<AdminHub[]> {
   const res = await apiRequest<DataResponse<AdminHub[]>>("/api/tracking/admin/hubs", {
+    method: "GET",
+  });
+  return res.data ?? [];
+}
+
+/** Every hub staff member and shipper with their hub (admin only). */
+export async function fetchAdminStaff(): Promise<StaffAssignment[]> {
+  const res = await apiRequest<DataResponse<StaffAssignment[]>>("/api/tracking/admin/staff", {
     method: "GET",
   });
   return res.data ?? [];

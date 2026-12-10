@@ -13,6 +13,7 @@ import {
   adminSecondFactorAuth,
   banUser,
   createAdmin,
+  createStaffAccount,
   getAdminStats,
   listUsers,
   unbanUser,
@@ -220,4 +221,28 @@ test("second-factor-auth answers 429 once the attempts are spent and 401 for an 
     sql`update users set otp_expires_at = now() - interval '1 second' where id = ${admin.id}`,
   );
   assert.equal((await send(fresh.otp!, admin.id)).status, 401);
+});
+
+test("createStaffAccount makes a verified buyer-role account with 2FA off that can log in", async () => {
+  const staff = await createStaffAccount({ name: " Nguyen Van Kho ", email: " Kho.Q7@Shop.VN ", password: "Staff123!" });
+  assert.deepEqual(Object.keys(staff).sort(), ["email", "id", "name"]);
+  assert.equal(staff.email, "kho.q7@shop.vn");
+  const [row] = await getDb().select().from(users).where(eq(users.id, staff.id));
+  const [role] = await getDb().select().from(roles).where(eq(roles.id, row.roleId));
+  assert.equal(role.name, "user");
+  assert.equal(row.isVerified, true);
+  assert.equal(row.twoFactorEnabled, false);
+  assert.notEqual(row.password, "Staff123!");
+  const { loginUser } = await import("../services/userServices");
+  const login = await loginUser({ email: "kho.q7@shop.vn", password: "Staff123!" });
+  assert.equal(login.twoFactorEnabled, false);
+  assert.equal(login.otp, null);
+});
+
+test("createStaffAccount rejects a taken email", async () => {
+  await createStaffAccount({ name: "Shipper One", email: "s1@shop.vn", password: "Staff123!" });
+  await assert.rejects(
+    createStaffAccount({ name: "Shipper Two", email: "S1@shop.vn", password: "Staff123!" }),
+    /EMAIL_EXISTS/,
+  );
 });

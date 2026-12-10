@@ -47,6 +47,10 @@ router.get("/admin/hubs", ...adminChain, (c) =>
   Request(c, `${base()}/admin/hubs`, "GET"),
 );
 
+router.get("/admin/staff", ...adminChain, (c) =>
+  Request(c, `${base()}/admin/staff`, "GET"),
+);
+
 router.put("/admin/hub-staff/:userId", ...adminChain, validId("userId"), (c) =>
   Request(c, `${base()}/admin/hub-staff/${param(c, "userId")}`, "PUT"),
 );

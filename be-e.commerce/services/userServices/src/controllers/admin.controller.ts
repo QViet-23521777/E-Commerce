@@ -8,6 +8,7 @@ import {
   adminSecondFactorAuth,
   getAdminStats,
   ADMIN_OTP_TTL_MINUTES,
+  createStaffAccount,
 } from "../services/admin.services";
 import { Context } from "hono";
 import { mailClient } from "../utils/mailClient";
@@ -172,5 +173,18 @@ export const adminSecondFactorAuthController = async (c: Context) => {
     );
   } catch (error) {
     return handleAdminError(c, error);
+  }
+};
+
+export const createStaffAccountController = async (c: Context) => {
+  try {
+    const { name, email, password } = await c.req.json();
+    const data = await createStaffAccount({ name, email, password });
+    return c.json({ success: true, data }, 201);
+  } catch (error: any) {
+    if (error?.message === "EMAIL_EXISTS") {
+      return c.json({ success: false, message: "Email đã được dùng cho tài khoản khác" }, 409);
+    }
+    return c.json({ success: false, message: error?.message ?? "Internal error" }, 500);
   }
 };

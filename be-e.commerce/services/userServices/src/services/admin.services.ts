@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { randomInt, createHash } from "crypto";
+import argon2 from "argon2";
 import bcrypt from "bcrypt";
 import { and, desc, eq, getTableColumns, gte, lt, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
@@ -269,6 +270,33 @@ export const unbanUser = guardDb(async (adminId: string, userId: string) => {
   const user = await assertCanModerate(adminId, userId);
   return setActive(user.id, true);
 });
+
+/**
+ * An account an admin makes for a hub worker or shipper: a buyer-role user,
+ * already verified and with 2FA off, so the person signs in straight away.
+ * The hub or delivery job itself is granted by tracking-service, not here.
+ */
+export const createStaffAccount = async (input: { name: string; email: string; password: string }) => {
+  try {
+    const roleId = await getRoleId("user");
+    if (!roleId) throw new Error("ROLE_NOT_FOUND");
+    const [row] = await getDb()
+      .insert(users)
+      .values({
+        name: String(input.name).trim().toLowerCase(),
+        email: normalizeEmail(input.email),
+        password: await argon2.hash(input.password),
+        roleId,
+        isVerified: true,
+        twoFactorEnabled: false,
+      })
+      .returning({ id: users.id, name: users.name, email: users.email });
+    return row;
+  } catch (err) {
+    if (isUniqueViolation(err)) throw new Error("EMAIL_EXISTS");
+    return rethrowDb(err);
+  }
+};
 
 // Admin account directory: every user joined with its role name and current
 // active/verified status. Was find().populate("roleId").sort({ createdAt: -1 }).

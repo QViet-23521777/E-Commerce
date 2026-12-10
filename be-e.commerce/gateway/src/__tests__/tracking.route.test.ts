@@ -271,3 +271,34 @@ test("user token reaches shipper routes with x-user-id; traversal ids are 404", 
     s.restore();
   }
 });
+
+test("GET /admin/staff: 401 without token, 403 for a user, forwarded for an admin", async () => {
+  const anon = setup();
+  try {
+    assert.equal((await req("/api/tracking/admin/staff")).status, 401);
+    assert.equal(anon.calls.length, 0);
+  } finally {
+    anon.restore();
+  }
+  const user = setup("user");
+  try {
+    const res = await req("/api/tracking/admin/staff", {
+      headers: { Authorization: `Bearer ${user.token}`, "x-user-role": "admin" },
+    });
+    assert.equal(res.status, 403);
+    assert.equal(user.calls.length, 0);
+  } finally {
+    user.restore();
+  }
+  const admin = setup("admin");
+  try {
+    const res = await req("/api/tracking/admin/staff", { headers: { Authorization: `Bearer ${admin.token}` } });
+    assert.equal(res.status, 200);
+    assert.deepEqual(
+      admin.calls.map((c) => `${c.method} ${c.url}`),
+      ["GET http://tracking-service/api/tracking/admin/staff"],
+    );
+  } finally {
+    admin.restore();
+  }
+});

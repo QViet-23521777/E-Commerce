@@ -1,6 +1,6 @@
 import { and, asc, desc, eq } from "drizzle-orm";
 import { getDb } from "../db/client";
-import { hubs, shipmentLegs, shipments, shippers } from "../db/schema";
+import { hubStaff, hubs, shipmentLegs, shipments, shippers } from "../db/schema";
 import { ScanError, TrackingView, applyScan } from "./shipments";
 
 export type ShipperJob = {
@@ -23,6 +23,32 @@ export const assignShipper = async (userId: string, hubCode: string): Promise<vo
 
 export const removeShipper = async (userId: string): Promise<void> => {
   await getDb().delete(shippers).where(eq(shippers.userId, userId));
+};
+
+export type StaffAssignment = {
+  userId: string;
+  role: "hub_staff" | "shipper";
+  hubCode: string;
+  hubName: string;
+};
+
+/** Every hub staff member, then every shipper, each with their hub; for the admin staff table. */
+export const listStaff = async (): Promise<StaffAssignment[]> => {
+  const db = getDb();
+  const staff = await db
+    .select({ userId: hubStaff.userId, hubCode: hubs.code, hubName: hubs.name })
+    .from(hubStaff)
+    .innerJoin(hubs, eq(hubs.id, hubStaff.hubId))
+    .orderBy(asc(hubs.code), asc(hubStaff.userId));
+  const drivers = await db
+    .select({ userId: shippers.userId, hubCode: hubs.code, hubName: hubs.name })
+    .from(shippers)
+    .innerJoin(hubs, eq(hubs.id, shippers.hubId))
+    .orderBy(asc(hubs.code), asc(shippers.userId));
+  return [
+    ...staff.map((r) => ({ ...r, role: "hub_staff" as const })),
+    ...drivers.map((r) => ({ ...r, role: "shipper" as const })),
+  ];
 };
 
 /** The shipper's hub and the parcels they are delivering now, oldest first; null when not a shipper. */

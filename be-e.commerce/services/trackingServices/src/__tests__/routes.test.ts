@@ -130,6 +130,26 @@ test("admin shipper routes: 403 for role user, 200 for admin", async () => {
   assert.equal((await get("/shipper/me", { "x-user-id": "u1" })).status, 403);
 });
 
+test("GET /admin/staff lists every hub staff and shipper with their hub; admin only", async () => {
+  assert.equal((await get("/admin/staff", { "x-user-id": "boss", "x-user-role": "user" })).status, 403);
+  const empty = await get("/admin/staff", { "x-user-id": "boss", "x-user-role": "admin" });
+  assert.equal(empty.status, 200);
+  assert.deepEqual((await empty.json()).data, []);
+
+  await assignHubStaff("u1", "HCM-Q7");
+  await assignShipper("s1", "HN-CG");
+  const r = await get("/admin/staff", { "x-user-id": "boss", "x-user-role": "superadmin" });
+  const data = (await r.json()).data as { userId: string; role: string; hubCode: string; hubName: string }[];
+  assert.deepEqual(
+    data.map(({ userId, role, hubCode }) => ({ userId, role, hubCode })),
+    [
+      { userId: "u1", role: "hub_staff", hubCode: "HCM-Q7" },
+      { userId: "s1", role: "shipper", hubCode: "HN-CG" },
+    ],
+  );
+  assert.ok(data.every((d) => typeof d.hubName === "string" && d.hubName.length > 0));
+});
+
 test("shipper location and complete: 403 for a stranger, 400 for a bad body", async () => {
   const loc = (uid: string, body: unknown) => send("POST", "/shipper/orders/o1/location", { "x-user-id": uid }, body);
   assert.equal((await loc("stranger", { lat: 21, lng: 105 })).status, 403);

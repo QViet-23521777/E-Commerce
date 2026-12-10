@@ -11,7 +11,7 @@ import {
   removeHubStaff,
   scan,
 } from "../services/shipments";
-import { assignShipper, completeDelivery, listShipperJobs, removeShipper } from "../services/shippers";
+import { assignShipper, completeDelivery, listShipperJobs, listStaff, removeShipper } from "../services/shippers";
 import { acceptLocation } from "../gps/location";
 import { startSimulation } from "../sim/runner";
 
@@ -123,6 +123,14 @@ trackingRoutes.post("/shipper/orders/:orderId/complete", async (c) => {
 trackingRoutes.get("/admin/hubs", requireAdmin, async (c) => {
   try {
     return c.json({ success: true, data: await listHubs() });
+  } catch (e) {
+    return handleError(c, e);
+  }
+});
+
+trackingRoutes.get("/admin/staff", requireAdmin, async (c) => {
+  try {
+    return c.json({ success: true, data: await listStaff() });
   } catch (e) {
     return handleError(c, e);
   }
