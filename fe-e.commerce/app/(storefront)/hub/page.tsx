@@ -62,6 +62,22 @@ export default function HubPage() {
     };
   }, [router]);
 
+  // A shipper or another hub can move a parcel while this page sits open; keep
+  // the list fresh so staff do not act on a status that has already changed.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    const timer = window.setInterval(refresh, 30_000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [load]);
+
   async function scan(id: string, type: ScanType) {
     const target = id.trim();
     if (!target) {
@@ -81,6 +97,8 @@ export default function HubPage() {
       await load();
     } catch (e) {
       setError((e as { message?: string })?.message || "Quét thất bại.");
+      // Usually the parcel moved on since the list was loaded: show where it is now.
+      await load();
     } finally {
       setBusy(false);
     }
