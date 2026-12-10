@@ -74,6 +74,12 @@ export interface HubShipment {
   orderId: string;
   status: ShipmentStatus;
   nextActions: ScanType[];
+  /** Recipient name and "line1, city"; null for parcels created before they were recorded. */
+  recipient?: string | null;
+  address?: string | null;
+  /** The shipper carrying it, once out for delivery. */
+  shipperId?: string | null;
+  createdAt?: string;
 }
 
 export interface MyHub {

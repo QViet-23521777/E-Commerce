@@ -186,6 +186,7 @@ export const createShipmentForOrder = async (e: OrderProcessing): Promise<{ crea
         destLat: dest.lat,
         destLng: dest.lng,
         destAddress: [e.shipping.line1, e.shipping.city].filter(Boolean).join(", "),
+        recipientName: e.shipping.fullName || null,
         status: "created",
         currentLegSeq: 1,
         eta,
@@ -530,11 +531,22 @@ export const getTrackingForUser = async (orderId: string, userId: string): Promi
   return buildView(orderId, viewer);
 };
 
+/** One parcel on a hub's list: enough for staff to recognise it and act on it. */
+export type HubShipmentItem = {
+  orderId: string;
+  status: string;
+  nextActions: ScanType[];
+  recipient: string | null;
+  address: string | null;
+  shipperId: string | null;
+  createdAt: string;
+};
+
 export const listHubShipments = async (
   userId: string,
 ): Promise<{
   hub: { code: string; name: string };
-  shipments: { orderId: string; status: string; nextActions: ScanType[] }[];
+  shipments: HubShipmentItem[];
   shippers: string[];
   /** The same shippers with name and email from user-service (null when unknown). */
   shipperProfiles: { userId: string; name: string | null; email: string | null }[];
@@ -556,7 +568,7 @@ export const listHubShipments = async (
     ? await db.select().from(shipmentLegs).where(inArray(shipmentLegs.shipmentId, open.map((s) => s.id)))
     : [];
 
-  const out: { orderId: string; status: string; nextActions: ScanType[] }[] = [];
+  const out: HubShipmentItem[] = [];
   for (const s of open) {
     const mine = legs.filter((l) => l.shipmentId === s.id);
     const touches = mine.some(
@@ -564,7 +576,17 @@ export const listHubShipments = async (
         (l.seq === s.currentLegSeq || l.seq === s.currentLegSeq + 1) &&
         (l.fromHubId === row.hubId || l.toHubId === row.hubId),
     );
-    if (touches) out.push({ orderId: s.orderId, status: s.status, nextActions: allowedActions(s, mine, row.hubId, "hub_staff") });
+    if (touches) {
+      out.push({
+        orderId: s.orderId,
+        status: s.status,
+        nextActions: allowedActions(s, mine, row.hubId, "hub_staff"),
+        recipient: s.recipientName ?? null,
+        address: s.destAddress ?? null,
+        shipperId: s.shipperId ?? null,
+        createdAt: s.createdAt.toISOString(),
+      });
+    }
   }
   const staffShippers = await db
     .select({ userId: shippers.userId })

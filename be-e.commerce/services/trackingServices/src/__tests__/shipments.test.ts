@@ -278,7 +278,18 @@ test("listHubShipments shows next actions for the staff hub", async () => {
   await assignHubStaff(STAFF, "HCM-Q7");
   const r = (await listHubShipments(STAFF))!;
   assert.equal(r.hub.code, "HCM-Q7");
-  assert.deepEqual(r.shipments, [{ orderId: "o1", status: "created", nextActions: ["picked_up"] }]);
+  assert.deepEqual(r.shipments, [
+    {
+      orderId: "o1",
+      status: "created",
+      nextActions: ["picked_up"],
+      recipient: "A",
+      address: "1 Cầu Giấy, Hà Nội",
+      shipperId: null,
+      createdAt: r.shipments[0].createdAt,
+    },
+  ]);
+  assert.ok(!Number.isNaN(Date.parse(r.shipments[0].createdAt)));
   await assignHubStaff(STAFF, "HN-CG");
   assert.deepEqual((await listHubShipments(STAFF))!.shipments, []);
 });
@@ -495,6 +506,14 @@ test("hub staff cannot mark a parcel delivered or failed while a shipper has it"
   }
   assert.equal((await rows(`SELECT status FROM shipments`))[0].status, "out_for_delivery");
   assert.equal((await completeDelivery("o1", "ship-HN-CG", "delivered")).status, "delivered");
+});
+
+test("the hub list names the shipper of a parcel out for delivery", async () => {
+  await createShipmentForOrder(order("o1"));
+  for (const [hub, type] of JOURNEY.slice(0, 9)) await doScan("o1", hub, type);
+  const item = (await listHubShipments(STAFF))!.shipments[0];
+  assert.equal(item.status, "out_for_delivery");
+  assert.equal(item.shipperId, "ship-HN-CG");
 });
 
 test("picked_up no longer sets shipper_id", async () => {

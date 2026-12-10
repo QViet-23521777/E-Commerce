@@ -103,6 +103,7 @@ export const shipments = pgTable(
     destLat: doublePrecision("dest_lat"),
     destLng: doublePrecision("dest_lng"),
     destAddress: text("dest_address"),
+    recipientName: text("recipient_name"),
     status: text("status").notNull(),
     currentLegSeq: integer("current_leg_seq").notNull().default(1),
     shipperId: text("shipper_id"),
