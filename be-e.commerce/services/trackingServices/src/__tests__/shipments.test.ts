@@ -67,7 +67,14 @@ const rows = async (q: string) => (await getDb().execute(sql.raw(q))).rows as an
 const STAFF = "staff1";
 const doScan = async (orderId: string, hub: string, type: any, note?: string) => {
   await assignHubStaff(STAFF, hub);
-  return scan({ orderId, type, actorId: STAFF, note });
+  // Handing a parcel out needs a shipper of that hub.
+  let shipperId: string | undefined;
+  if (type === "out_for_delivery") {
+    shipperId = `ship-${hub}`;
+    await getDb().execute(sql`INSERT INTO shippers (user_id, hub_id)
+      SELECT ${shipperId}, id FROM hubs WHERE code = ${hub} ON CONFLICT (user_id) DO NOTHING`);
+  }
+  return scan({ orderId, type, actorId: STAFF, note, shipperId });
 };
 
 const JOURNEY: [string, string][] = [
@@ -448,6 +455,26 @@ test("out_for_delivery with a shipper of another hub is 400; with this hub's shi
   const v = await go("shipCG");
   assert.equal(v.status, "out_for_delivery");
   assert.equal((await rows(`SELECT shipper_id FROM shipments`))[0].shipper_id, "shipCG");
+});
+
+test("hub staff cannot hand a parcel out without a shipper", async () => {
+  await createShipmentForOrder(order("o1"));
+  for (const [hub, type] of JOURNEY.slice(0, 8)) await doScan("o1", hub, type);
+  await assignHubStaff(STAFF, "HN-CG");
+  await assert.rejects(
+    () => scan({ orderId: "o1", type: "out_for_delivery", actorId: STAFF }),
+    (e: any) => is(400)(e) && e.message === "Hãy chọn shipper để giao đơn này",
+  );
+  assert.equal((await rows(`SELECT status FROM shipments`))[0].status, "at_hub");
+});
+
+test("after a failed attempt the same shipper can take the parcel out again without re-picking", async () => {
+  await createShipmentForOrder(order("o1"));
+  for (const [hub, type] of JOURNEY.slice(0, 9)) await doScan("o1", hub, type);
+  await doScan("o1", "HN-CG", "failed_attempt");
+  const v = await scan({ orderId: "o1", type: "out_for_delivery", actorId: STAFF });
+  assert.equal(v.status, "out_for_delivery");
+  assert.equal((await rows(`SELECT shipper_id FROM shipments`))[0].shipper_id, "ship-HN-CG");
 });
 
 test("picked_up no longer sets shipper_id", async () => {

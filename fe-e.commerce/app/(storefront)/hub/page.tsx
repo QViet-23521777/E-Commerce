@@ -33,6 +33,9 @@ export default function HubPage() {
   const [shipperId, setShipperId] = useState("");
   const [error, setError] = useState("");
 
+  // With a single shipper at the hub there is nothing to choose.
+  const chosenShipper = shipperId || (data?.shippers.length === 1 ? data.shippers[0] : "");
+
   const load = useCallback(async () => {
     try {
       setData(await fetchMyHub());
@@ -85,15 +88,18 @@ export default function HubPage() {
       setError("Vui lòng nhập mã đơn hàng.");
       return;
     }
+    if (type === "out_for_delivery" && !chosenShipper) {
+      setError(
+        data && data.shippers.length === 0
+          ? "Kho này chưa có shipper. Nhờ admin gán một shipper vào kho trước."
+          : "Hãy chọn shipper để giao đơn này.",
+      );
+      return;
+    }
     setBusy(true);
     setError("");
     try {
-      await scanParcel(
-        target,
-        type,
-        undefined,
-        type === "out_for_delivery" && shipperId ? shipperId : undefined,
-      );
+      await scanParcel(target, type, undefined, type === "out_for_delivery" ? chosenShipper : undefined);
       if (id === orderId) setOrderId("");
       await load();
     } catch (e) {
@@ -146,15 +152,20 @@ export default function HubPage() {
             placeholder="Mã đơn hàng"
             className="w-full h-10 px-4 mb-3 border-2 border-deep-navy/20 rounded-xl bg-white text-sm font-mono text-on-surface placeholder:text-outline focus:border-primary-container outline-none transition-colors"
           />
+          {data.shippers.length === 0 && (
+            <p className="mb-3 text-xs text-on-surface-variant">
+              Kho chưa có shipper: chưa thể bấm &quot;Đang giao&quot;.
+            </p>
+          )}
           {data.shippers.length > 0 && (
             <label className="flex items-center gap-2 mb-3 text-xs text-on-surface-variant">
               Shipper giao hàng
               <select
-                value={shipperId}
+                value={chosenShipper}
                 onChange={(e) => setShipperId(e.target.value)}
                 className="h-9 px-2 border-2 border-deep-navy/20 rounded-lg bg-white text-xs text-on-surface"
               >
-                <option value="">Không chọn</option>
+                <option value="">— Chọn shipper —</option>
                 {(data.shipperProfiles ?? data.shippers.map((id) => ({ userId: id, name: null, email: null }))).map(
                   (p) => (
                     <option key={p.userId} value={p.userId}>

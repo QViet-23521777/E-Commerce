@@ -323,6 +323,10 @@ export const applyScan = async (input: {
       if (!shipper || shipper.hubId !== hubId) throw new ScanError(400, "Shipper không thuộc kho này");
       shipperId = shipper.userId;
     }
+    // Staff hand the parcel to a person; only the simulator delivers without one.
+    if (input.type === "out_for_delivery" && input.actor.role !== "system" && !shipperId) {
+      throw new ScanError(400, "Hãy chọn shipper để giao đơn này");
+    }
 
     const hubMap = new Map((await loadHubs(tx)).map((h) => [h.ref.id, h]));
     const refs = new Map([...hubMap].map(([id, h]) => [id, h.ref]));
