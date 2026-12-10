@@ -22,6 +22,7 @@ import {
   setOnDelivered,
 } from "../services/shipments";
 import { internalRoutes } from "../routes/tracking.routes";
+import { completeDelivery } from "../services/shippers";
 
 const offline = (async () => {
   throw new Error("OSRM is offline in tests");
@@ -73,6 +74,10 @@ const doScan = async (orderId: string, hub: string, type: any, note?: string) =>
     shipperId = `ship-${hub}`;
     await getDb().execute(sql`INSERT INTO shippers (user_id, hub_id)
       SELECT ${shipperId}, id FROM hubs WHERE code = ${hub} ON CONFLICT (user_id) DO NOTHING`);
+  }
+  // Once a parcel is out with a shipper, only that shipper closes the last mile.
+  if (type === "delivered" || type === "failed_attempt") {
+    return completeDelivery(orderId, `ship-${hub}`, type === "delivered" ? "delivered" : "failed", note);
   }
   return scan({ orderId, type, actorId: STAFF, note, shipperId });
 };
@@ -475,6 +480,21 @@ test("after a failed attempt the same shipper can take the parcel out again with
   const v = await scan({ orderId: "o1", type: "out_for_delivery", actorId: STAFF });
   assert.equal(v.status, "out_for_delivery");
   assert.equal((await rows(`SELECT shipper_id FROM shipments`))[0].shipper_id, "ship-HN-CG");
+});
+
+test("hub staff cannot mark a parcel delivered or failed while a shipper has it", async () => {
+  await createShipmentForOrder(order("o1"));
+  for (const [hub, type] of JOURNEY.slice(0, 9)) await doScan("o1", hub, type);
+  await assignHubStaff(STAFF, "HN-CG");
+  assert.deepEqual((await listHubShipments(STAFF))!.shipments[0].nextActions, []);
+  for (const type of ["delivered", "failed_attempt"] as const) {
+    await assert.rejects(
+      () => scan({ orderId: "o1", type, actorId: STAFF }),
+      (e: any) => is(409)(e) && e.message === "Đơn đang do shipper giao, chỉ shipper xác nhận được",
+    );
+  }
+  assert.equal((await rows(`SELECT status FROM shipments`))[0].status, "out_for_delivery");
+  assert.equal((await completeDelivery("o1", "ship-HN-CG", "delivered")).status, "delivered");
 });
 
 test("picked_up no longer sets shipper_id", async () => {

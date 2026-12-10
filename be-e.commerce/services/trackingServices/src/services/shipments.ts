@@ -243,8 +243,14 @@ const expectedHub = (s: ShipmentRow, legs: LegRow[]): string | null => {
   }
 };
 
-// Scan types this hub may record right now.
-const allowedActions = (s: ShipmentRow, legs: LegRow[], hubId: string | null): ScanType[] => {
+// Scan types this hub may record right now. Once a shipper has the parcel,
+// only that shipper (or the simulator) closes the last mile, not hub staff.
+const allowedActions = (
+  s: ShipmentRow,
+  legs: LegRow[],
+  hubId: string | null,
+  role: ScanActor["role"],
+): ScanType[] => {
   const hub = expectedHub(s, legs);
   if (!hub || hub !== hubId) return [];
   switch (s.status) {
@@ -260,7 +266,7 @@ const allowedActions = (s: ShipmentRow, legs: LegRow[], hubId: string | null): S
       return [next.mode === "last_mile" ? "out_for_delivery" : "departed_hub"];
     }
     case "out_for_delivery":
-      return ["delivered", "failed_attempt"];
+      return role === "hub_staff" && s.shipperId ? [] : ["delivered", "failed_attempt"];
     default:
       return [];
   }
@@ -313,7 +319,15 @@ export const applyScan = async (input: {
 
     if (s.status === "cancelled") throw new ScanError(409, "Đơn hàng đã bị huỷ");
     const hubId = input.actor.role === "system" ? expectedHub(s, legs) : input.actor.hubId;
-    if (!hubId || !allowedActions(s, legs, hubId).includes(input.type)) {
+    if (
+      input.actor.role === "hub_staff" &&
+      s.status === "out_for_delivery" &&
+      s.shipperId &&
+      (input.type === "delivered" || input.type === "failed_attempt")
+    ) {
+      throw new ScanError(409, "Đơn đang do shipper giao, chỉ shipper xác nhận được");
+    }
+    if (!hubId || !allowedActions(s, legs, hubId, input.actor.role).includes(input.type)) {
       throw new ScanError(409, "Thao tác quét không hợp lệ với trạng thái hiện tại của đơn hàng");
     }
 
@@ -550,7 +564,7 @@ export const listHubShipments = async (
         (l.seq === s.currentLegSeq || l.seq === s.currentLegSeq + 1) &&
         (l.fromHubId === row.hubId || l.toHubId === row.hubId),
     );
-    if (touches) out.push({ orderId: s.orderId, status: s.status, nextActions: allowedActions(s, mine, row.hubId) });
+    if (touches) out.push({ orderId: s.orderId, status: s.status, nextActions: allowedActions(s, mine, row.hubId, "hub_staff") });
   }
   const staffShippers = await db
     .select({ userId: shippers.userId })

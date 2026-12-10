@@ -98,6 +98,21 @@ export default function ShipperPage() {
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, [acquireWake]);
 
+  // Keep the list current: every 30 s and whenever the tab comes back.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === "visible") void load().catch(() => {});
+    };
+    const id = setInterval(refresh, 30_000);
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [load]);
+
   // "Mất tín hiệu GPS" when no position has arrived for 30 s.
   useEffect(() => {
     if (!activeId) return;
@@ -136,7 +151,9 @@ export default function ShipperPage() {
               setNotice("Vị trí không hợp lệ");
             }
           } else if ((e as { status?: number })?.status === 409) {
+            // The order is no longer out for delivery: stop and refresh the list.
             stop();
+            void load().catch(() => {});
           }
         });
       },
@@ -172,6 +189,10 @@ export default function ShipperPage() {
       await load();
     } catch (e) {
       setError((e as { message?: string })?.message || "Không cập nhật được đơn hàng.");
+      // Usually the order changed elsewhere (e.g. closed at the hub): show the list as it is now.
+      setDialog(null);
+      if (activeRef.current === dialog.orderId) stop();
+      await load().catch(() => {});
     } finally {
       setBusy(false);
     }
