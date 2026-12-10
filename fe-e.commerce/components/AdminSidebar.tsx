@@ -16,7 +16,10 @@ import {
   X,
   Menu,
 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { isLoggedIn } from "@/lib/auth";
+import { fetchModerationProducts } from "@/lib/moderation";
+import { fetchFeedback } from "@/lib/support";
 import { motion, AnimatePresence } from "motion/react";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
@@ -25,13 +28,16 @@ const NAV = [
   { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/admin/accounts", label: "Accounts", icon: Users },
   { href: "/admin/categories", label: "Categories", icon: FolderTree },
-  { href: "/admin/feedback", label: "Feedback", icon: MessageSquare, badge: 8 },
-  { href: "/admin/products", label: "Product Moderation", icon: Package, badge: 12 },
+  { href: "/admin/feedback", label: "Feedback", icon: MessageSquare },
+  { href: "/admin/products", label: "Product Moderation", icon: Package },
   { href: "/admin/tracking", label: "Tracking", icon: Truck },
   { href: "/admin/reviews", label: "Review Moderation", icon: Star },
 ];
 
-function SidebarContent({ onLinkClick }: { onLinkClick?: () => void }) {
+/** Live counts shown next to a nav item; a missing or zero count shows nothing. */
+type Badges = Record<string, number>;
+
+function SidebarContent({ onLinkClick, badges }: { onLinkClick?: () => void; badges: Badges }) {
   const pathname = usePathname();
   const router = useRouter();
 
@@ -75,9 +81,9 @@ function SidebarContent({ onLinkClick }: { onLinkClick?: () => void }) {
                 }`}
               />
               <span className="flex-1">{item.label}</span>
-              {item.badge && item.badge > 0 && !active && (
-                <span className="w-4 h-4 bg-red-400 text-white rounded-full text-[9px] font-bold flex items-center justify-center shrink-0">
-                  {item.badge}
+              {(badges[item.href] ?? 0) > 0 && !active && (
+                <span className="min-w-4 h-4 px-1 bg-red-400 text-white rounded-full text-[9px] font-bold flex items-center justify-center shrink-0">
+                  {badges[item.href] > 99 ? "99+" : badges[item.href]}
                 </span>
               )}
               {active && (
@@ -115,12 +121,30 @@ function SidebarContent({ onLinkClick }: { onLinkClick?: () => void }) {
 
 export default function AdminSidebar() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const pathname = usePathname();
+  // Open feedback and products awaiting review; re-counted on every page
+  // change, so approving the last product clears the badge.
+  const [badges, setBadges] = useState<Badges>({});
+
+  useEffect(() => {
+    if (!isLoggedIn()) return;
+    let alive = true;
+    Promise.all([
+      fetchFeedback("open").then((f) => f.length).catch(() => 0),
+      fetchModerationProducts("pending", 100).then((p) => p.length).catch(() => 0),
+    ]).then(([feedback, pending]) => {
+      if (alive) setBadges({ "/admin/feedback": feedback, "/admin/products": pending });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [pathname]);
 
   return (
     <>
       {/* Desktop sidebar */}
       <aside className="hidden lg:flex w-[240px] shrink-0 bg-deep-navy flex-col h-screen sticky top-0 overflow-hidden border-r-2 border-white/5">
-        <SidebarContent />
+        <SidebarContent badges={badges} />
       </aside>
 
       {/* Mobile top bar */}
@@ -159,7 +183,7 @@ export default function AdminSidebar() {
               transition={{ duration: 0.3, ease: EASE }}
               className="lg:hidden fixed top-0 left-0 z-50 w-[260px] h-full bg-deep-navy"
             >
-              <SidebarContent onLinkClick={() => setMobileOpen(false)} />
+              <SidebarContent badges={badges} onLinkClick={() => setMobileOpen(false)} />
             </motion.aside>
           </>
         )}
