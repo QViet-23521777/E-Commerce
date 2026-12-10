@@ -20,6 +20,7 @@ import { getUser } from "@/lib/auth";
 import { fetchSellerInventory, type InventoryItem } from "@/lib/seller";
 import { formatVND, type BackendProduct } from "@/lib/products";
 import { fetchSellerOrders, FULFILLMENT_LABEL, type Order } from "@/lib/orders";
+import { useSocketEvent } from "@/lib/socket";
 import { monthlyRevenue, revenueSummary } from "@/lib/analytics";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
@@ -145,6 +146,13 @@ export default function DashboardPage() {
     })();
     return () => { alive = false; };
   }, []);
+
+  // A buyer just paid for an order of this shop: refresh the numbers.
+  useSocketEvent("order:new", () => {
+    fetchSellerOrders()
+      .then(setOrders)
+      .catch(() => {});
+  });
 
   const revenue = useMemo(() => monthlyRevenue(orders), [orders]);
   const summary = useMemo(() => revenueSummary(orders), [orders]);

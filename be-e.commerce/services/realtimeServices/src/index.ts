@@ -46,7 +46,7 @@ async function connectKafka(): Promise<void> {
   }
   try {
     stopConsumer = await startEventConsumer(io, cfg);
-    console.log(`[realtime] consuming ${cfg.chatTopic}, ${cfg.trackingTopic}`);
+    console.log(`[realtime] consuming ${cfg.chatTopic}, ${cfg.trackingTopic}, ${cfg.orderTopic}`);
   } catch (err) {
     console.error(`[realtime] kafka unavailable, retrying in ${KAFKA_RETRY_MS / 1000}s:`, (err as Error).message);
     retryTimer = setTimeout(connectKafka, KAFKA_RETRY_MS);

@@ -16,7 +16,11 @@ import {
   X,
   Menu,
 } from "lucide-react";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { isLoggedIn } from "@/lib/auth";
+import { fetchSellerOrders } from "@/lib/orders";
+import { newOrderText, toConfirmCount, type OrderNewPush } from "@/lib/newOrders";
+import { useSocketConnected, useSocketEvent } from "@/lib/socket";
 import { motion, AnimatePresence } from "motion/react";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
@@ -32,9 +36,7 @@ const NAV = [
   { href: "/shop/profile", label: "Shop Profile", icon: Store },
 ];
 
-const ORDER_BADGE = 2;
-
-function SidebarContent({ onLinkClick }: { onLinkClick?: () => void }) {
+function SidebarContent({ onLinkClick, orderBadge }: { onLinkClick?: () => void; orderBadge: number }) {
   const pathname = usePathname();
   const router = useRouter();
 
@@ -78,9 +80,12 @@ function SidebarContent({ onLinkClick }: { onLinkClick?: () => void }) {
                 }`}
               />
               <span className="flex-1">{item.label}</span>
-              {item.href === "/shop/orders" && ORDER_BADGE > 0 && !active && (
-                <span className="w-4 h-4 bg-primary-container text-deep-navy rounded-full text-[9px] font-bold flex items-center justify-center shrink-0">
-                  {ORDER_BADGE}
+              {item.href === "/shop/orders" && orderBadge > 0 && !active && (
+                <span
+                  title="Đơn chờ xác nhận"
+                  className="min-w-4 h-4 px-1 bg-primary-container text-deep-navy rounded-full text-[9px] font-bold flex items-center justify-center shrink-0"
+                >
+                  {orderBadge > 99 ? "99+" : orderBadge}
                 </span>
               )}
               {active && (
@@ -121,12 +126,39 @@ function SidebarContent({ onLinkClick }: { onLinkClick?: () => void }) {
 
 export default function ShopSidebar() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const pathname = usePathname();
+  // Orders waiting for confirmation; refreshed on every page change, on
+  // (re)connect, and the moment a buyer pays for one of this shop's orders.
+  const [orderBadge, setOrderBadge] = useState(0);
+  const [notice, setNotice] = useState<OrderNewPush | null>(null);
+
+  const refreshBadge = useCallback(() => {
+    if (!isLoggedIn()) return;
+    fetchSellerOrders()
+      .then((orders) => setOrderBadge(toConfirmCount(orders)))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    refreshBadge();
+  }, [pathname, refreshBadge]);
+  useSocketConnected(refreshBadge);
+  useSocketEvent<OrderNewPush>("order:new", (p) => {
+    setNotice(p);
+    refreshBadge();
+  });
+
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(null), 8000);
+    return () => clearTimeout(t);
+  }, [notice]);
 
   return (
     <>
       {/* Desktop sidebar */}
       <aside className="hidden lg:flex w-[240px] shrink-0 bg-deep-navy flex-col h-screen sticky top-0 overflow-hidden border-r-2 border-white/5">
-        <SidebarContent />
+        <SidebarContent orderBadge={orderBadge} />
       </aside>
 
       {/* Mobile top bar */}
@@ -165,9 +197,43 @@ export default function ShopSidebar() {
               transition={{ duration: 0.3, ease: EASE }}
               className="lg:hidden fixed top-0 left-0 z-50 w-[260px] h-full bg-deep-navy"
             >
-              <SidebarContent onLinkClick={() => setMobileOpen(false)} />
+              <SidebarContent orderBadge={orderBadge} onLinkClick={() => setMobileOpen(false)} />
             </motion.aside>
           </>
+        )}
+      </AnimatePresence>
+
+      {/* Live "new order" notice */}
+      <AnimatePresence>
+        {notice && (
+          <motion.div
+            key={notice.orderId}
+            role="status"
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 16 }}
+            transition={{ duration: 0.25, ease: EASE }}
+            className="fixed bottom-5 right-5 z-[60] flex items-center gap-3 rounded-xl bg-deep-navy text-white shadow-lg px-4 py-3"
+          >
+            <ShoppingBag className="w-4 h-4 text-primary-container shrink-0" />
+            <span className="text-sm font-semibold">{newOrderText(notice)}</span>
+            {pathname !== "/shop/orders" && (
+              <Link
+                href="/shop/orders"
+                onClick={() => setNotice(null)}
+                className="text-xs font-bold text-primary-container hover:underline"
+              >
+                Xem
+              </Link>
+            )}
+            <button
+              onClick={() => setNotice(null)}
+              aria-label="Đóng"
+              className="p-1 text-white/50 hover:text-white"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </motion.div>
         )}
       </AnimatePresence>
     </>

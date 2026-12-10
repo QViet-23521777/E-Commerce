@@ -162,6 +162,13 @@ export default function OrdersPage() {
     };
   }, [router]);
 
+  // Live refresh when a buyer pays for a new order of this shop.
+  useSocketEvent("order:new", () => {
+    fetchSellerOrders()
+      .then((data) => setOrders(data.map(toVM)))
+      .catch(() => {});
+  });
+
   // Live refresh when a parcel of one of this shop's orders is scanned.
   useSocketEvent<TrackingPush>("tracking:event", (p) => {
     if (!orders.some((o) => o.id === p.orderId)) return;

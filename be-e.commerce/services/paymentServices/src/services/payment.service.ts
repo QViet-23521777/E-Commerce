@@ -391,7 +391,7 @@ const applyPaymentSuccess = async (
           pointsAwarded = earned;
         }
       }
-      return updatePayment(tx, payment.id, {
+      const paid = await updatePayment(tx, payment.id, {
         status: "paid",
         fulfillmentStatus: "to_confirm",
         paidAt: sql`now()`,
@@ -399,6 +399,8 @@ const applyPaymentSuccess = async (
         pointsAwarded,
         gateway: gatewayPatch,
       });
+      await notifyOrderPlaced(tx, paid);
+      return paid;
     });
   } catch (error) {
     // Y5 (accepted, spec §5): if COMMIT actually succeeded but the client only
@@ -892,6 +894,7 @@ export const checkoutWithWallet = guardDb(async (
       if (earned > 0) {
         await earnPoints(userId, earned, orderId, tx);
       }
+      await notifyOrderPlaced(tx, created);
       return created;
     });
   } catch (error) {
@@ -1035,16 +1038,45 @@ export type TrackingEventMessage = {
   occurredAt: string;
 };
 
+const sellerIdsOf = (payment: PaymentDoc): string[] => [
+  ...new Set(
+    (payment.items || [])
+      .map((i: { sellerId?: string | null }) => i.sellerId)
+      .filter((id): id is string => !!id)
+      .map(String),
+  ),
+];
+
+export type OrderPlaced = {
+  eventId: string;
+  type: "order.placed";
+  orderId: string;
+  buyerId: string;
+  sellerIds: string[];
+  amount: number;
+  occurredAt: string;
+};
+
+// Called inside the transaction that makes the order paid, so sellers hear
+// about the order iff it exists (realtime pushes it to their open pages).
+async function notifyOrderPlaced(tx: Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0], payment: PaymentDoc) {
+  const sellerIds = sellerIdsOf(payment);
+  if (sellerIds.length === 0) return;
+  const payload: OrderPlaced = {
+    eventId: crypto.randomUUID(),
+    type: "order.placed",
+    orderId: payment.orderId,
+    buyerId: payment.userId,
+    sellerIds,
+    amount: Number(payment.amount),
+    occurredAt: new Date().toISOString(),
+  };
+  await tx.insert(outbox).values({ topic: "order-events", key: payment.orderId, payload });
+}
+
 const buildOrderProcessing = (payment: PaymentDoc): OrderProcessing => {
   const a = payment.shippingAddress;
-  const sellerIds = [
-    ...new Set(
-      (payment.items || [])
-        .map((i: { sellerId?: string | null }) => i.sellerId)
-        .filter((id): id is string => !!id)
-        .map(String),
-    ),
-  ];
+  const sellerIds = sellerIdsOf(payment);
   return {
     eventId: crypto.randomUUID(),
     type: "order.processing",

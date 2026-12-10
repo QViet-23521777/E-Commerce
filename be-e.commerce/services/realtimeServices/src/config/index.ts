@@ -8,6 +8,7 @@ export type RealtimeConfig = {
   kafkaBroker: string;
   chatTopic: string;
   trackingTopic: string;
+  orderTopic: string;
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): RealtimeConfig {
@@ -24,5 +25,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): RealtimeConfig
     kafkaBroker: env.KAFKA_BROKER ?? "",
     chatTopic: env.CHAT_TOPIC || "chat-events",
     trackingTopic: env.TRACKING_TOPIC || "tracking-events",
+    orderTopic: env.ORDER_TOPIC || "order-events",
   };
 }
