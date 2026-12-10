@@ -9,7 +9,9 @@ import { currentDot, legPoints, pointAlong, toLatLng, type LatLng } from "@/lib/
 import type { TrackingLeg, TrackingView } from "@/lib/tracking";
 
 const DONE_COLOR = "#1240e0";
-const PENDING_COLOR = "#94a3b8";
+// Legs still ahead: the same blue, lighter and dashed. A grey line vanished
+// into the map tiles, so buyers saw no route until the parcel arrived.
+const PENDING_COLOR = "#5b7cf0";
 const TICK_MS = 30_000;
 
 function stopIcon(n: number): L.DivIcon {
@@ -73,11 +75,15 @@ function legStyle(leg: TrackingLeg): L.PathOptions {
           : "6 8";
   return {
     color: done ? DONE_COLOR : PENDING_COLOR,
-    weight: done ? 4 : 3,
+    weight: 4,
+    opacity: done ? 1 : 0.9,
     dashArray: dash,
     lineCap: "round",
   };
 }
+
+/** White under-stroke so a route stays readable over busy map tiles. */
+const CASING: L.PathOptions = { color: "#ffffff", weight: 8, opacity: 0.85, lineCap: "round" };
 
 /** Fits the map to the route once per route, and to a leg when one is focused. */
 function Viewport({ all, focus }: { all: LatLng[]; focus: LatLng[] | null }) {
@@ -173,6 +179,11 @@ export default function TrackingMap({
           attribution="© OpenStreetMap contributors"
         />
         <Viewport all={all} focus={focus} />
+        {drawn.map(({ leg, points }) =>
+          points.length >= 2 ? (
+            <Polyline key={`casing-${leg.seq}`} positions={points} pathOptions={CASING} interactive={false} />
+          ) : null,
+        )}
         {drawn.map(({ leg, points }) =>
           points.length >= 2 ? (
             <Polyline key={`leg-${leg.seq}`} positions={points} pathOptions={legStyle(leg)} />

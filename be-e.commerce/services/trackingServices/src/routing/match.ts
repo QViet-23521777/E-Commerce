@@ -5,6 +5,9 @@ export type HubRef = {
   country: string;
   provinceKeys: string[];
   handlingMin: number;
+  /** Where the hub is; used to pick the hub nearest a buyer's map pin. */
+  lat?: number;
+  lng?: number;
 };
 
 export const normalizeText = (s: string): string =>
@@ -21,11 +24,20 @@ export const normalizeText = (s: string): string =>
 const asWords = (s: string): string =>
   ` ${normalizeText(s).replace(/[^a-z0-9]+/g, " ").trim()} `;
 
+// Great-circle distance; local so routing does not import the GPS module.
+const distanceKm = (a: { lat: number; lng: number }, b: { lat: number; lng: number }): number => {
+  const rad = (d: number) => (d * Math.PI) / 180;
+  const h =
+    Math.sin(rad(b.lat - a.lat) / 2) ** 2 +
+    Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+};
+
 export const matchHub = (
   candidates: string[],
   hubs: HubRef[],
   fallbackCode = "HCM-Q7",
-  opts: { vnOnly?: boolean } = {},
+  opts: { vnOnly?: boolean; near?: { lat: number; lng: number } } = {},
 ): HubRef => {
   const routable = hubs.filter(
     (h) =>
@@ -46,6 +58,22 @@ export const matchHub = (
       }
     }
     if (best) return best;
+  }
+  // The text names no province we serve: a map pin, when there is one, says
+  // better than a fixed default which delivery hub is closest to the buyer.
+  if (opts.near) {
+    const near = opts.near;
+    let closest: HubRef | null = null;
+    let closestKm = Infinity;
+    for (const hub of routable) {
+      if (hub.type !== "delivery" || hub.lat === undefined || hub.lng === undefined) continue;
+      const km = distanceKm(near, { lat: hub.lat, lng: hub.lng });
+      if (km < closestKm) {
+        closest = hub;
+        closestKm = km;
+      }
+    }
+    if (closest) return closest;
   }
   const fallback = routable.find((h) => h.code === fallbackCode);
   if (!fallback) throw new Error(`Fallback hub ${fallbackCode} not found`);

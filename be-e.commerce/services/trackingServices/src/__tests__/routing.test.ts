@@ -95,6 +95,29 @@ test("matchHub never returns a sorting hub and falls back to HCM-Q7", () => {
   assert.equal(matchHub(["Atlantis"], withSortKey).code, "HCM-Q7");
 });
 
+test("matchHub falls back to the delivery hub nearest the pin when the text names no province", () => {
+  const at = (code: string, lat: number, lng: number, type: HubRef["type"] = "delivery"): HubRef => ({
+    ...mk(code, type, code === "HCM-Q7" ? ["ho chi minh"] : code === "DNAI" ? ["dong nai"] : []),
+    lat,
+    lng,
+  });
+  const hs = [
+    at("HCM-Q7", 10.7329, 106.7217),
+    at("HCM-SORT", 10.85, 106.77, "sorting"),
+    at("DNAI", 10.9574, 106.8426),
+    at("CN-GZ", 23.13, 113.26, "pickup"),
+  ];
+  // Dầu Giây, Đồng Nai, typed as "1": nearer Biên Hòa than Quận 7.
+  const pin = { lat: 10.9776, lng: 107.1081 };
+  assert.equal(matchHub(["1", "1"], hs, "HCM-Q7", { vnOnly: true, near: pin }).code, "DNAI");
+  // A named province still wins over the pin.
+  assert.equal(matchHub(["Hồ Chí Minh"], hs, "HCM-Q7", { vnOnly: true, near: pin }).code, "HCM-Q7");
+  // Without a pin the old fallback stays.
+  assert.equal(matchHub(["1"], hs, "HCM-Q7", { vnOnly: true }).code, "HCM-Q7");
+  // Only delivery hubs: a sorting or pickup hub next to the pin is never chosen.
+  assert.equal(matchHub(["1"], hs, "HCM-Q7", { vnOnly: true, near: { lat: 10.85, lng: 106.77 } }).code, "HCM-Q7");
+});
+
 test("matchHub prefers the longest key within one candidate", () => {
   const hs = [mk("A", "delivery", ["thanh pho"]), mk("B", "delivery", ["thanh pho vinh"])];
   assert.equal(matchHub(["Thành phố Vinh"], hs, "A").code, "B");

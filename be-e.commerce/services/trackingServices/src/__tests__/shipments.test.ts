@@ -484,3 +484,23 @@ test("delivered calls the onDelivered hook once, after the commit", async () => 
   for (const [hub, type] of JOURNEY) await doScan("o1", hub, type);
   assert.deepEqual(seen, ["o1:delivered"]);
 });
+
+test("an address that names no province is delivered from the hub nearest the map pin", async () => {
+  // Typed city "1" with a pin at Dầu Giây (Đồng Nai): Kho Đồng Nai, not the Quận 7 default.
+  await createShipmentForOrder(order("o-pin-dn", "1", { lat: 10.9776, lng: 107.1081 }));
+  const [last] = await rows(
+    `SELECT h.code FROM shipment_legs l JOIN shipments s ON s.id = l.shipment_id
+       JOIN hubs h ON h.id = l.from_hub_id
+      WHERE s.order_id = 'o-pin-dn' AND l.mode = 'last_mile'`,
+  );
+  assert.equal(last.code, "DNAI");
+
+  // Without a pin the default stays Kho Quận 7.
+  await createShipmentForOrder(order("o-nopin", "1"));
+  const [fallback] = await rows(
+    `SELECT h.code FROM shipment_legs l JOIN shipments s ON s.id = l.shipment_id
+       JOIN hubs h ON h.id = l.from_hub_id
+      WHERE s.order_id = 'o-nopin' AND l.mode = 'last_mile'`,
+  );
+  assert.equal(fallback.code, "HCM-Q7");
+});

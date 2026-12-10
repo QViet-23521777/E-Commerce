@@ -5,6 +5,7 @@ import { getDb } from "../db/client";
 import { seedHubs } from "../db/seed";
 import { setupTestDb, resetTables, teardownTestDb } from "./helpers/db";
 import { setSellerAddressLookup } from "../lookup/seller";
+import { setUserProfileLookup } from "../lookup/users";
 import { assignHubStaff, createShipmentForOrder } from "../services/shipments";
 import { assignShipper } from "../services/shippers";
 import { MemoryGpsStore, setGpsStore } from "../gps/store";
@@ -57,6 +58,26 @@ test("GET /hub/me: 403 for non-staff, 200 for staff", async () => {
   await assignShipper("s1", "HCM-Q7");
   const withShippers = await get("/hub/me", { "x-user-id": "u1" });
   assert.deepEqual((await withShippers.json()).data.shippers, ["s1"]);
+});
+
+test("GET /hub/me names each shipper; an unknown account keeps a null name", async () => {
+  setUserProfileLookup(async (id) =>
+    id === "s1" ? { name: "test shipper", email: "shipper@test.local" } : null,
+  );
+  try {
+    await assignHubStaff("u1", "HCM-Q7");
+    await assignShipper("s1", "HCM-Q7");
+    await assignShipper("s2", "HCM-Q7");
+    const r = await get("/hub/me", { "x-user-id": "u1" });
+    const body = await r.json();
+    assert.deepEqual(body.data.shippers, ["s1", "s2"]);
+    assert.deepEqual(body.data.shipperProfiles, [
+      { userId: "s1", name: "test shipper", email: "shipper@test.local" },
+      { userId: "s2", name: null, email: null },
+    ]);
+  } finally {
+    setUserProfileLookup(null);
+  }
 });
 
 test("POST /hub/scan maps ScanError to its status", async () => {

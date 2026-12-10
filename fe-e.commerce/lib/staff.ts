@@ -62,3 +62,16 @@ export function filterStaffRows(rows: StaffRow[], query: string): StaffRow[] {
     [r.name, r.email, r.hubCode, r.hubName].some((v) => v !== null && fold(v).includes(q)),
   );
 }
+
+export interface ShipperProfile {
+  userId: string;
+  name: string | null;
+  email: string | null;
+}
+
+/** "Test Shipper (shipper@test.local)"; a short id when the account is unknown. */
+export function shipperLabel(p: ShipperProfile): string {
+  if (!p.name) return `Tài khoản ${p.userId.slice(0, 8)}…`;
+  const name = p.name.replace(/(^|\s)\p{L}/gu, (m) => m.toUpperCase());
+  return p.email ? `${name} (${p.email})` : name;
+}

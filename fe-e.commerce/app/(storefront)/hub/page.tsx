@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Warehouse, AlertCircle } from "lucide-react";
 import { isLoggedIn } from "@/lib/auth";
+import { shipperLabel } from "@/lib/staff";
 import {
   fetchMyHub,
   scanParcel,
@@ -151,14 +152,16 @@ export default function HubPage() {
               <select
                 value={shipperId}
                 onChange={(e) => setShipperId(e.target.value)}
-                className="h-9 px-2 border-2 border-deep-navy/20 rounded-lg bg-white text-xs font-mono text-on-surface"
+                className="h-9 px-2 border-2 border-deep-navy/20 rounded-lg bg-white text-xs text-on-surface"
               >
                 <option value="">Không chọn</option>
-                {data.shippers.map((id) => (
-                  <option key={id} value={id}>
-                    {id}
-                  </option>
-                ))}
+                {(data.shipperProfiles ?? data.shippers.map((id) => ({ userId: id, name: null, email: null }))).map(
+                  (p) => (
+                    <option key={p.userId} value={p.userId}>
+                      {shipperLabel(p)}
+                    </option>
+                  ),
+                )}
               </select>
             </label>
           )}

@@ -1,5 +1,5 @@
 import { apiRequest } from "./api";
-import type { StaffAssignment } from "./staff";
+import type { ShipperProfile, StaffAssignment } from "./staff";
 
 export type ScanType =
   | "picked_up"
@@ -81,6 +81,8 @@ export interface MyHub {
   shipments: HubShipment[];
   /** User ids of the shippers assigned to this hub. */
   shippers: string[];
+  /** The same shippers with name and email; absent from an older backend. */
+  shipperProfiles?: ShipperProfile[];
 }
 
 export interface ShipperJob {

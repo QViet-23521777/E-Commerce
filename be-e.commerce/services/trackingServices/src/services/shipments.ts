@@ -17,6 +17,7 @@ import { LatLng, routePolyline } from "../geo/osrm";
 import { LegShape, legShape } from "../geo/shape";
 import { Edge } from "../routing/dijkstra";
 import { HubRef, matchHub } from "../routing/match";
+import { userProfile } from "../lookup/users";
 import { PlannedLeg, computeEta, planRoute } from "../routing/plan";
 import { sellerAddress } from "../lookup/seller";
 import { getGpsStore } from "../gps/store";
@@ -115,6 +116,8 @@ const toHubRef = (h: typeof hubs.$inferSelect): HubRef => ({
   country: h.country,
   provinceKeys: h.provinceKeys,
   handlingMin: h.handlingMin,
+  lat: h.lat,
+  lng: h.lng,
 });
 
 const loadHubs = async (db: Db | Tx) => (await db.select().from(hubs)).map((h) => ({ row: h, ref: toHubRef(h) }));
@@ -143,7 +146,10 @@ export const createShipmentForOrder = async (e: OrderProcessing): Promise<{ crea
   const all = await loadHubs(db);
   const refs = all.map((h) => h.ref);
   const pickup = matchHub([address], refs);
-  const delivery = matchHub([e.shipping.city, e.shipping.line1], refs, "HCM-Q7", { vnOnly: true });
+  const delivery = matchHub([e.shipping.city, e.shipping.line1], refs, "HCM-Q7", {
+    vnOnly: true,
+    near: pinOf(e.shipping) ?? undefined,
+  });
   const links = await db.select().from(hubLinks);
   const edges: Edge[] = links.map((l) => ({
     from: l.fromHubId,
@@ -512,6 +518,8 @@ export const listHubShipments = async (
   hub: { code: string; name: string };
   shipments: { orderId: string; status: string; nextActions: ScanType[] }[];
   shippers: string[];
+  /** The same shippers with name and email from user-service (null when unknown). */
+  shipperProfiles: { userId: string; name: string | null; email: string | null }[];
 } | null> => {
   const db = getDb();
   const [row] = await db
@@ -545,7 +553,14 @@ export const listHubShipments = async (
     .from(shippers)
     .where(eq(shippers.hubId, row.hubId))
     .orderBy(asc(shippers.userId));
-  return { hub: { code: row.code, name: row.name }, shipments: out, shippers: staffShippers.map((r) => r.userId) };
+  const ids = staffShippers.map((r) => r.userId);
+  const shipperProfiles = await Promise.all(
+    ids.map(async (id) => {
+      const p = await userProfile(id);
+      return { userId: id, name: p?.name ?? null, email: p?.email ?? null };
+    }),
+  );
+  return { hub: { code: row.code, name: row.name }, shipments: out, shippers: ids, shipperProfiles };
 };
 
 export const assignHubStaff = async (userId: string, hubCode: string): Promise<void> => {

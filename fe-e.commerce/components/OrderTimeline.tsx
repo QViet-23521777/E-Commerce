@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import { ArrowRight, Check, Circle, Plane, Ship, Truck, Home } from "lucide-react";
+import { eventPlace } from "@/lib/eventPlace";
 import { SCAN_LABEL, STATUS_LABEL, type TrackingLeg, type TrackingView } from "@/lib/tracking";
 
 const MODE_LABEL: Record<TrackingLeg["mode"], string> = {
@@ -194,7 +195,7 @@ export default function OrderTimeline({
               <li key={`${ev.occurredAt}-${ev.type}-${i}`} className="text-sm">
                 <p className="text-on-surface">
                   <span className="font-medium">{SCAN_LABEL[ev.type] ?? ev.type}</span>
-                  {ev.hubName && <span className="text-on-surface-variant"> · {ev.hubName}</span>}
+                  {eventPlace(ev) && <span className="text-on-surface-variant"> · {eventPlace(ev)}</span>}
                 </p>
                 <p className="text-xs text-on-surface-variant">
                   {fmt(ev.occurredAt)}
