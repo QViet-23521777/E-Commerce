@@ -20,6 +20,7 @@ import chatRoutes from "./routes/chat.route";
 import cartRoutes from "./routes/cart.route";
 import supportRoutes from "./routes/support.route";
 import trackingRoutes from "./routes/tracking.route";
+import mediaRoutes from "./routes/media.route";
 import { openapiSpec } from "./openapi";
 import { swaggerHtml } from "./utils/swaggerHtml";
 import adminRoutes from "./routes/admin.route";
@@ -89,6 +90,7 @@ export const createApp = () => {
   app.route("/api/cart", cartRoutes);
   app.route("/api/support", supportRoutes);
   app.route("/api/tracking", trackingRoutes);
+  app.route("/api/media", mediaRoutes);
 
   app.get("/openapi.json", (c) => c.json(openapiSpec));
   app.get("/docs", (c) =>

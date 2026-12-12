@@ -20,6 +20,7 @@ services:
       - support-service
       - realtime-service
       - tracking-service
+      - media-service
     networks:
       - ecommerce-net
     restart: on-failure
@@ -132,6 +133,30 @@ services:
     restart: on-failure
     volumes:
       - ./services/trackingServices/src:/app/src
+    command: npm run dev
+
+  media-service:
+    build:
+      context: ./services/mediaServices
+      target: dev
+    container_name: ecommerce-media-service
+    ports:
+      - "3012:3012"
+    env_file: ./services/mediaServices/.env.docker
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      kafka:
+        condition: service_started
+      chat-service:
+        condition: service_started
+    networks:
+      - ecommerce-net
+    restart: on-failure
+    volumes:
+      - ./services/mediaServices/src:/app/src
     command: npm run dev
 
   realtime-service:
