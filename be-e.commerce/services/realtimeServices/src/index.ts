@@ -5,6 +5,7 @@ import Redis from "ioredis";
 import { createAdapter } from "@socket.io/redis-adapter";
 import { loadConfig } from "./config";
 import { createSocketServer } from "./socket/server";
+import type { ActiveCall } from "./socket/signaling";
 import { startEventConsumer } from "./events/consumer";
 import { parseGpsMessage, deliverGps } from "./events/gps";
 
@@ -19,9 +20,21 @@ app.get("/health", (c) =>
 );
 
 const server = serve({ fetch: app.fetch.bind(app), port: cfg.port }) as http.Server;
-const io = createSocketServer(server, cfg);
-
 const pub = new Redis(cfg.redisUrl);
+
+/** The active-call record media-service keeps in Redis; null when missing or unreadable. */
+async function getActive(callId: string) {
+  const raw = await pub.get(`call:active:${callId}`);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw) as ActiveCall;
+  } catch {
+    return null;
+  }
+}
+
+const io = createSocketServer(server, cfg, getActive);
+
 const sub = pub.duplicate();
 pub.on("error", (err) => console.error("[realtime] redis pub:", err.message));
 sub.on("error", (err) => console.error("[realtime] redis sub:", err.message));
@@ -46,7 +59,7 @@ async function connectKafka(): Promise<void> {
   }
   try {
     stopConsumer = await startEventConsumer(io, cfg);
-    console.log(`[realtime] consuming ${cfg.chatTopic}, ${cfg.trackingTopic}, ${cfg.orderTopic}`);
+    console.log(`[realtime] consuming ${cfg.chatTopic}, ${cfg.trackingTopic}, ${cfg.orderTopic}, ${cfg.mediaTopic}`);
   } catch (err) {
     console.error(`[realtime] kafka unavailable, retrying in ${KAFKA_RETRY_MS / 1000}s:`, (err as Error).message);
     retryTimer = setTimeout(connectKafka, KAFKA_RETRY_MS);
