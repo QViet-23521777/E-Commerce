@@ -157,7 +157,12 @@ export async function acceptCall(userId: string, callId: string, socketId: strin
   if (!r.ok) return r;
   const row = r.value;
   const keys = getCallKeys();
-  const callerSocket = (await keys.getActive(row.id).catch(() => null))?.callerSocket ?? "";
+  const active = await keys.getActive(row.id).catch((e) => {
+    console.error("[media] getActive failed on accept:", e instanceof Error ? e.message : e);
+    return null;
+  });
+  const callerSocket = active?.callerSocket ?? "";
+  if (!callerSocket) console.warn(`[media] call ${row.id} accepted without a stored caller socket`);
   await bestEffort("setActive", () =>
     keys.setActive(row.id, { callerId: row.callerId, calleeId: row.calleeId, callerSocket, calleeSocket: socketId }),
   );

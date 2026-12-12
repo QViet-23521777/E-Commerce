@@ -1,5 +1,5 @@
 import "./helpers/db";
-import { after, before, beforeEach, describe, it } from "node:test";
+import { after, before, beforeEach, describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 import { sql } from "drizzle-orm";
 import { getDb } from "../db/client";
@@ -11,7 +11,9 @@ import {
   acceptCall,
   activeCallFor,
   cancelCall,
+  closeCall,
   endCall,
+  heartbeat,
   rejectCall,
   startCall,
 } from "../calls/service";
@@ -74,10 +76,15 @@ describe("startCall", () => {
   });
 
   it("lookup throws → 503", async () => {
+    mock.method(console, "error", () => {});
     setConversationLookup(async () => {
       throw new Error("down");
     });
-    fail(await startCall("b", "c1", "sock"), 503);
+    try {
+      fail(await startCall("b", "c1", "sock"), 503);
+    } finally {
+      mock.restoreAll();
+    }
   });
 
   it("calling yourself → 400; bad socket id → 400", async () => {
@@ -98,6 +105,7 @@ describe("startCall", () => {
     assert.equal(rows.rows.length, 1);
     assert.equal(rows.rows[0].id, first.id);
     assert.equal(rows.rows[0].status, "ringing");
+    assert.equal(events.filter((e) => e.type === "call.ringing").length, 1);
   });
 });
 
@@ -177,11 +185,33 @@ describe("transitions", () => {
   });
 
   it("a failing publisher does not fail the operation", async () => {
+    mock.method(console, "error", () => {});
     setMediaEventPublisher(async () => {
       throw new Error("kafka down");
     });
-    const c = ok(await startCall("b", "c1", "sock-b"));
-    ok(await cancelCall("b", c.id));
+    try {
+      const c = ok(await startCall("b", "c1", "sock-b"));
+      ok(await cancelCall("b", c.id));
+    } finally {
+      mock.restoreAll();
+    }
+  });
+
+  it("heartbeat on accepted call → ok, on ringing → 409, by outsider → 404", async () => {
+    const c = await ringing();
+    fail(await heartbeat("b", c.id), 409);
+    ok(await acceptCall("s", c.id, "sock-s"));
+    ok(await heartbeat("b", c.id));
+    fail(await heartbeat("x", c.id), 404);
+  });
+
+  it("closeCall on an already-ended row returns false and publishes nothing", async () => {
+    const c = await ringing();
+    ok(await acceptCall("s", c.id, "sock-s"));
+    ok(await endCall("b", c.id));
+    const before = events.length;
+    assert.equal(await closeCall({ id: c.id, status: "accepted" } as Parameters<typeof closeCall>[0], "ended", "stale"), false);
+    assert.equal(events.length, before);
   });
 });
 

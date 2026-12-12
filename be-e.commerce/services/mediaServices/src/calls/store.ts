@@ -80,6 +80,10 @@ export class MemoryCallKeys implements CallKeys {
   async alive(callId: string, userId: string) {
     return this.has(beatKey(callId, userId));
   }
+  /** Test hook: lapse one heartbeat as if its TTL ran out. */
+  expire(callId: string, userId: string) {
+    this.data.delete(beatKey(callId, userId));
+  }
 }
 
 let current: CallKeys = new MemoryCallKeys();
