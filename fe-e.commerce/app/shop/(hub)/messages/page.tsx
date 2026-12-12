@@ -16,6 +16,9 @@ import {
   chatTimeLabel,
   mergeMessages,
 } from "@/lib/chat";
+import { CallButton } from "@/components/call/CallButton";
+import { CallMessage } from "@/components/call/CallMessage";
+import { useCallControls } from "@/components/call/CallProvider";
 import { useSocketConnected, useSocketEvent } from "@/lib/socket";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
@@ -122,6 +125,7 @@ export default function ShopMessagesPage() {
     }
   }
 
+  const { call } = useCallControls();
   const active = conversations.find((c) => c.id === activeId) ?? null;
   const filtered = conversations.filter((c) =>
     c.otherName.toLowerCase().includes(search.toLowerCase()),
@@ -235,7 +239,8 @@ export default function ShopMessagesPage() {
                 <div className="w-8 h-8 rounded-full bg-primary-container flex items-center justify-center text-[11px] font-bold text-deep-navy shrink-0">
                   {chatInitials(active.otherName)}
                 </div>
-                <p className="text-sm font-bold text-white truncate">{active.otherName}</p>
+                <p className="text-sm font-bold text-white truncate flex-1">{active.otherName}</p>
+                <CallButton conversationId={activeId} className="text-primary-container/70 hover:text-primary-container" />
               </div>
 
               {/* Messages */}
@@ -249,6 +254,16 @@ export default function ShopMessagesPage() {
                 ) : (
                   <AnimatePresence initial={false}>
                     {messages.map((msg) => {
+                      if (msg.kind === "call") {
+                        return (
+                          <CallMessage
+                            key={msg.id}
+                            message={msg}
+                            perspective="shop"
+                            onCallBack={() => activeId && call(activeId)}
+                          />
+                        );
+                      }
                       const mine = msg.senderRole === "shop";
                       return (
                         <motion.div

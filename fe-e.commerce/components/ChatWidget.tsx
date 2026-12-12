@@ -20,6 +20,9 @@ import {
   chatTimeLabel,
   mergeMessages,
 } from "@/lib/chat";
+import { CallButton } from "@/components/call/CallButton";
+import { CallMessage } from "@/components/call/CallMessage";
+import { useCallControls } from "@/components/call/CallProvider";
 import { useSocketConnected, useSocketEvent } from "@/lib/socket";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
@@ -41,6 +44,7 @@ export default function ChatWidget() {
   activeIdRef.current = activeId;
   const userIdRef = useRef<string | null>(currentUserId());
 
+  const { call } = useCallControls();
   const active = conversations.find((c) => c.id === activeId) ?? null;
   const perspective = active?.perspective ?? "buyer";
   const headerName = active?.otherName ?? draft?.shopName ?? "Shop Chat";
@@ -251,12 +255,17 @@ export default function ChatWidget() {
                   </p>
                 </div>
               </div>
-              <button
-                onClick={() => setOpen(false)}
-                className="text-white/50 hover:text-white transition-colors p-1"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-1">
+                {showThread && (
+                  <CallButton conversationId={activeId} className="text-white/50 hover:text-white" />
+                )}
+                <button
+                  onClick={() => setOpen(false)}
+                  className="text-white/50 hover:text-white transition-colors p-1"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
             </div>
 
             {/* Body */}
@@ -376,6 +385,16 @@ export default function ChatWidget() {
                       )}
                       <AnimatePresence initial={false}>
                         {messages.map((msg) => {
+                          if (msg.kind === "call") {
+                            return (
+                              <CallMessage
+                                key={msg.id}
+                                message={msg}
+                                perspective={perspective}
+                                onCallBack={() => activeId && call(activeId)}
+                              />
+                            );
+                          }
                           const mine = msg.senderRole === perspective;
                           return (
                             <motion.div

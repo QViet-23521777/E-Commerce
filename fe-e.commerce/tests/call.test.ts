@@ -7,6 +7,7 @@ import {
   callReducer,
   toCallInfo,
 } from "../lib/callState.ts";
+import { callMessageLabel } from "../lib/callLabel.ts";
 
 const CALL: CallInfo = { id: "c1", conversationId: "conv1", peerId: "u2", peerName: "Bình" };
 const OTHER: CallInfo = { id: "c2", conversationId: "conv2", peerId: "u3", peerName: "Chi" };
@@ -143,4 +144,20 @@ test("VIDEO_CONSTRAINTS has max 1280x720 and 30fps", () => {
     height: { ideal: 720, max: 720 },
     frameRate: { max: 30 },
   });
+});
+
+test("callMessageLabel missed/rejected/cancelled", () => {
+  assert.equal(callMessageLabel("missed", null), "Cuộc gọi nhỡ");
+  assert.equal(callMessageLabel("rejected", null), "Cuộc gọi bị từ chối");
+  assert.equal(callMessageLabel("cancelled", null), "Cuộc gọi đã huỷ");
+});
+
+test("callMessageLabel ended 45 s", () => {
+  assert.equal(callMessageLabel("ended", 45), "Cuộc gọi video · 45 giây");
+  assert.equal(callMessageLabel("ended", null), "Cuộc gọi video · 0 giây");
+});
+
+test("callMessageLabel ended 125 s", () => {
+  assert.equal(callMessageLabel("ended", 125), "Cuộc gọi video · 2 phút");
+  assert.equal(callMessageLabel("ended", 60), "Cuộc gọi video · 1 phút");
 });

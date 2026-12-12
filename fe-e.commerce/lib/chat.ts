@@ -1,6 +1,8 @@
 import { apiRequest } from "./api";
 import { getUser } from "./auth";
 
+export { callMessageLabel } from "./callLabel";
+
 export type ChatPerspective = "buyer" | "shop";
 
 export type ChatProductRef = {
@@ -27,6 +29,8 @@ export type ChatMessage = {
   senderRole: ChatPerspective;
   text: string;
   productRef?: ChatProductRef;
+  kind?: "text" | "call";
+  call?: { status: string; durationSec: number | null };
   createdAt: string;
 };
 

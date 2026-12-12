@@ -4,6 +4,7 @@ import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Send, Paperclip, Search, ArrowLeft, Smile, Package, MoreHorizontal } from "lucide-react";
 import Link from "next/link";
+import { CallButton } from "@/components/call/CallButton";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
@@ -353,6 +354,8 @@ export default function ChatPage() {
                   >
                     <Package className="w-3 h-3" /> Orders
                   </Link>
+                  {/* Mock conversations have no real id yet, so the call button stays disabled. */}
+                  <CallButton conversationId={null} className="text-on-surface-variant hover:text-on-surface" />
                   <button className="text-on-surface-variant hover:text-on-surface transition-colors duration-150">
                     <MoreHorizontal className="w-5 h-5" />
                   </button>
