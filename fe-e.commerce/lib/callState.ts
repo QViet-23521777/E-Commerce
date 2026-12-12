@@ -5,7 +5,7 @@
 export type CallInfo = { id: string; conversationId: string; peerId: string; peerName: string };
 
 export type CallState =
-  | { phase: "idle"; notice?: string }
+  | { phase: "idle"; notice?: string; endedId?: string } // endedId = a call this tab saw end
   | { phase: "outgoing"; call: CallInfo; owner: boolean } // owner = this tab placed it
   | { phase: "incoming"; call: CallInfo }
   | { phase: "connecting" | "in-call"; call: CallInfo; role: "caller" | "callee"; since?: number };
@@ -55,6 +55,26 @@ function endNotice(s: CallState, status: string): string | undefined {
   return undefined;
 }
 
+/** Ring watchdog: how long a tab may sit on outgoing/incoming (server ring 30 s + 5 s sweep + slack). */
+export const RING_WATCHDOG_MS = 40_000;
+
+/** True when the server no longer has this call ringing, so the tab must give up on it. */
+export function ringIsStale(s: CallState, active: { id: string; status: string } | null): boolean {
+  if (s.phase !== "outgoing" && s.phase !== "incoming") return false;
+  return !active || active.id !== s.call.id || active.status !== "ringing";
+}
+
+/** A heartbeat answered 404/409: the server already closed the call. */
+export const callIsGone = (status: number | undefined): boolean => status === 404 || status === 409;
+
+/** Vietnamese copy for a failed call request; the server's own text is never shown. */
+export function callErrorText(status: number | undefined): string {
+  if (status === 409) return "Người này đang bận";
+  if (status === 403) return "Bạn không thể gọi trong cuộc trò chuyện này";
+  if (status === 404) return "Cuộc gọi không còn tồn tại";
+  return "Không gọi được, vui lòng thử lại";
+}
+
 const idle = (notice?: string): CallState => (notice ? { phase: "idle", notice } : { phase: "idle" });
 
 export function callReducer(s: CallState, a: CallAction): CallState {
@@ -62,15 +82,16 @@ export function callReducer(s: CallState, a: CallAction): CallState {
     case "dial":
       // The server echoes call:ringing to every caller tab, this one included;
       // if that echo won the race, claim the call now.
+      if (s.phase === "idle" && s.endedId === a.call.id) return s; // already ended: its echo came first
       if (s.phase === "idle" || (s.phase === "outgoing" && s.call.id === a.call.id)) {
         return { phase: "outgoing", call: a.call, owner: true };
       }
       return s;
     case "ringingElsewhere":
-      if (s.phase === "idle") return { phase: "outgoing", call: a.call, owner: false };
+      if (s.phase === "idle" && s.endedId !== a.call.id) return { phase: "outgoing", call: a.call, owner: false };
       return s;
     case "incoming":
-      if (s.phase === "idle") return { phase: "incoming", call: a.call };
+      if (s.phase === "idle" && s.endedId !== a.call.id) return { phase: "incoming", call: a.call };
       return s; // one call at a time
     case "accepted":
       if (s.phase === "outgoing" && s.call.id === a.callId) {
@@ -89,6 +110,7 @@ export function callReducer(s: CallState, a: CallAction): CallState {
       return s;
     case "ended":
       if (s.phase !== "idle" && s.call.id === a.callId) return idle(endNotice(s, a.status));
+      if (s.phase === "idle") return { phase: "idle", endedId: a.callId }; // remember it, so a late dial is ignored
       return s;
     case "fail":
       return idle(a.notice);

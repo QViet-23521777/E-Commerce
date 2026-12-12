@@ -4,7 +4,11 @@ import {
   type CallInfo,
   type CallState,
   VIDEO_CONSTRAINTS,
+  RING_WATCHDOG_MS,
+  callErrorText,
+  callIsGone,
   callReducer,
+  ringIsStale,
   toCallInfo,
 } from "../lib/callState.ts";
 import { callMessageLabel } from "../lib/callLabel.ts";
@@ -98,7 +102,10 @@ test("ended missed while still ringing on the callee side → 'Cuộc gọi nh�
 
 test("ended for another call id → unchanged", () => {
   assert.equal(callReducer(IN_CALL, { type: "ended", callId: "c2", status: "ended" }), IN_CALL);
-  assert.equal(callReducer(IDLE, { type: "ended", callId: "c1", status: "ended" }), IDLE);
+  assert.deepEqual(callReducer(IDLE, { type: "ended", callId: "c1", status: "ended" }), {
+    phase: "idle",
+    endedId: "c1",
+  });
 });
 
 test("incoming from idle rings; while busy it is ignored (one call at a time)", () => {
@@ -160,4 +167,42 @@ test("callMessageLabel ended 45 s", () => {
 test("callMessageLabel ended 125 s", () => {
   assert.equal(callMessageLabel("ended", 125), "Cuộc gọi video · 2 phút");
   assert.equal(callMessageLabel("ended", 60), "Cuộc gọi video · 1 phút");
+});
+
+test("ended before dial: the late dial and later ring events for that call are ignored", () => {
+  const after = callReducer({ phase: "idle" }, { type: "ended", callId: "c1", status: "missed" });
+  assert.deepEqual(after, { phase: "idle", endedId: "c1" });
+  assert.equal(callReducer(after, { type: "dial", call: CALL }), after);
+  assert.equal(callReducer(after, { type: "incoming", call: CALL }), after);
+  assert.equal(callReducer(after, { type: "ringingElsewhere", call: CALL }), after);
+  // a different call is still accepted
+  const other = { ...CALL, id: "c2" };
+  assert.equal(callReducer(after, { type: "dial", call: other }).phase, "outgoing");
+});
+
+test("ringIsStale: only outgoing/incoming, and only when the server dropped the call", () => {
+  const out: CallState = { phase: "outgoing", call: CALL, owner: true };
+  const inc: CallState = { phase: "incoming", call: CALL };
+  assert.equal(ringIsStale(out, null), true);
+  assert.equal(ringIsStale(inc, { id: "other", status: "ringing" }), true);
+  assert.equal(ringIsStale(inc, { id: "c1", status: "missed" }), true);
+  assert.equal(ringIsStale(out, { id: "c1", status: "ringing" }), false);
+  assert.equal(ringIsStale({ phase: "idle" }, null), false);
+  assert.equal(ringIsStale({ phase: "in-call", call: CALL, role: "caller" }, null), false);
+  assert.ok(RING_WATCHDOG_MS > 35_000);
+});
+
+test("callIsGone: heartbeat 404/409 mean the server ended the call", () => {
+  assert.equal(callIsGone(404), true);
+  assert.equal(callIsGone(409), true);
+  assert.equal(callIsGone(401), false);
+  assert.equal(callIsGone(undefined), false);
+});
+
+test("callErrorText maps statuses to Vietnamese copy", () => {
+  assert.equal(callErrorText(409), "Người này đang bận");
+  assert.equal(callErrorText(403), "Bạn không thể gọi trong cuộc trò chuyện này");
+  assert.equal(callErrorText(404), "Cuộc gọi không còn tồn tại");
+  assert.equal(callErrorText(500), "Không gọi được, vui lòng thử lại");
+  assert.equal(callErrorText(undefined), "Không gọi được, vui lòng thử lại");
 });

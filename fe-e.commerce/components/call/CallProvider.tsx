@@ -6,9 +6,13 @@ import {
   type CallApiError,
   type CallInfo,
   type CallState,
+  RING_WATCHDOG_MS,
   VIDEO_CONSTRAINTS,
   acceptCall,
+  callErrorText,
+  callIsGone,
   callReducer,
+  ringIsStale,
   cancelCall,
   endCall,
   getActiveCall,
@@ -18,6 +22,7 @@ import {
   startCall,
   toCallInfo,
 } from "@/lib/call";
+import { subscribeAuth } from "@/lib/auth";
 import { currentUserId } from "@/lib/chat";
 import { getSocket, useSocketConnected, useSocketEvent } from "@/lib/socket";
 import { type Peer, type Signal, type SignalKind, createPeer } from "./peer";
@@ -32,7 +37,6 @@ const FALLBACK_ICE: RTCIceServer[] = [
 ];
 
 const NO_MEDIA = "Cần cho phép camera và micro";
-const BUSY = "Người này đang bận";
 const NO_CONNECTION = "Không kết nối được";
 const LOST = "Mất kết nối";
 
@@ -54,7 +58,7 @@ type Relayed = { callId: string; data: unknown };
 
 const media = () => navigator.mediaDevices.getUserMedia({ ...VIDEO_CONSTRAINTS, audio: true });
 const stopStream = (s: MediaStream | null) => s?.getTracks().forEach((t) => t.stop());
-const errorText = (e: unknown) => (e as CallApiError)?.message || NO_CONNECTION;
+const errorText = (e: unknown) => callErrorText((e as CallApiError)?.status);
 
 /** The call this tab is on (any phase but idle), or null. */
 const liveCall = (s: CallState): CallInfo | null => (s.phase === "idle" ? null : s.call);
@@ -84,6 +88,7 @@ export default function CallProvider({ children }: { children: React.ReactNode }
     disconnect?: ReturnType<typeof setTimeout>;
     heartbeat?: ReturnType<typeof setInterval>;
     notice?: ReturnType<typeof setTimeout>;
+    ring?: ReturnType<typeof setTimeout>;
   }>({});
 
   const clearCallTimers = () => {
@@ -91,7 +96,8 @@ export default function CallProvider({ children }: { children: React.ReactNode }
     clearTimeout(t.connect);
     clearTimeout(t.disconnect);
     clearInterval(t.heartbeat);
-    t.connect = t.disconnect = t.heartbeat = undefined;
+    clearTimeout(t.ring);
+    t.connect = t.disconnect = t.heartbeat = t.ring = undefined;
   };
 
   const teardown = () => {
@@ -113,12 +119,36 @@ export default function CallProvider({ children }: { children: React.ReactNode }
     timers.current.notice = setTimeout(() => setNotice(null), NOTICE_MS);
   };
 
+  /** If no call:ended/accepted shows up, ask the server whether the call still rings. */
+  const watchRing = (id: string) => {
+    timers.current.ring = setTimeout(() => {
+      void (async () => {
+        const s = stateRef.current;
+        if (!isOn(id)) return;
+        let view;
+        try {
+          view = await getActiveCall();
+        } catch {
+          return;
+        }
+        const now = stateRef.current;
+        if (!isOn(id) || !ringIsStale(now, view)) return;
+        const owner = now.phase === "outgoing" && now.owner;
+        apply({ type: "ended", callId: id, status: "missed" });
+        if (owner || s.phase === "outgoing") void cancelCall(id).catch(() => {});
+      })();
+    }, RING_WATCHDOG_MS);
+  };
+
   const apply = (a: CallAction) => {
     const prev = stateRef.current;
     const next = callReducer(prev, a);
     if (next === prev) return;
     stateRef.current = next;
     setState(next);
+    clearTimeout(timers.current.ring);
+    timers.current.ring = undefined;
+    if (next.phase === "outgoing" || next.phase === "incoming") watchRing(next.call.id);
     if (next.phase === "idle") {
       teardown();
       if (next.notice) showNotice(next.notice);
@@ -127,7 +157,13 @@ export default function CallProvider({ children }: { children: React.ReactNode }
     } else if (next.phase === "in-call" && prev.phase === "connecting") {
       clearTimeout(timers.current.connect);
       const id = next.call.id;
-      timers.current.heartbeat = setInterval(() => void heartbeat(id).catch(() => {}), HEARTBEAT_MS);
+      timers.current.heartbeat = setInterval(
+        () =>
+          void heartbeat(id).catch((e: CallApiError) => {
+            if (callIsGone(e?.status)) apply({ type: "ended", callId: id, status: "ended" });
+          }),
+        HEARTBEAT_MS,
+      );
     }
   };
 
@@ -223,7 +259,7 @@ export default function CallProvider({ children }: { children: React.ReactNode }
         view = await startCall(conversationId, socketId);
       } catch (e) {
         stopStream(stream);
-        notifyIfIdle((e as CallApiError)?.status === 409 ? BUSY : errorText(e));
+        notifyIfIdle(errorText(e));
         return;
       }
       apply({ type: "dial", call: toCallInfo(view, currentUserId()) });
@@ -365,16 +401,30 @@ export default function CallProvider({ children }: { children: React.ReactNode }
     })();
   });
 
+  // Sign-out or an account switch ends this tab's call: no camera, no ringtone
+  // for the previous user. The request is best effort (the token may be gone).
   useEffect(() => {
+    let user = currentUserId();
     const t = timers.current;
+    const unsubscribe = subscribeAuth(() => {
+      const now = currentUserId();
+      if (now === user) return;
+      user = now;
+      const s = stateRef.current;
+      if (s.phase === "idle") return;
+      const id = s.call.id;
+      const request =
+        s.phase === "incoming" ? rejectCall : s.phase === "outgoing" ? cancelCall : endCall;
+      apply({ type: "reset" });
+      void request(id).catch(() => {});
+    });
     return () => {
+      unsubscribe();
       clearTimeout(t.notice);
-      clearTimeout(t.connect);
-      clearTimeout(t.disconnect);
-      clearInterval(t.heartbeat);
-      peerRef.current?.close();
-      stopStream(streamRef.current);
+      teardown();
     };
+    // apply/teardown only touch refs and state setters
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const controls: CallControls = {
