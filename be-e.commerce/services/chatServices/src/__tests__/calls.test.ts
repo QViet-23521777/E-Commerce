@@ -107,6 +107,21 @@ test("call.ringing is ignored; unknown or non-UUID conversation gives null", asy
   assert.equal(await recordCall(evt({ conversationId: "nope" })), null);
   await handleMediaEvent(Buffer.from("{not json"));
   await handleMediaEvent(null);
+  assert.equal(captured.length, 0);
+});
+
+test("a caller outside the conversation records nothing", async () => {
+  assert.equal(await recordCall(evt({ callerId: "intruder" })), null);
+  await handleMediaEvent(Buffer.from(JSON.stringify(evt({ callerId: "intruder" }))));
+  assert.equal(captured.length, 0);
+  const list = await listMessages("b1", convId);
+  assert.equal(list.ok && list.messages.length, 1);
+});
+
+test("a malformed durationSec on call.ended is stored as null without throwing", async () => {
+  const r = await recordCall(evt({ type: "call.ended", status: "ended", durationSec: "abc" as never }));
+  assert.ok(r);
+  assert.deepEqual(r.message.call, { status: "ended", durationSec: null });
 });
 
 test("published message.created for a call carries kind call and call.status", async () => {

@@ -363,7 +363,12 @@ export type RecordCallResult = {
 export const recordCall = guardDb(async (e: MediaEvent): Promise<RecordCallResult> => {
   const status = FINAL_STATUS[e.type];
   if (!status || !isUuid(e.conversationId)) return null;
-  const durationSec = status === "ended" ? (e.durationSec ?? 0) : null;
+  // A malformed duration must not make this a poison message: use it only when a non-negative integer.
+  const rawDuration: unknown = e.durationSec;
+  const durationSec =
+    status === "ended" && Number.isInteger(rawDuration) && (rawDuration as number) >= 0
+      ? (rawDuration as number)
+      : null;
   const summary = callSummary(status, durationSec);
 
   return getDb().transaction(async (tx): Promise<RecordCallResult> => {
@@ -375,7 +380,11 @@ export const recordCall = guardDb(async (e: MediaEvent): Promise<RecordCallResul
       .where(eq(conversations.id, e.conversationId))
       .for("update");
     if (!conv) return null;
-    const senderRole: SenderRole = conv.buyerId === e.callerId ? "buyer" : "shop";
+    const senderRole = sideOf(conv, e.callerId);
+    if (!senderRole) {
+      console.warn(`[chat] call ${e.callId}: caller is not in conversation ${conv.id}; skipped`);
+      return null;
+    }
     const recipientId = senderRole === "buyer" ? conv.shopId : conv.buyerId;
 
     const [row] = await tx
