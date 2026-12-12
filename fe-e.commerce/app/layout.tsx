@@ -3,6 +3,7 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import ChatWidget from "@/components/ChatWidget";
 import SocketProvider from "@/components/SocketProvider";
+import CallProvider from "@/components/call/CallProvider";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -36,8 +37,10 @@ export default function RootLayout({
         className={`${inter.variable} ${inter.className} antialiased bg-background text-on-surface`}
       >
         <SocketProvider>
-          {children}
-          <ChatWidget />
+          <CallProvider>
+            {children}
+            <ChatWidget />
+          </CallProvider>
         </SocketProvider>
       </body>
     </html>

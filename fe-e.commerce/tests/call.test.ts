@@ -1,0 +1,146 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  type CallInfo,
+  type CallState,
+  VIDEO_CONSTRAINTS,
+  callReducer,
+  toCallInfo,
+} from "../lib/callState.ts";
+
+const CALL: CallInfo = { id: "c1", conversationId: "conv1", peerId: "u2", peerName: "Bình" };
+const OTHER: CallInfo = { id: "c2", conversationId: "conv2", peerId: "u3", peerName: "Chi" };
+const IDLE: CallState = { phase: "idle" };
+const OUT_OWNED: CallState = { phase: "outgoing", call: CALL, owner: true };
+const OUT_ELSEWHERE: CallState = { phase: "outgoing", call: CALL, owner: false };
+const INCOMING: CallState = { phase: "incoming", call: CALL };
+const CONNECTING: CallState = { phase: "connecting", call: CALL, role: "caller" };
+const IN_CALL: CallState = { phase: "in-call", call: CALL, role: "callee", since: 1000 };
+
+const accepted = (mySocket: string) =>
+  ({ type: "accepted", callId: "c1", mySocket, callerSocket: "sA", calleeSocket: "sB" }) as const;
+
+test("dial from idle places an outgoing call owned by this tab", () => {
+  assert.deepEqual(callReducer(IDLE, { type: "dial", call: CALL }), OUT_OWNED);
+});
+
+test("dial claims ownership when this tab's own ringing echo arrived first", () => {
+  assert.deepEqual(callReducer(OUT_ELSEWHERE, { type: "dial", call: CALL }), OUT_OWNED);
+});
+
+test("accepted on the caller socket while outgoing → connecting as caller", () => {
+  assert.deepEqual(callReducer(OUT_OWNED, accepted("sA")), {
+    phase: "connecting",
+    call: CALL,
+    role: "caller",
+  });
+});
+
+test("accepted on the callee socket while incoming → connecting as callee", () => {
+  assert.deepEqual(callReducer(INCOMING, accepted("sB")), {
+    phase: "connecting",
+    call: CALL,
+    role: "callee",
+  });
+});
+
+test("accepted on another device while incoming → idle with a notice", () => {
+  assert.deepEqual(callReducer(INCOMING, accepted("sX")), {
+    phase: "idle",
+    notice: "Đã nghe ở thiết bị khác",
+  });
+});
+
+test("accepted for an outgoing call this tab does not own → idle", () => {
+  assert.deepEqual(callReducer(OUT_ELSEWHERE, accepted("sX")), { phase: "idle" });
+});
+
+test("accepted for another call id → unchanged", () => {
+  const a = { ...accepted("sB"), callId: "c9" };
+  assert.equal(callReducer(INCOMING, a), INCOMING);
+  assert.equal(callReducer(OUT_OWNED, a), OUT_OWNED);
+});
+
+test("connected moves connecting → in-call with the start time", () => {
+  assert.deepEqual(callReducer(CONNECTING, { type: "connected", at: 5000 }), {
+    phase: "in-call",
+    call: CALL,
+    role: "caller",
+    since: 5000,
+  });
+  assert.equal(callReducer(IN_CALL, { type: "connected", at: 9000 }), IN_CALL);
+});
+
+test("ended for the current call → idle with the matching notice", () => {
+  assert.deepEqual(callReducer(OUT_OWNED, { type: "ended", callId: "c1", status: "missed" }), {
+    phase: "idle",
+    notice: "Không ai nghe máy",
+  });
+  assert.deepEqual(callReducer(OUT_OWNED, { type: "ended", callId: "c1", status: "rejected" }), {
+    phase: "idle",
+    notice: "Cuộc gọi bị từ chối",
+  });
+  assert.deepEqual(callReducer(IN_CALL, { type: "ended", callId: "c1", status: "ended" }), {
+    phase: "idle",
+  });
+  assert.deepEqual(callReducer(INCOMING, { type: "ended", callId: "c1", status: "cancelled" }), {
+    phase: "idle",
+  });
+});
+
+test("ended missed while still ringing on the callee side → 'Cuộc gọi nhỡ'", () => {
+  assert.deepEqual(callReducer(INCOMING, { type: "ended", callId: "c1", status: "missed" }), {
+    phase: "idle",
+    notice: "Cuộc gọi nhỡ",
+  });
+});
+
+test("ended for another call id → unchanged", () => {
+  assert.equal(callReducer(IN_CALL, { type: "ended", callId: "c2", status: "ended" }), IN_CALL);
+  assert.equal(callReducer(IDLE, { type: "ended", callId: "c1", status: "ended" }), IDLE);
+});
+
+test("incoming from idle rings; while busy it is ignored (one call at a time)", () => {
+  assert.deepEqual(callReducer(IDLE, { type: "incoming", call: CALL }), INCOMING);
+  for (const s of [OUT_OWNED, INCOMING, CONNECTING, IN_CALL]) {
+    assert.equal(callReducer(s, { type: "incoming", call: OTHER }), s);
+  }
+});
+
+test("ringingElsewhere for the call this tab is dialing → unchanged", () => {
+  assert.equal(callReducer(OUT_OWNED, { type: "ringingElsewhere", call: CALL }), OUT_OWNED);
+});
+
+test("ringingElsewhere from idle → outgoing not owned", () => {
+  assert.deepEqual(callReducer(IDLE, { type: "ringingElsewhere", call: CALL }), OUT_ELSEWHERE);
+  assert.equal(callReducer(IN_CALL, { type: "ringingElsewhere", call: OTHER }), IN_CALL);
+});
+
+test("fail and reset return to idle", () => {
+  assert.deepEqual(callReducer(CONNECTING, { type: "fail", notice: "Không kết nối được" }), {
+    phase: "idle",
+    notice: "Không kết nối được",
+  });
+  assert.deepEqual(callReducer(IN_CALL, { type: "reset" }), { phase: "idle" });
+});
+
+test("toCallInfo picks the other party as the peer", () => {
+  const view = {
+    id: "c1",
+    conversationId: "conv1",
+    callerId: "u1",
+    calleeId: "u2",
+    callerName: "An",
+    calleeName: "Bình",
+  };
+  assert.deepEqual(toCallInfo(view, "u1"), CALL);
+  assert.deepEqual(toCallInfo(view, "u2"), { ...CALL, peerId: "u1", peerName: "An" });
+});
+
+test("VIDEO_CONSTRAINTS has max 1280x720 and 30fps", () => {
+  assert.deepEqual(VIDEO_CONSTRAINTS.video, {
+    width: { ideal: 1280, max: 1280 },
+    height: { ideal: 720, max: 720 },
+    frameRate: { max: 30 },
+  });
+});
