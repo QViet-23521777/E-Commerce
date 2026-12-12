@@ -17,3 +17,5 @@ CREATE DATABASE support;
 CREATE DATABASE support_test;
 CREATE DATABASE tracking;
 CREATE DATABASE tracking_test;
+CREATE DATABASE media;
+CREATE DATABASE media_test;
