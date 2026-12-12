@@ -21,6 +21,7 @@ export type ProductRef = {
 };
 
 const SENDER_ROLES = ["buyer", "shop"] as const;
+const MESSAGE_KINDS = ["text", "call"] as const;
 
 const id = () => uuid("id").primaryKey().default(sql`uuidv7()`);
 const timestamps = () => ({
@@ -75,10 +76,17 @@ export const messages = pgTable(
     productRefName: text("product_ref_name"),
     productRefImage: text("product_ref_image"),
     productRefPrice: bigint("product_ref_price", { mode: "number" }),
+    kind: text("kind", { enum: MESSAGE_KINDS }).notNull().default("text"),
+    // media-service call id; unique so a redelivered call event inserts once.
+    callId: text("call_id"),
+    callStatus: text("call_status"),
+    callDurationSec: integer("call_duration_sec"),
     ...timestamps(),
   },
   (t) => [
     index("messages_conversation_id_idx").on(t.conversationId, t.id),
+    unique("messages_call_id_unique").on(t.callId),
+    check("messages_kind_valid", sql`${t.kind} in ('text', 'call')`),
     check("messages_sender_role_valid", sql`${t.senderRole} in ('buyer', 'shop')`),
     check(
       "messages_product_ref_price_nonneg",

@@ -11,6 +11,8 @@ export type ChatEvent = {
     id: string;
     senderRole: "buyer" | "shop";
     text: string;
+    kind?: "text" | "call";
+    call?: { status: string; durationSec: number | null };
     productRef?: unknown;
     createdAt: string;
   };

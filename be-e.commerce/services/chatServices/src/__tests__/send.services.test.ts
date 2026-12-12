@@ -49,6 +49,7 @@ test("a buyer starts a conversation with a shop", async () => {
     id: r.message.id,
     senderRole: "buyer",
     text: "hi",
+    kind: "text",
     productRef: undefined,
     createdAt: r.message.createdAt,
   });

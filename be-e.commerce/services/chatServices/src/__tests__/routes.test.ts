@@ -30,6 +30,7 @@ test("send, list and read keep the response shape", async () => {
     "id",
     "senderRole",
     "text",
+    "kind",
     "productRef",
     "createdAt",
   ]);
@@ -45,14 +46,15 @@ test("send, list and read keep the response shape", async () => {
     "id",
     "senderRole",
     "text",
+    "kind",
     "createdAt",
   ]);
 
   const list = await app.request(`/api/chat/conversations/${id}/messages`, { headers: as("s1") });
   const { data } = await list.json();
   assert.equal(data.length, 2);
-  assert.deepEqual(Object.keys(data[0]), ["id", "senderRole", "text", "productRef", "createdAt"]);
-  assert.deepEqual(Object.keys(data[1]), ["id", "senderRole", "text", "createdAt"]);
+  assert.deepEqual(Object.keys(data[0]), ["id", "senderRole", "text", "kind", "productRef", "createdAt"]);
+  assert.deepEqual(Object.keys(data[1]), ["id", "senderRole", "text", "kind", "createdAt"]);
 
   const read = await app.request(`/api/chat/conversations/${id}/read`, {
     method: "POST",

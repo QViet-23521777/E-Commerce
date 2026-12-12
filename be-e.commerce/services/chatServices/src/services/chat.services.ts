@@ -3,6 +3,7 @@ import { getDb } from "../db/client";
 import { conversations, messages, ProductRef, SenderRole } from "../db/schema";
 import { guardDb, hasNul, isUuid } from "../db/pgErrors";
 import { isStorableText } from "../utils/text";
+import type { MediaEvent } from "../events/consumer";
 
 // Optional display string: absent is fine, otherwise a string without NUL
 // (Postgres text rejects NUL; a number or object is not a name — T7).
@@ -29,6 +30,8 @@ export type MessageView = {
   id: string;
   senderRole: SenderRole;
   text: string;
+  kind: "text" | "call";
+  call?: { status: string; durationSec: number | null };
   productRef?: IProductRef;
   createdAt: Date;
 };
@@ -47,6 +50,8 @@ const toMessageView = (m: MessageRow): MessageView => ({
   id: m.id,
   senderRole: m.senderRole,
   text: m.text,
+  kind: m.kind,
+  ...(m.kind === "call" && { call: { status: m.callStatus ?? "", durationSec: m.callDurationSec } }),
   productRef:
     m.productRefProductId !== null
       ? {
@@ -306,4 +311,105 @@ export const markRead = guardDb(async (userId: string, conversationId: string): 
     .set(side === "buyer" ? { unreadBuyer: 0 } : { unreadShop: 0 })
     .where(eq(conversations.id, conv.id));
   return { ok: true };
+});
+
+/** The conversation's participants for media-service, or null (also for a non-UUID id). */
+export const getConversationParties = guardDb(async (id: string) => {
+  if (!isUuid(id)) return null;
+  const conv = await findConversation(id);
+  if (!conv) return null;
+  return {
+    buyerId: conv.buyerId,
+    shopId: conv.shopId,
+    buyerName: conv.buyerName,
+    shopName: conv.shopName,
+  };
+});
+
+/** The preview / chat-bubble text for a finished call. */
+export const callSummary = (status: string, durationSec: number | null): string => {
+  switch (status) {
+    case "missed":
+      return "Cuộc gọi nhỡ";
+    case "rejected":
+      return "Cuộc gọi bị từ chối";
+    case "cancelled":
+      return "Cuộc gọi đã huỷ";
+    default: {
+      const s = Math.max(0, durationSec ?? 0);
+      return s < 60 ? `Cuộc gọi video · ${s} giây` : `Cuộc gọi video · ${Math.floor(s / 60)} phút`;
+    }
+  }
+};
+
+const FINAL_STATUS: Record<string, string> = {
+  "call.missed": "missed",
+  "call.rejected": "rejected",
+  "call.cancelled": "cancelled",
+  "call.ended": "ended",
+};
+
+export type RecordCallResult = {
+  inserted: boolean;
+  recipientId: string;
+  message: MessageView;
+} | null;
+
+/**
+ * Writes a finished call into the conversation as a call message. Idempotent per
+ * callId: a redelivery inserts nothing and leaves the conversation untouched.
+ * Null for a non-final event or an unknown conversation. DB errors are rethrown.
+ */
+export const recordCall = guardDb(async (e: MediaEvent): Promise<RecordCallResult> => {
+  const status = FINAL_STATUS[e.type];
+  if (!status || !isUuid(e.conversationId)) return null;
+  const durationSec = status === "ended" ? (e.durationSec ?? 0) : null;
+  const summary = callSummary(status, durationSec);
+
+  return getDb().transaction(async (tx): Promise<RecordCallResult> => {
+    // Lock the conversation first so the uuidv7 message id is assigned while we hold it
+    // (same ordering invariant as sendMessage).
+    const [conv] = await tx
+      .select()
+      .from(conversations)
+      .where(eq(conversations.id, e.conversationId))
+      .for("update");
+    if (!conv) return null;
+    const senderRole: SenderRole = conv.buyerId === e.callerId ? "buyer" : "shop";
+    const recipientId = senderRole === "buyer" ? conv.shopId : conv.buyerId;
+
+    const [row] = await tx
+      .insert(messages)
+      .values({
+        conversationId: conv.id,
+        senderRole,
+        senderId: e.callerId,
+        text: summary,
+        kind: "call",
+        callId: e.callId,
+        callStatus: status,
+        callDurationSec: durationSec,
+      })
+      .onConflictDoNothing({ target: messages.callId })
+      .returning();
+
+    if (!row) {
+      const [existing] = await tx.select().from(messages).where(eq(messages.callId, e.callId)).limit(1);
+      if (!existing) return null;
+      return { inserted: false, recipientId, message: toMessageView(existing) };
+    }
+
+    await tx
+      .update(conversations)
+      .set({
+        lastMessage: summary,
+        lastSenderRole: senderRole,
+        lastMessageAt: sql`now()`,
+        ...(senderRole === "buyer"
+          ? { unreadShop: sql`${conversations.unreadShop} + 1` }
+          : { unreadBuyer: sql`${conversations.unreadBuyer} + 1` }),
+      })
+      .where(eq(conversations.id, conv.id));
+    return { inserted: true, recipientId, message: toMessageView(row) };
+  });
 });
