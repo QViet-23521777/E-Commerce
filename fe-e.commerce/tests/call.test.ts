@@ -80,16 +80,20 @@ test("ended for the current call → idle with the matching notice", () => {
   assert.deepEqual(callReducer(OUT_OWNED, { type: "ended", callId: "c1", status: "missed" }), {
     phase: "idle",
     notice: "Không ai nghe máy",
+    endedId: "c1",
   });
   assert.deepEqual(callReducer(OUT_OWNED, { type: "ended", callId: "c1", status: "rejected" }), {
     phase: "idle",
     notice: "Cuộc gọi bị từ chối",
+    endedId: "c1",
   });
   assert.deepEqual(callReducer(IN_CALL, { type: "ended", callId: "c1", status: "ended" }), {
     phase: "idle",
+    endedId: "c1",
   });
   assert.deepEqual(callReducer(INCOMING, { type: "ended", callId: "c1", status: "cancelled" }), {
     phase: "idle",
+    endedId: "c1",
   });
 });
 
@@ -97,6 +101,7 @@ test("ended missed while still ringing on the callee side → 'Cuộc gọi nh�
   assert.deepEqual(callReducer(INCOMING, { type: "ended", callId: "c1", status: "missed" }), {
     phase: "idle",
     notice: "Cuộc gọi nhỡ",
+    endedId: "c1",
   });
 });
 
@@ -187,6 +192,7 @@ test("ringIsStale: only outgoing/incoming, and only when the server dropped the 
   assert.equal(ringIsStale(inc, { id: "other", status: "ringing" }), true);
   assert.equal(ringIsStale(inc, { id: "c1", status: "missed" }), true);
   assert.equal(ringIsStale(out, { id: "c1", status: "ringing" }), false);
+  assert.equal(ringIsStale(out, { id: "c1", status: "accepted" }), false); // call:accepted merely late
   assert.equal(ringIsStale({ phase: "idle" }, null), false);
   assert.equal(ringIsStale({ phase: "in-call", call: CALL, role: "caller" }, null), false);
   assert.ok(RING_WATCHDOG_MS > 35_000);
@@ -205,4 +211,12 @@ test("callErrorText maps statuses to Vietnamese copy", () => {
   assert.equal(callErrorText(404), "Cuộc gọi không còn tồn tại");
   assert.equal(callErrorText(500), "Không gọi được, vui lòng thử lại");
   assert.equal(callErrorText(undefined), "Không gọi được, vui lòng thử lại");
+});
+
+test("ended while outgoing (echo first) remembers the id, so the late dial is ignored", () => {
+  const out = callReducer({ phase: "idle" }, { type: "ringingElsewhere", call: CALL });
+  const ended = callReducer(out, { type: "ended", callId: CALL.id, status: "rejected" });
+  assert.equal(ended.phase, "idle");
+  assert.equal((ended as { endedId?: string }).endedId, CALL.id);
+  assert.equal(callReducer(ended, { type: "dial", call: CALL }), ended);
 });

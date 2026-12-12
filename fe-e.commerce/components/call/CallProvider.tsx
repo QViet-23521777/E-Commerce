@@ -309,7 +309,8 @@ export default function CallProvider({ children }: { children: React.ReactNode }
       try {
         await acceptCall(id, socketId);
       } catch (e) {
-        if (isOn(id)) apply({ type: "fail", notice: errorText(e) });
+        // 404/409 here means the call ended (missed / cancelled) before the answer landed.
+        if (isOn(id)) apply({ type: "fail", notice: callIsGone((e as CallApiError)?.status) ? "Cuộc gọi đã kết thúc" : errorText(e) });
       }
     } finally {
       answeringRef.current = false;

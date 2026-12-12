@@ -61,6 +61,7 @@ export const RING_WATCHDOG_MS = 40_000;
 /** True when the server no longer has this call ringing, so the tab must give up on it. */
 export function ringIsStale(s: CallState, active: { id: string; status: string } | null): boolean {
   if (s.phase !== "outgoing" && s.phase !== "incoming") return false;
+  if (active && active.id === s.call.id && active.status === "accepted") return false; // call:accepted is just late
   return !active || active.id !== s.call.id || active.status !== "ringing";
 }
 
@@ -109,7 +110,10 @@ export function callReducer(s: CallState, a: CallAction): CallState {
       if (s.phase === "connecting") return { phase: "in-call", call: s.call, role: s.role, since: a.at };
       return s;
     case "ended":
-      if (s.phase !== "idle" && s.call.id === a.callId) return idle(endNotice(s, a.status));
+      if (s.phase !== "idle" && s.call.id === a.callId) {
+        const notice = endNotice(s, a.status);
+        return notice ? { phase: "idle", notice, endedId: a.callId } : { phase: "idle", endedId: a.callId };
+      }
       if (s.phase === "idle") return { phase: "idle", endedId: a.callId }; // remember it, so a late dial is ignored
       return s;
     case "fail":
