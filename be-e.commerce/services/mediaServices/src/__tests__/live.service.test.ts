@@ -86,6 +86,13 @@ describe("live service", () => {
     assert.ok(v.ok && v.value.status === "ended" && v.value.endedAt);
   });
 
+  it("ending a scheduled session publishes no live.ended", async () => {
+    const s = await make();
+    const r = await endByOwner("s1", s.id);
+    assert.ok(r.ok && r.value.status === "ended");
+    assert.equal(events.filter((e) => e.event.type === "live.ended").length, 0);
+  });
+
   it("viewer token only while live", async () => {
     const s = await make();
     let r = await issueViewerToken(s.id);

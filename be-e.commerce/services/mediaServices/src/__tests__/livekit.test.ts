@@ -61,8 +61,10 @@ test("viewer token is subscribe-only, 6h, random viewer identity", async () => {
 
 test("token helpers throw when livekit is not configured", async () => {
   process.env.LIVEKIT_API_KEY = "";
-  await assert.rejects(publisherToken("s1", "u", "n"));
-  await assert.rejects(viewerToken("s1"));
+  const msg = { message: "Livestream chưa được cấu hình" };
+  await assert.rejects(publisherToken("s1", "u", "n"), msg);
+  await assert.rejects(viewerToken("s1"), msg);
+  await assert.rejects(verifyWebhook("{}", "x"), msg);
 });
 
 test("verifyWebhook accepts a correctly signed body and rejects a wrong key", async () => {
@@ -80,4 +82,8 @@ test("verifyWebhook accepts a correctly signed body and rejects a wrong key", as
 
   await assert.rejects(verifyWebhook(body, await sign("devkey", "wrong-secret-wrong-secret-wrong-00")));
   await assert.rejects(verifyWebhook(body, undefined as any));
+
+  // valid signature for the original body, but the body was altered afterwards
+  const tampered = body.replace("live-s1", "live-s2");
+  await assert.rejects(verifyWebhook(tampered, await sign("devkey", process.env.LIVEKIT_API_SECRET!)));
 });

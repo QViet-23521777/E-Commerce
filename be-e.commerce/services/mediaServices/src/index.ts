@@ -5,6 +5,8 @@ import { runMigrations } from "./db/migrate";
 import { config } from "./config";
 import { app } from "./app";
 import { RedisViewerCount, setViewerCount } from "./live/store";
+import { RedisHostKeys, setHostKeys } from "./live/hostKeys";
+import { startLiveSweep } from "./live/sweeper";
 import { RedisCallKeys, setCallKeys } from "./calls/store";
 import { startSweeps } from "./calls/sweeper";
 import { disconnectMediaEvents } from "./events/producer";
@@ -12,6 +14,7 @@ import { disconnectMediaEvents } from "./events/producer";
 if (process.env.REDIS_URL) {
   setCallKeys(new RedisCallKeys(process.env.REDIS_URL));
   setViewerCount(new RedisViewerCount(process.env.REDIS_URL));
+  setHostKeys(new RedisHostKeys(process.env.REDIS_URL));
 } else {
   console.warn("[media] REDIS_URL is unset; call keys stay in this process (single instance only)");
 }
@@ -28,7 +31,12 @@ runMigrations()
     console.log("Connected to PostgreSQL");
     console.log(`Media service is running on http://localhost:${port}`);
     serve({ fetch: app.fetch.bind(app), port });
-    stopSweeps = startSweeps();
+    const stopCalls = startSweeps();
+    const stopLive = startLiveSweep();
+    stopSweeps = () => {
+      stopCalls();
+      stopLive();
+    };
   })
   .catch((error) => {
     console.error("PostgreSQL startup error:", error);

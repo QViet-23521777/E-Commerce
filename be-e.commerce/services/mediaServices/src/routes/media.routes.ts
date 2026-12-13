@@ -1,10 +1,9 @@
 import { Context, Hono, Next } from "hono";
-import { acceptCall, activeCallFor, cancelCall, endCall, heartbeat, rejectCall, startCall, Result } from "../calls/service";
+import { acceptCall, activeCallFor, cancelCall, endCall, heartbeat, rejectCall, startCall } from "../calls/service";
 import { getIceServers } from "../ice/servers";
+import { bodyOf, fail, handle, reply, userId } from "./http";
 
 const SAFE_ID = /^[A-Za-z0-9_-]{1,128}$/;
-
-const fail = (c: Context, status: number, message: string) => c.json({ success: false, message }, status as 400);
 
 const requireUser = async (c: Context, next: Next) => {
   if (!c.req.header("x-user-id")) return fail(c, 401, "Bạn cần đăng nhập");
@@ -16,27 +15,7 @@ const validId = async (c: Context, next: Next) => {
   await next();
 };
 
-const userId = (c: Context) => c.req.header("x-user-id")!;
-const bodyOf = async (c: Context): Promise<Record<string, unknown>> => {
-  const b = await c.req.json().catch(() => null);
-  return b && typeof b === "object" ? (b as Record<string, unknown>) : {};
-};
 const str = (v: unknown) => (typeof v === "string" ? v : "");
-
-/** Runs a handler; Result errors keep their status, anything thrown (Redis down, ...) becomes 503. */
-const handle =
-  (fn: (c: Context) => Promise<Response>) =>
-  async (c: Context): Promise<Response> => {
-    try {
-      return await fn(c);
-    } catch (e) {
-      console.error("[media] unexpected error:", e instanceof Error ? e.message : e);
-      return fail(c, 503, "Dịch vụ tạm thời không khả dụng");
-    }
-  };
-
-const reply = <T>(c: Context, r: Result<T>, okStatus = 200) =>
-  r.ok ? c.json({ success: true, data: r.value }, okStatus as 200) : fail(c, r.status, r.message);
 
 const mediaRoutes = new Hono();
 // Only calls and ice-servers need a user; live routes (mounted alongside) have their own guards.
