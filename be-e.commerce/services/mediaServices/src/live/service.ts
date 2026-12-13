@@ -157,10 +157,9 @@ export async function startSession(
   return ok({ session: await toView(row), token, url: cfg.url });
 }
 
-/** Marks the session unsynced, asks promotion to turn the voucher off, and marks it synced on success; the sweep retries the rest. */
+/** Asks promotion to turn the voucher off and marks the session synced on success. The row is already voucher_synced=false, so the sweep retries a failure. */
 async function syncVoucher(id: string): Promise<void> {
   try {
-    await getDb().update(liveSessions).set({ voucherSynced: false }).where(eq(liveSessions.id, id));
     await getVoucherDeactivator().deactivate(id);
     await getDb().update(liveSessions).set({ voucherSynced: true }).where(eq(liveSessions.id, id));
   } catch (e) {
@@ -172,7 +171,7 @@ async function syncVoucher(id: string): Promise<void> {
 export async function endSession(id: string, reason: LiveEndReason): Promise<LiveSessionRow | null> {
   const [ended] = await getDb()
     .update(liveSessions)
-    .set({ status: "ended", endedAt: new Date(), endReason: reason })
+    .set({ status: "ended", endedAt: new Date(), endReason: reason, voucherSynced: false })
     .where(and(eq(liveSessions.id, id), eq(liveSessions.status, "live")))
     .returning();
   if (ended) {
@@ -280,6 +279,7 @@ export async function createVoucher(sellerId: string, id: string, input: Record<
     .returning();
   if (!updated) {
     // the session ended while promotion was working: never leave an active voucher behind
+    await getDb().update(liveSessions).set({ voucherSynced: false }).where(eq(liveSessions.id, id));
     await syncVoucher(id);
     return err(409, ENDED);
   }

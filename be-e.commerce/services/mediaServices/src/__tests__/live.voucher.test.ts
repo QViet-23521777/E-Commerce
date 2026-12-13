@@ -122,6 +122,25 @@ describe("POST /live/:id/voucher", () => {
     setPromotionClient(slow);
     assert.equal((await post(id, body)).status, 409);
     assert.deepEqual(active.at(-1), [id, false]);
+    assert.equal((await rowOf(id)).voucherSynced, true);
+  });
+
+  it("race path: failed deactivation leaves voucher_synced false for the sweep", async () => {
+    const id = await make();
+    assert.ok((await startSession("s1", id)).ok);
+    setPromotionClient({
+      ...fake,
+      async createVoucher(input) {
+        await endSession(id, "host");
+        failActive = true;
+        return fake.createVoucher(input);
+      },
+    });
+    assert.equal((await post(id, body)).status, 409);
+    assert.equal((await rowOf(id)).voucherSynced, false);
+    failActive = false;
+    await sweepLive();
+    assert.equal((await rowOf(id)).voucherSynced, true);
   });
 });
 
@@ -158,6 +177,23 @@ describe("voucher lifecycle", () => {
     const id = await make();
     await startSession("s1", id);
     await endSession(id, "host");
+    assert.equal((await rowOf(id)).voucherSynced, true);
+  });
+
+  it("the ended transition itself leaves voucher_synced false when deactivation cannot run", async () => {
+    const id = await make();
+    await startSession("s1", id);
+    const { setVoucherDeactivator } = await import("../live/promotion");
+    setVoucherDeactivator({ deactivate: async () => { throw new Error("process died"); } });
+    try {
+      await endSession(id, "host");
+    } finally {
+      setVoucherDeactivator(null);
+    }
+    const row = await rowOf(id);
+    assert.equal(row.status, "ended");
+    assert.equal(row.voucherSynced, false);
+    await sweepLive();
     assert.equal((await rowOf(id)).voucherSynced, true);
   });
 
