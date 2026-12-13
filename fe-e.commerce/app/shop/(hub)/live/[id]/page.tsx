@@ -45,14 +45,18 @@ export default function StudioPage() {
 
 function Studio({ session }: { session: LiveSession }) {
   const id = session.id;
-  const { state, send, error: chatError } = useLiveRoom(id, {
-    status: session.status,
-    pinned: session.pinnedProduct,
-    voucher: session.voucherCode,
-    viewers: session.viewers,
-  });
-
   const [phase, setPhase] = useState<Phase>(session.status === "ended" ? "ended" : "idle");
+  // Rejoin the socket room once live: the server refuses a join while scheduled.
+  const { state, apply, send, error: chatError } = useLiveRoom(
+    id,
+    {
+      status: session.status,
+      pinned: session.pinnedProduct,
+      voucher: session.voucherCode,
+      viewers: session.viewers,
+    },
+    phase === "live",
+  );
   const [tracks, setTracks] = useState<LocalTrack[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const roomRef = useRef<Room | null>(null);
@@ -217,16 +221,32 @@ function Studio({ session }: { session: LiveSession }) {
               )}
             </div>
           )}
-          {!ended && <PinPanel sessionId={id} pinnedName={state.pinned?.name ?? null} />}
-          {!ended && <VoucherPanel sessionId={id} code={state.voucher} />}
+          {!ended && <PinPanel
+              sessionId={id}
+              pinnedName={state.pinned?.name ?? null}
+              onSession={(s) => apply({ type: "pinned", product: s.pinnedProduct })}
+            />}
+          {!ended && <VoucherPanel
+              sessionId={id}
+              code={state.voucher}
+              onSession={(s) => apply({ type: "voucher", code: s.voucherCode })}
+            />}
         </div>
-        <LiveChat messages={state.messages} loggedIn onSend={send} serverError={chatError} />
+        <LiveChat messages={state.messages} loggedIn onSend={send} serverError={phase === "live" ? chatError : null} />
       </div>
     </div>
   );
 }
 
-function PinPanel({ sessionId, pinnedName }: { sessionId: string; pinnedName: string | null }) {
+function PinPanel({
+  sessionId,
+  pinnedName,
+  onSession,
+}: {
+  sessionId: string;
+  pinnedName: string | null;
+  onSession: (s: LiveSession) => void;
+}) {
   const [items, setItems] = useState<{ productId: string; name: string }[]>([]);
   const [pick, setPick] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -252,10 +272,10 @@ function PinPanel({ sessionId, pinnedName }: { sessionId: string; pinnedName: st
     };
   }, []);
 
-  async function run(fn: () => Promise<unknown>) {
+  async function run(fn: () => Promise<LiveSession>) {
     setError(null);
     try {
-      await fn();
+      onSession(await fn());
     } catch (e) {
       const err = e as ApiErr;
       setError(err.status === 403 ? "Sản phẩm không thuộc shop của bạn" : studioErrorText(err, "Không ghim được"));
@@ -299,7 +319,15 @@ function PinPanel({ sessionId, pinnedName }: { sessionId: string; pinnedName: st
   );
 }
 
-function VoucherPanel({ sessionId, code }: { sessionId: string; code: string | null }) {
+function VoucherPanel({
+  sessionId,
+  code,
+  onSession,
+}: {
+  sessionId: string;
+  code: string | null;
+  onSession: (s: LiveSession) => void;
+}) {
   const [form, setForm] = useState({ type: "fixed", value: "", minOrder: "", usageLimit: "" });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -316,7 +344,7 @@ function VoucherPanel({ sessionId, code }: { sessionId: string; code: string | n
     setBusy(true);
     setError(null);
     try {
-      await createLiveVoucher(sessionId, payload);
+      onSession(await createLiveVoucher(sessionId, payload));
     } catch (err) {
       setError(studioErrorText(err as ApiErr, "Không tạo được voucher"));
     } finally {

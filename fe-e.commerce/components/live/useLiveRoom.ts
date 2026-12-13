@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { ensureSocketForLive, getSocket, useSocketConnected, useSocketEvent } from "@/lib/socket";
 import {
+  type LiveAction,
   type LiveMessage,
   type LiveRoomState,
   type PinnedProduct,
@@ -15,12 +16,16 @@ import {
  * Works as a guest (no token). Never disconnects the shared socket.
  * `seed` is the state fetched over HTTP (real status, pinned product...);
  * only read on mount, so render the room under key={sessionId}.
+ * `joinKey`: when it changes, the join is re-emitted (the studio changes it once
+ * the session goes live, since the server refuses to join a non-live session).
  */
 export function useLiveRoom(
   sessionId: string,
   seed?: Partial<LiveRoomState>,
+  joinKey?: unknown,
 ): {
   state: LiveRoomState;
+  apply: (action: LiveAction) => void;
   send: (text: string) => void;
   error: string | null;
 } {
@@ -37,6 +42,14 @@ export function useLiveRoom(
 
   // Emit on mount (if already connected) and on every (re)connect.
   useSocketConnected(join);
+  const lastJoinKey = useRef(joinKey);
+  useEffect(() => {
+    if (Object.is(lastJoinKey.current, joinKey)) return;
+    lastJoinKey.current = joinKey;
+    setError(null);
+    const s = getSocket();
+    if (s.connected) join();
+  }, [joinKey, join]);
   useEffect(() => {
     ensureSocketForLive();
     const s = getSocket();
@@ -72,5 +85,5 @@ export function useLiveRoom(
     getSocket().emit("live:chat", { sessionId: idRef.current, text });
   }, []);
 
-  return { state, send, error };
+  return { state, apply: dispatch, send, error };
 }
