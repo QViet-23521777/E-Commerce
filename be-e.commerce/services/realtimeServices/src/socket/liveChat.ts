@@ -59,7 +59,7 @@ export function createLiveChat(io: Server, deps: LiveDeps, opts: LiveChatOptions
         if (typeof id !== "string" || !SAFE_ID.test(id) || typeof p?.text !== "string") return;
         const userId = socket.data.userId as string | undefined;
         if (!userId) return void socket.emit("live:error", { message: "Đăng nhập để chat" });
-        if (socket.data.liveId !== id) return;
+        if (socket.data.liveId !== id || !socket.rooms.has(opts.room(id))) return;
         const text = censor(p.text.trim().slice(0, CHAT_MAX_LEN)).trim();
         if (!text) return;
         let allowed: boolean;
@@ -69,7 +69,7 @@ export function createLiveChat(io: Server, deps: LiveDeps, opts: LiveChatOptions
           return void socket.emit("live:error", { message: "Dịch vụ tạm thời không khả dụng" });
         }
         if (!allowed) return void socket.emit("live:error", { message: "Bạn gửi quá nhanh, chờ chút nhé" });
-        if (socket.data.liveId !== id) return; // left while the limiter was answering
+        if (socket.data.liveId !== id || !socket.rooms.has(opts.room(id))) return; // left while the limiter was answering
         const message: LiveChatMessage = {
           id: randomUUID(),
           sessionId: id,

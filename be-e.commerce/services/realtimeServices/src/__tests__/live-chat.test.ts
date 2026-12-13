@@ -7,6 +7,7 @@ import { io as ioClient, Socket as ClientSocket } from "socket.io-client";
 import { createSocketServer } from "../socket/server";
 import { memoryLiveDeps } from "../live/deps";
 import { censor } from "../socket/banned";
+import { liveRoomsOf } from "../socket/live";
 
 const SECRET = "test-secret";
 const ORIGIN = "http://allowed.test";
@@ -48,7 +49,7 @@ async function setup(chatFlushMs = 100) {
     c.emit("live:join", { sessionId: "s1" });
     await h;
   };
-  return { deps, connect, join };
+  return { io, deps, connect, join };
 }
 
 test("a guest chatting gets a login error", async () => {
@@ -161,4 +162,23 @@ test("a failed flush is retried once, then dropped", async () => {
   await got;
   await sleep(300);
   assert.equal(calls, 2);
+});
+
+test("chat sent after the session ended is ignored: not broadcast, not flushed", async () => {
+  const { io, connect, join, deps } = await setup(50);
+  const a = await connect("u1");
+  const b = await connect("u2");
+  await join(a);
+  await join(b);
+  const ended = once(a, "live:ended");
+  liveRoomsOf(io)!.end("s1", { sessionId: "s1", reason: "host" });
+  await ended;
+  await sleep(100);
+  const seen: any[] = [];
+  a.on("live:chat", (m) => seen.push(m));
+  b.on("live:chat", (m) => seen.push(m));
+  a.emit("live:chat", { sessionId: "s1", text: "too late" });
+  await sleep(300);
+  assert.equal(seen.length, 0);
+  assert.equal(deps.flushed.length, 0);
 });
