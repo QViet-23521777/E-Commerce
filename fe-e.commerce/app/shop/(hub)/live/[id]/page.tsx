@@ -96,10 +96,18 @@ function Studio({ session }: { session: LiveSession }) {
   const stopAll = useCallback(() => {
     const room = roomRef.current;
     roomRef.current = null;
-    if (room) void room.disconnect();
+    // false: keep the preview tracks alive; the capture effect releases them.
+    if (room) void room.disconnect(false);
   }, []);
 
-  useEffect(() => stopAll, [stopAll]);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      stopAll();
+    };
+  }, [stopAll]);
 
   const go = useCallback(async () => {
     if (!tracks) return;
@@ -107,13 +115,23 @@ function Studio({ session }: { session: LiveSession }) {
     setError(null);
     try {
       const { token, url } = await startLive(id);
+      if (!mounted.current) return;
       const room = new Room();
+      roomRef.current = room; // stored first so an unmount mid-connect can disconnect it
       await room.connect(url, token);
-      roomRef.current = room;
+      if (!mounted.current) {
+        void room.disconnect(false);
+        return;
+      }
       for (const t of tracks) await room.localParticipant.publishTrack(t);
+      if (!mounted.current) {
+        void room.disconnect(false);
+        return;
+      }
       setPhase("live");
     } catch (e) {
       stopAll();
+      if (!mounted.current) return;
       setPhase("idle");
       setError(studioErrorText(e as ApiErr, "Không bắt đầu được buổi live"));
     }
