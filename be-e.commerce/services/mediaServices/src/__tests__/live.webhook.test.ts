@@ -57,6 +57,7 @@ const liveSession = async (sellerId = "s1") => {
   assert.ok(c.ok);
   const s = await startSession(sellerId, c.value.id);
   assert.ok(s.ok);
+  await hostKeys.clear(c.value.id); // the host has joined the room (startSession seeds host-gone until then)
   events.length = 0;
   return c.value.id;
 };

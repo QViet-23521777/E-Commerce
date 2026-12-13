@@ -3,6 +3,7 @@ import { after, before, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { resetTables, setupTestDb, teardownTestDb } from "./helpers/db";
 import { setRawEventPublisher } from "../events/producer";
+import { getHostKeys, setHostKeys, MemoryHostKeys } from "../live/hostKeys";
 import { MemoryViewerCount, setViewerCount } from "../live/store";
 import { createSession, endByOwner, endSession, getSession, issueViewerToken, listLive, startSession } from "../live/service";
 
@@ -64,6 +65,20 @@ describe("live service", () => {
     assert.equal(a.value.url, "ws://localhost:7880");
     assert.deepEqual(events.map((e) => e.event.type), ["live.started"]);
     assert.equal(events[0].key, s.id);
+  });
+
+  it("scheduled -> live seeds host-gone so a host that never joins is swept", async () => {
+    setHostKeys(new MemoryHostKeys());
+    const s = await make();
+    const before = Date.now();
+    const a = await startSession("s1", s.id);
+    assert.ok(a.ok);
+    const at = await getHostKeys().goneAt(s.id);
+    assert.ok(at !== null && at >= before);
+    // a repeat start must not move the timestamp
+    await getHostKeys().markGone(s.id, 1);
+    await startSession("s1", s.id);
+    assert.equal(await getHostKeys().goneAt(s.id), 1);
   });
 
   it("start by another seller is 403; after end is 409", async () => {

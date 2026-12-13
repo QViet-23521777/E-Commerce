@@ -3,6 +3,7 @@ import { getDb } from "../db/client";
 import { liveMessages, liveSessions, LiveEndReason, LiveSessionRow, LiveStatus, PinnedProduct } from "../db/schema";
 import { publishLiveEvent, LiveEvent } from "./events";
 import { liveConfig, LivekitNotConfigured, publisherToken, roomName, viewerToken } from "./livekit";
+import { getHostKeys } from "./hostKeys";
 import { getViewerCount } from "./store";
 import { resolvePinnedProduct } from "./inventory";
 import { getPromotionClient, getVoucherDeactivator } from "./promotion";
@@ -137,6 +138,8 @@ export async function startSession(
       .returning();
     if (started) {
       row = started;
+      // The host has not joined the room yet; participant_joined clears this. If the host never joins, the sweep ends the session.
+      await getHostKeys().markGone(row.id, Date.now());
       await publish({ type: "live.started", sessionId: row.id, sellerId: row.sellerId, title: row.title });
     } else {
       // lost a race with a concurrent start or end
