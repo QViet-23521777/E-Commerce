@@ -113,11 +113,13 @@ function CheckoutContent() {
     fetchWallet().then(setWallet).catch(() => setWallet(null));
   }, []);
 
-  // /checkout?voucher=CODE (livestream "Buy now") prefills the coupon unless one
-  // is already applied. Declared before the validate effect so it picks it up.
+  // /checkout?voucher=CODE (livestream "Buy now") applies the live voucher. It
+  // replaces any coupon already carried: clicking Buy now is an explicit choice,
+  // and a carried coupon is often a stale one from an earlier live. Declared
+  // before the validate effect so it picks it up.
   useEffect(() => {
     const code = voucherParam?.trim();
-    if (code && !getAppliedCoupon()) setAppliedCoupon(code);
+    if (code && getAppliedCoupon() !== code) setAppliedCoupon(code);
   }, [voucherParam]);
 
   useEffect(() => {

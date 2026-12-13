@@ -375,6 +375,9 @@ export default function CallProvider({ children }: { children: React.ReactNode }
   // stored for a call still being set up are stale. A call already in media
   // keeps going: it is peer-to-peer. Then catch up with what the server holds.
   useSocketConnected(() => {
+    // A guest socket (livestream viewer) has no calls; asking would 401 and
+    // bounce the guest to the login page.
+    if (!currentUserId()) return;
     void (async () => {
       const s = stateRef.current;
       if (s.phase === "outgoing" && s.owner) {
