@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { subscribeAuth } from "@/lib/auth";
 import { refreshAccessToken } from "@/lib/api";
 import { currentUserId } from "@/lib/chat";
+import { shouldRecycleSocket } from "@/lib/liveState";
 import { connectSocket, disconnectSocket, getSocket } from "@/lib/socket";
 
 /**
@@ -34,7 +35,9 @@ export default function SocketProvider({ children }: { children: React.ReactNode
       const prev = uid;
       uid = next;
       refreshed = false;
-      if (prev) disconnectSocket();
+      // A guest socket (live page) is already connected without a token:
+      // recycle it so the handshake carries the new user's token.
+      if (prev || shouldRecycleSocket(next, s.connected)) disconnectSocket();
       if (next) connectSocket();
     };
 

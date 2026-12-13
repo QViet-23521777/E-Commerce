@@ -8,6 +8,7 @@ import {
   liveReducer,
   viewersLabel,
   shouldReviveGuestSocket,
+  shouldRecycleSocket,
   CHAT_INTERVAL_MS,
   initialLiveState,
 } from "../lib/liveState.ts";
@@ -98,4 +99,10 @@ test("shouldReviveGuestSocket: only after a client close while signed out", () =
   assert.equal(shouldReviveGuestSocket("io client disconnect", true), false);
   assert.equal(shouldReviveGuestSocket("transport close", false), false);
   assert.equal(shouldReviveGuestSocket("io server disconnect", false), false);
+});
+
+test("shouldRecycleSocket: only when a user is set and the socket is already connected", () => {
+  assert.equal(shouldRecycleSocket("u1", true), true);
+  assert.equal(shouldRecycleSocket("u1", false), false);
+  assert.equal(shouldRecycleSocket(null, true), false);
 });

@@ -33,8 +33,8 @@ export function disconnectSocket(): void {
 
 /**
  * Live rooms are public: connect even with no token (the server treats a
- * tokenless socket as a guest). SocketProvider reconnects on login, and the
- * token is read on every connect, so the same socket comes back authenticated.
+ * tokenless socket as a guest). SocketProvider recycles a connected guest socket on login, and the
+ * token is read on every connect, so it comes back authenticated.
  */
 export function ensureSocketForLive(): void {
   connectSocket();

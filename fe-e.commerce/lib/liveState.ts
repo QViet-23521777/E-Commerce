@@ -93,3 +93,12 @@ export function liveReducer(state: LiveRoomState, action: LiveAction): LiveRoomS
 export function shouldReviveGuestSocket(reason: string, loggedIn: boolean): boolean {
   return reason === "io client disconnect" && !loggedIn;
 }
+
+/**
+ * Whether SocketProvider must drop and reopen the socket when the signed-in
+ * user changes. A live page connects a tokenless guest socket; connecting again
+ * is a no-op while connected, so after login it must be recycled to present the token.
+ */
+export function shouldRecycleSocket(nextUserId: string | null, connected: boolean): boolean {
+  return nextUserId !== null && connected;
+}
