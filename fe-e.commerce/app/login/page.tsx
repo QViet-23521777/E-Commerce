@@ -8,6 +8,7 @@ import { Suspense, useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api";
 import { saveTokens } from "@/lib/auth";
 import { mergeCartOnLogin } from "@/lib/cart";
+import { safeRedirect } from "@/lib/safeRedirect";
 import OtpInput from "@/components/OtpInput";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
@@ -26,7 +27,7 @@ type TwoFAResponse = {
 
 function LoginForm() {
   const searchParams = useSearchParams();
-  const redirectTo = searchParams.get("from") || "/";
+  const redirectTo = safeRedirect(searchParams.get("from"));
 
   const [step, setStep] = useState<"credentials" | "otp">("credentials");
   const [showPassword, setShowPassword] = useState(false);

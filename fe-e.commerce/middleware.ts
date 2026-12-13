@@ -67,7 +67,7 @@ export function middleware(request: NextRequest) {
   );
   if (isProtected && !request.cookies.get("auth_token")) {
     const loginUrl = new URL("/login", request.url);
-    loginUrl.searchParams.set("from", pathname);
+    loginUrl.searchParams.set("from", pathname + request.nextUrl.search);
     return NextResponse.redirect(loginUrl);
   }
 

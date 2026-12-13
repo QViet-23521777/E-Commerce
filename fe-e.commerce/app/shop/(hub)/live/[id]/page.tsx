@@ -230,11 +230,12 @@ function Studio({ session }: { session: LiveSession }) {
           </div>
           {!ended && (
             <div className="flex gap-2">
-              {phase === "live" ? (
+              {(phase === "live" || state.status === "live") && (
                 <button onClick={finish} className="rounded-xl bg-red-600 px-5 py-2 text-sm font-bold text-white">
                   Kết thúc
                 </button>
-              ) : (
+              )}
+              {phase !== "live" && (
                 <>
                   <button
                     onClick={go}
