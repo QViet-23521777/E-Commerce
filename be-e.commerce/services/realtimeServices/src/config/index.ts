@@ -17,6 +17,10 @@ export type RealtimeConfig = {
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): RealtimeConfig {
   const jwtSecret = env.JWT_SECRET ?? "";
   if (!jwtSecret) throw new Error("JWT_SECRET is required");
+  const internalSecret = env.INTERNAL_SECRET ?? "";
+  if (!internalSecret) {
+    console.warn("[realtime] INTERNAL_SECRET is empty: calls to media-service will be rejected (401) and live:join will fail");
+  }
   return {
     port: parseInt(env.PORT ?? "3010", 10) || 3010,
     jwtSecret,
@@ -31,6 +35,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): RealtimeConfig
     orderTopic: env.ORDER_TOPIC || "order-events",
     mediaTopic: env.MEDIA_TOPIC || "media-events",
     mediaServiceUrl: env.MEDIA_SERVICE_URL || "http://localhost:3012",
-    internalSecret: env.INTERNAL_SECRET ?? "",
+    internalSecret,
   };
 }
