@@ -143,6 +143,10 @@ services:
     ports:
       - "3012:3012"
     env_file: ./services/mediaServices/.env.docker
+    environment:
+      INVENTORY_SERVICE_URL: http://inventory-service:3003
+      PROMOTION_SERVICE_URL: http://promotion-service:3006
+      LIVEKIT_URL: ws://localhost:7880
     depends_on:
       postgres:
         condition: service_healthy
@@ -159,6 +163,20 @@ services:
       - ./services/mediaServices/src:/app/src
     command: npm run dev
 
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    container_name: ecommerce-livekit
+    command: --config /etc/livekit.yaml --dev --bind 0.0.0.0 --node-ip 127.0.0.1
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "7882:7882/udp"
+    volumes:
+      - ./docker/livekit/livekit.yaml:/etc/livekit.yaml
+    networks:
+      - ecommerce-net
+    restart: on-failure
+
   realtime-service:
     build:
       context: ./services/realtimeServices
@@ -167,6 +185,8 @@ services:
     ports:
       - "3010:3010"
     env_file: ./services/realtimeServices/.env.docker
+    environment:
+      MEDIA_SERVICE_URL: http://media-service:3012
     depends_on:
       redis:
         condition: service_started
