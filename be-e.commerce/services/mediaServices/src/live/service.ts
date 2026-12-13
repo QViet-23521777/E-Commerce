@@ -1,9 +1,10 @@
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
-import { liveSessions, LiveEndReason, LiveSessionRow, LiveStatus, PinnedProduct } from "../db/schema";
+import { liveMessages, liveSessions, LiveEndReason, LiveSessionRow, LiveStatus, PinnedProduct } from "../db/schema";
 import { publishLiveEvent, LiveEvent } from "./events";
-import { liveConfig, publisherToken, roomName, viewerToken } from "./livekit";
+import { liveConfig, LivekitNotConfigured, publisherToken, roomName, viewerToken } from "./livekit";
 import { getViewerCount } from "./store";
+import { resolvePinnedProduct } from "./inventory";
 import type { Result } from "../calls/service";
 
 export type SessionView = {
@@ -25,7 +26,7 @@ type Status = Err["status"];
 const err = (status: Status, message: string): Result<never> => ({ ok: false, status, message });
 const ok = <T>(value: T): Result<T> => ({ ok: true, value });
 
-const UNCONFIGURED = "Livestream chưa được cấu hình";
+const UNCONFIGURED = LivekitNotConfigured.MESSAGE;
 const ENDED = "Buổi live đã kết thúc";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TITLE_MAX = 120;
@@ -185,4 +186,109 @@ export async function issueViewerToken(id: string): Promise<Result<{ token: stri
   if (row.status !== "live") return err(409, row.status === "ended" ? ENDED : "Buổi live chưa bắt đầu");
   const { token } = await viewerToken(row.id);
   return ok({ token, url: cfg.url, session: await toView(row) });
+}
+
+// ---- pin ----
+
+const NOT_YOURS = "Sản phẩm không thuộc shop của bạn";
+
+async function setPin(row: LiveSessionRow, product: PinnedProduct | null): Promise<Result<SessionView>> {
+  const [updated] = await getDb()
+    .update(liveSessions)
+    .set({ pinnedProduct: product })
+    .where(and(eq(liveSessions.id, row.id), sql`${liveSessions.status} in ('scheduled','live')`))
+    .returning();
+  if (!updated) return err(409, ENDED); // ended between the check and the write
+  await publish({ type: "live.pinned", sessionId: row.id, product });
+  return ok(await toView(updated));
+}
+
+export async function pinProduct(sellerId: string, id: string, productId: unknown): Promise<Result<SessionView>> {
+  const o = await owned(sellerId, id);
+  if (!o.ok) return o;
+  if (o.value.status === "ended") return err(409, ENDED);
+  if (typeof productId !== "string" || !productId.trim()) return err(400, NOT_YOURS);
+  const product = await resolvePinnedProduct(sellerId, productId.trim());
+  if (!product) return err(400, NOT_YOURS);
+  return setPin(o.value, product);
+}
+
+export async function unpinProduct(sellerId: string, id: string): Promise<Result<SessionView>> {
+  const o = await owned(sellerId, id);
+  if (!o.ok) return o;
+  if (o.value.status === "ended") return err(409, ENDED);
+  return setPin(o.value, null);
+}
+
+// ---- chat storage + internal helpers ----
+
+export type ChatMessage = { id: string; sessionId: string; userId: string; userName: string; text: string; at: string };
+
+const HISTORY = 50;
+const BATCH_MAX = 500;
+
+export async function recentMessages(id: string): Promise<Result<ChatMessage[]>> {
+  const row = await find(id);
+  if (!row) return err(404, "Không tìm thấy buổi live");
+  const rows = await getDb()
+    .select()
+    .from(liveMessages)
+    .where(eq(liveMessages.sessionId, id))
+    .orderBy(desc(liveMessages.createdAt), desc(liveMessages.id))
+    .limit(HISTORY);
+  return ok(
+    rows.reverse().map((m) => ({
+      id: m.id,
+      sessionId: m.sessionId,
+      userId: m.userId,
+      userName: m.userName,
+      text: m.text,
+      at: m.createdAt.toISOString(),
+    })),
+  );
+}
+
+const str = (v: unknown): v is string => typeof v === "string" && v.length > 0;
+
+/** Realtime's batch. Rows are stored under the path session; malformed entries are skipped; duplicate ids are ignored. */
+export async function storeMessages(id: string, messages: unknown): Promise<Result<{ stored: number }>> {
+  if (!Array.isArray(messages) || messages.length > BATCH_MAX) return err(400, "messages không hợp lệ");
+  const row = await find(id);
+  if (!row) return err(404, "Không tìm thấy buổi live");
+  const values: (typeof liveMessages.$inferInsert)[] = [];
+  const seen = new Set<string>();
+  for (const m of messages) {
+    if (!m || typeof m !== "object") continue;
+    const { id: mid, userId, userName, text, at } = m as Record<string, unknown>;
+    if (typeof mid !== "string" || !UUID_RE.test(mid) || seen.has(mid)) continue;
+    if (!str(userId) || !str(userName) || !str(text)) continue;
+    seen.add(mid);
+    const when = typeof at === "string" ? new Date(at) : null;
+    values.push({
+      id: mid,
+      sessionId: id,
+      userId,
+      userName,
+      text,
+      ...(when && !Number.isNaN(when.getTime()) ? { createdAt: when } : {}),
+    });
+  }
+  if (values.length === 0) return ok({ stored: 0 });
+  const inserted = await getDb().insert(liveMessages).values(values).onConflictDoNothing().returning({ id: liveMessages.id });
+  return ok({ stored: inserted.length });
+}
+
+export async function reportViewers(id: string, count: unknown): Promise<Result<{ peakViewers: number }>> {
+  if (typeof count !== "number" || !Number.isInteger(count) || count < 0) return err(400, "count không hợp lệ");
+  const [row] = await getDb()
+    .update(liveSessions)
+    .set({ peakViewers: sql`greatest(${liveSessions.peakViewers}, ${count})` })
+    .where(eq(liveSessions.id, id))
+    .returning({ peakViewers: liveSessions.peakViewers });
+  return row ? ok({ peakViewers: row.peakViewers }) : err(404, "Không tìm thấy buổi live");
+}
+
+export async function sessionStatus(id: string): Promise<Result<{ status: LiveStatus; sellerId: string }>> {
+  const row = await find(id);
+  return row ? ok({ status: row.status as LiveStatus, sellerId: row.sellerId }) : err(404, "Không tìm thấy buổi live");
 }

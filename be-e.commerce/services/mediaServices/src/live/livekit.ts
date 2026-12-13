@@ -16,9 +16,17 @@ export function liveConfig(): LiveConfig | null {
   return { url, apiKey, apiSecret };
 }
 
+export class LivekitNotConfigured extends Error {
+  static readonly MESSAGE = "Livestream chưa được cấu hình";
+  constructor() {
+    super(LivekitNotConfigured.MESSAGE);
+    this.name = "LivekitNotConfigured";
+  }
+}
+
 function requireConfig(): LiveConfig {
   const cfg = liveConfig();
-  if (!cfg) throw new Error("Livestream chưa được cấu hình");
+  if (!cfg) throw new LivekitNotConfigured();
   return cfg;
 }
 

@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { liveSessions } from "../db/schema";
-import { verifyWebhook } from "./livekit";
+import { LivekitNotConfigured, verifyWebhook } from "./livekit";
 import { endSession } from "./service";
 import { getHostKeys } from "./hostKeys";
 
@@ -13,7 +13,7 @@ export async function handleLivekitWebhook(rawBody: string, authHeader: string |
   try {
     event = await verifyWebhook(rawBody, authHeader);
   } catch (e) {
-    if (e instanceof Error && e.message === "Livestream chưa được cấu hình") throw e;
+    if (e instanceof LivekitNotConfigured) throw e;
     return 401;
   }
   const id = ROOM_RE.exec(event.room?.name ?? "")?.[1];

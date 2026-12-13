@@ -1,4 +1,3 @@
-import "./helpers/db";
 import { createHash } from "node:crypto";
 import { AccessToken } from "livekit-server-sdk";
 import { after, before, beforeEach, describe, it } from "node:test";
@@ -9,8 +8,7 @@ import { getDb } from "../db/client";
 import { liveSessions } from "../db/schema";
 import { setRawEventPublisher } from "../events/producer";
 import { MemoryHostKeys, setHostKeys } from "../live/hostKeys";
-import { setVoucherDeactivator } from "../live/sweeper";
-import { sweepLive } from "../live/sweeper";
+import { setVoucherDeactivator, sweepLive } from "../live/sweeper";
 import { createSession, startSession } from "../live/service";
 import { app } from "../app";
 

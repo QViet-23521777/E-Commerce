@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { pingDb } from "./db/client";
 import mediaRoutes from "./routes/media.routes";
-import liveRoutes from "./routes/live.routes";
+import liveRoutes, { liveInternalRoutes } from "./routes/live.routes";
 
 export const app = new Hono();
 
@@ -20,3 +20,4 @@ app.get("/health", async (c) =>
 
 app.route("/api/media", mediaRoutes);
 app.route("/api/media", liveRoutes);
+app.route("/internal/live", liveInternalRoutes);
