@@ -8,6 +8,7 @@ import { createSocketServer } from "../socket/server";
 import { liveRoomsOf } from "../socket/live";
 import { deliverLiveEvent, parseLiveEvent } from "../events/media";
 import { memoryLiveDeps } from "../live/deps";
+import { memoryChatRateLimiter } from "../live/rateLimit";
 
 const SECRET = "test-secret";
 const ORIGIN = "http://allowed.test";
@@ -227,7 +228,7 @@ test("the status cache is bounded and evicts the oldest entries", async () => {
     return new Response("{}", { status: 404 });
   }) as typeof fetch;
   try {
-    const deps = httpLiveDeps({ mediaServiceUrl: "http://m", internalSecret: "x", statusCacheMax: 3 }, memoryViewerCache());
+    const deps = httpLiveDeps({ mediaServiceUrl: "http://m", internalSecret: "x", statusCacheMax: 3 }, memoryViewerCache(), memoryChatRateLimiter());
     for (let i = 0; i < 10; i++) await deps.status(`id${i}`);
     assert.equal(deps.cacheSize(), 3);
     await deps.status("id9");

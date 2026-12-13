@@ -1,5 +1,6 @@
 import type { Server, Socket } from "socket.io";
 import type { LiveDeps } from "../live/deps";
+import { createLiveChat } from "./liveChat";
 
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 export const DEFAULT_VIEWER_THROTTLE_MS = 3_000;
@@ -29,7 +30,9 @@ type RoomState = { lastRun: number; lastCount: number | null; timer: NodeJS.Time
  */
 export function createLiveRooms(io: Server, deps: LiveDeps, throttleMs = DEFAULT_VIEWER_THROTTLE_MS,
   refreshMs = DEFAULT_VIEWER_REFRESH_MS,
+  chatFlushMs?: number,
 ): LiveRooms {
+  const chat = createLiveChat(io, deps, { flushMs: chatFlushMs, room: liveRoom });
   const states = new Map<string, RoomState>();
 
   async function recount(id: string, st: RoomState): Promise<void> {
@@ -73,6 +76,7 @@ export function createLiveRooms(io: Server, deps: LiveDeps, throttleMs = DEFAULT
 
   const rooms: LiveRooms = {
     attach(socket) {
+      chat.attach(socket);
       let joinWindow = 0;
       let joinCount = 0;
       socket.on("live:join", async (payload: unknown) => {
@@ -127,6 +131,7 @@ export function createLiveRooms(io: Server, deps: LiveDeps, throttleMs = DEFAULT
       if (st?.refresh) clearTimeout(st.refresh);
       states.delete(sessionId);
       deps.forget?.(sessionId);
+      void chat.flush(sessionId);
     },
 
     deliver(sessionId, event, payload) {

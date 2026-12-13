@@ -1,4 +1,5 @@
 import Redis from "ioredis";
+import { memoryChatRateLimiter, type ChatRateLimiter } from "./rateLimit";
 
 export type LiveStatus = "scheduled" | "live" | "ended";
 export type LiveChatMessage = { id: string; sessionId: string; userId: string; userName: string; text: string; at: string };
@@ -8,6 +9,9 @@ export type LiveDeps = {
   status(id: string): Promise<{ status: LiveStatus; sellerId: string } | null>;
   history(id: string): Promise<LiveChatMessage[]>;
   reportViewers(id: string, count: number): Promise<void>;
+  /** Persists a batch of chat messages in media-service (throws on failure). */
+  flushMessages(id: string, messages: LiveChatMessage[]): Promise<void>;
+  chatRateLimit: ChatRateLimiter;
   viewerCache: { set(id: string, count: number): Promise<void> };
   /** Drops any cached status for the session (called when it ends). */
   forget?(id: string): void;
@@ -44,6 +48,7 @@ export function memoryViewerCache(): LiveDeps["viewerCache"] & { values: Map<str
 export function httpLiveDeps(
   cfg: LiveHttpConfig,
   viewerCache: LiveDeps["viewerCache"],
+  chatRateLimit: ChatRateLimiter,
 ): LiveDeps & { cacheSize(): number } {
   const base = cfg.mediaServiceUrl.replace(/\/+$/, "");
   const headers = { "x-internal-secret": cfg.internalSecret, "content-type": "application/json" };
@@ -63,6 +68,7 @@ export function httpLiveDeps(
 
   return {
     viewerCache,
+    chatRateLimit,
     cacheSize: () => cache.size,
     forget: (id) => void cache.delete(id),
     async status(id) {
@@ -95,6 +101,13 @@ export function httpLiveDeps(
       });
       if (!res.ok) throw new Error(`media viewers ${res.status}`);
     },
+    async flushMessages(id, messages) {
+      const res = await call(`/internal/live/${encodeURIComponent(id)}/messages`, {
+        method: "POST",
+        body: JSON.stringify({ messages }),
+      });
+      if (!res.ok) throw new Error(`media messages ${res.status}`);
+    },
   };
 }
 
@@ -102,12 +115,16 @@ export function httpLiveDeps(
 export function memoryLiveDeps(
   sessions: Record<string, { status: LiveStatus; sellerId: string }> = {},
   messages: Record<string, LiveChatMessage[]> = {},
-): LiveDeps & { sessions: typeof sessions; reports: Array<[string, number]>; cache: ReturnType<typeof memoryViewerCache> } {
+): LiveDeps & { sessions: typeof sessions; reports: Array<[string, number]>; flushed: Array<[string, LiveChatMessage[]]>; cache: ReturnType<typeof memoryViewerCache> } {
   const cache = memoryViewerCache();
   const reports: Array<[string, number]> = [];
+  const flushed: Array<[string, LiveChatMessage[]]> = [];
   return {
     sessions,
     reports,
+    flushed,
+    chatRateLimit: memoryChatRateLimiter(),
+    flushMessages: async (id, msgs) => void flushed.push([id, msgs]),
     cache,
     viewerCache: cache,
     status: async (id) => sessions[id] ?? null,

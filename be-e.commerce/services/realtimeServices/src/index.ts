@@ -5,6 +5,7 @@ import Redis from "ioredis";
 import { createAdapter } from "@socket.io/redis-adapter";
 import { loadConfig } from "./config";
 import { httpLiveDeps, redisViewerCache } from "./live/deps";
+import { redisChatRateLimiter } from "./live/rateLimit";
 import { createSocketServer } from "./socket/server";
 import type { ActiveCall } from "./socket/signaling";
 import { startEventConsumer } from "./events/consumer";
@@ -35,7 +36,7 @@ async function getActive(callId: string) {
 }
 
 const io = createSocketServer(server, cfg, getActive, {
-  deps: httpLiveDeps(cfg, redisViewerCache(pub)),
+  deps: httpLiveDeps(cfg, redisViewerCache(pub), redisChatRateLimiter(pub)),
 });
 
 const sub = pub.duplicate();
