@@ -272,14 +272,29 @@ export async function createVoucher(sellerId: string, id: string, input: Record<
     console.error(`[media] voucher create failed for ${id}:`, e instanceof Error ? e.message : e);
     return err(502, VOUCHER_FAILED);
   }
-  const [updated] = await getDb()
-    .update(liveSessions)
-    .set({ voucherCode: code })
-    .where(and(eq(liveSessions.id, id), sql`${liveSessions.status} in ('scheduled','live')`))
-    .returning();
+  let updated: LiveSessionRow | undefined;
+  try {
+    [updated] = await getDb()
+      .update(liveSessions)
+      .set({ voucherCode: code })
+      .where(and(eq(liveSessions.id, id), sql`${liveSessions.status} in ('scheduled','live')`))
+      .returning();
+  } catch (e) {
+    // The voucher may exist in promotion without its code stored here. The sweep also re-deactivates recently
+    // ended sessions, and a retry replaces the voucher; try to switch it off now as well.
+    console.error(`[media] voucher store failed for ${id}:`, e instanceof Error ? e.message : e);
+    await getPromotionClient().setActive(id, false).catch(() => {});
+    return err(502, VOUCHER_FAILED);
+  }
   if (!updated) {
-    // the session ended while promotion was working: never leave an active voucher behind
-    await getDb().update(liveSessions).set({ voucherSynced: false }).where(eq(liveSessions.id, id));
+    // The session ended while promotion was working: never leave an active voucher behind.
+    // If these writes fail, the sweep re-runs deactivation for sessions ended in the last minutes.
+    try {
+      await getDb().update(liveSessions).set({ voucherSynced: false }).where(eq(liveSessions.id, id));
+    } catch (e) {
+      console.error(`[media] voucher unsync failed for ${id}:`, e instanceof Error ? e.message : e);
+      return err(409, ENDED);
+    }
     await syncVoucher(id);
     return err(409, ENDED);
   }

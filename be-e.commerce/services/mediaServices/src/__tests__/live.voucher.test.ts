@@ -1,7 +1,7 @@
 import "./helpers/db";
 import { after, before, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { resetTables, setupTestDb, teardownTestDb } from "./helpers/db";
 import { getDb } from "../db/client";
 import { liveSessions } from "../db/schema";
@@ -123,6 +123,51 @@ describe("POST /live/:id/voucher", () => {
     assert.equal((await post(id, body)).status, 409);
     assert.deepEqual(active.at(-1), [id, false]);
     assert.equal((await rowOf(id)).voucherSynced, true);
+  });
+
+  it("race path: the DB write itself fails -> 409 and the sweep deactivates the recently ended session", async () => {
+    const id = await make();
+    assert.ok((await startSession("s1", id)).ok);
+    const db = getDb();
+    setPromotionClient({
+      ...fake,
+      async createVoucher(input) {
+        await endSession(id, "host");
+        await db.execute(sql`create or replace function fail_vch() returns trigger as $$ begin raise exception 'boom'; end $$ language plpgsql`);
+        await db.execute(sql`create trigger fail_vch_t before update on live_sessions for each row execute function fail_vch()`);
+        return fake.createVoucher(input);
+      },
+    });
+    try {
+      assert.equal((await post(id, body)).status, 409);
+    } finally {
+      await db.execute(sql`drop trigger if exists fail_vch_t on live_sessions`);
+    }
+    assert.equal((await rowOf(id)).status, "ended");
+    active.length = 0;
+    await sweepLive();
+    assert.deepEqual(active, [[id, false]]);
+  });
+
+  it("store write fails on a live session -> 502, voucher switched off", async () => {
+    const id = await make();
+    assert.ok((await startSession("s1", id)).ok);
+    const db = getDb();
+    setPromotionClient({
+      ...fake,
+      async createVoucher(input) {
+        await db.execute(sql`create or replace function fail_vch() returns trigger as $$ begin raise exception 'boom'; end $$ language plpgsql`);
+        await db.execute(sql`create trigger fail_vch_t before update on live_sessions for each row execute function fail_vch()`);
+        return fake.createVoucher(input);
+      },
+    });
+    try {
+      assert.equal((await post(id, body)).status, 502);
+    } finally {
+      await db.execute(sql`drop trigger if exists fail_vch_t on live_sessions`);
+    }
+    assert.deepEqual(active.at(-1), [id, false]);
+    assert.equal((await rowOf(id)).voucherCode, null);
   });
 
   it("race path: failed deactivation leaves voucher_synced false for the sweep", async () => {

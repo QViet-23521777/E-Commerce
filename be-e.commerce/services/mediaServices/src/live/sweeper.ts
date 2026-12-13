@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, gt, or } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { liveSessions } from "../db/schema";
 import { endSession } from "./service";
@@ -6,6 +6,8 @@ import { getHostKeys } from "./hostKeys";
 import { getVoucherDeactivator } from "./promotion";
 
 const HOST_GONE_MS = 60_000;
+// A voucher can be created in promotion while a session ends; re-deactivating recently ended sessions covers every crash point.
+const RECHECK_MS = 10 * 60 * 1000;
 const STALE_MS = 6 * 60 * 60 * 1000;
 
 export { setVoucherDeactivator } from "./promotion";
@@ -37,7 +39,12 @@ export async function sweepLive(now = new Date()): Promise<number> {
   const pending = await db
     .select()
     .from(liveSessions)
-    .where(and(eq(liveSessions.status, "ended"), eq(liveSessions.voucherSynced, false)));
+    .where(
+      and(
+        eq(liveSessions.status, "ended"),
+        or(eq(liveSessions.voucherSynced, false), gt(liveSessions.endedAt, new Date(now.getTime() - RECHECK_MS))),
+      ),
+    );
   for (const row of pending) {
     try {
       await getVoucherDeactivator().deactivate(row.id);
