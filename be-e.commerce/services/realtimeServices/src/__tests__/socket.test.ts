@@ -56,9 +56,15 @@ test("a valid token connects and joins user:<id>", async () => {
   assert.equal(sockets.length, 1);
 });
 
-test("a missing token is refused with 'unauthorized'", async () => {
+test("a missing token connects as a guest with no user room", async () => {
+  const { io, port } = await startServer();
+  assert.deepEqual(await outcome(connect(port, undefined)), { ok: true });
+  assert.equal([...io.sockets.sockets.values()][0].data.userId, undefined);
+});
+
+test("a malformed (non-string) token is still refused", async () => {
   const { port } = await startServer();
-  assert.deepEqual(await outcome(connect(port, undefined)), { ok: false, message: "unauthorized" });
+  assert.deepEqual(await outcome(connect(port, 123)), { ok: false, message: "unauthorized" });
 });
 
 test("an expired token is refused with 'unauthorized'", async () => {

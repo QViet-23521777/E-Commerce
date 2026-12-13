@@ -10,6 +10,8 @@ export type RealtimeConfig = {
   trackingTopic: string;
   orderTopic: string;
   mediaTopic: string;
+  mediaServiceUrl: string;
+  internalSecret: string;
 };
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): RealtimeConfig {
@@ -28,5 +30,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): RealtimeConfig
     trackingTopic: env.TRACKING_TOPIC || "tracking-events",
     orderTopic: env.ORDER_TOPIC || "order-events",
     mediaTopic: env.MEDIA_TOPIC || "media-events",
+    mediaServiceUrl: env.MEDIA_SERVICE_URL || "http://localhost:3012",
+    internalSecret: env.INTERNAL_SECRET ?? "",
   };
 }

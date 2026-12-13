@@ -2,7 +2,8 @@ import { Kafka, logLevel } from "kafkajs";
 import type { Server } from "socket.io";
 import type { RealtimeConfig } from "../config";
 import { deliverChatEvent, parseChatEvent } from "./chat";
-import { deliverMediaEvent, parseMediaEvent } from "./media";
+import { liveRoomsOf } from "../socket/live";
+import { deliverLiveEvent, deliverMediaEvent, parseLiveEvent, parseMediaEvent } from "./media";
 import { deliverOrderPlaced, parseOrderPlaced } from "./order";
 import { deliverTrackingEvent, parseTrackingEvent } from "./tracking";
 
@@ -32,6 +33,12 @@ export async function startEventConsumer(
           return;
         }
         if (topic === cfg.mediaTopic) {
+          const live = parseLiveEvent(message.value);
+          if (live) {
+            const rooms = liveRoomsOf(io);
+            if (rooms) deliverLiveEvent(rooms, live);
+            return;
+          }
           const event = parseMediaEvent(message.value);
           if (!event) {
             console.warn("[realtime] skipped an invalid media event");

@@ -4,6 +4,7 @@ import { serve } from "@hono/node-server";
 import Redis from "ioredis";
 import { createAdapter } from "@socket.io/redis-adapter";
 import { loadConfig } from "./config";
+import { httpLiveDeps, redisViewerCache } from "./live/deps";
 import { createSocketServer } from "./socket/server";
 import type { ActiveCall } from "./socket/signaling";
 import { startEventConsumer } from "./events/consumer";
@@ -33,7 +34,9 @@ async function getActive(callId: string) {
   }
 }
 
-const io = createSocketServer(server, cfg, getActive);
+const io = createSocketServer(server, cfg, getActive, {
+  deps: httpLiveDeps(cfg, redisViewerCache(pub)),
+});
 
 const sub = pub.duplicate();
 pub.on("error", (err) => console.error("[realtime] redis pub:", err.message));
