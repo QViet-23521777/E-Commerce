@@ -165,7 +165,7 @@ test("live.pinned, live.voucher and live.ended reach the room; ended empties it"
 test("parseLiveEvent rejects other or malformed events", () => {
   assert.equal(parseLiveEvent("nope"), null);
   assert.equal(parseLiveEvent(null), null);
-  assert.equal(parseLiveEvent(JSON.stringify({ type: "live.started", sessionId: "s1" })), null);
+  assert.equal(parseLiveEvent(JSON.stringify({ type: "live.started" })), null);
   assert.equal(parseLiveEvent(JSON.stringify({ type: "live.voucher", sessionId: "s1" })), null);
   assert.equal(parseLiveEvent(JSON.stringify({ type: "live.ended", reason: "host" })), null);
   assert.deepEqual(parseLiveEvent(JSON.stringify({ type: "live.pinned", sessionId: "s1", product: null })), {
@@ -225,7 +225,7 @@ test("the status cache is bounded and evicts the oldest entries", async () => {
   let calls = 0;
   globalThis.fetch = (async () => {
     calls++;
-    return new Response("{}", { status: 404 });
+    return new Response(JSON.stringify({ data: { status: "live", sellerId: "x" } }), { status: 200 });
   }) as typeof fetch;
   try {
     const deps = httpLiveDeps({ mediaServiceUrl: "http://m", internalSecret: "x", statusCacheMax: 3 }, memoryViewerCache(), memoryChatRateLimiter());
@@ -235,6 +235,37 @@ test("the status cache is bounded and evicts the oldest entries", async () => {
     assert.equal(calls, 10); // newest still cached
     await deps.status("id0");
     assert.equal(calls, 11); // oldest was evicted
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("join refused while scheduled; after live.started a new join succeeds", async () => {
+  const { io, deps, connect } = await setup();
+  deps.sessions.sch = { status: "scheduled", sellerId: "seller1" };
+  const g = await connect();
+  const err = once(g, "live:error");
+  g.emit("live:join", { sessionId: "sch" });
+  assert.deepEqual(await err, { message: "Buổi live chưa bắt đầu" });
+  deps.sessions.sch.status = "live";
+  deliverLiveEvent(liveRoomsOf(io)!, parseLiveEvent(JSON.stringify({ type: "live.started", sessionId: "sch", sellerId: "seller1", title: "t" }))!);
+  const hist = once(g, "live:history");
+  g.emit("live:join", { sessionId: "sch" });
+  assert.equal((await hist).sessionId, "sch");
+});
+
+test("a scheduled status is never cached: once media says live, join succeeds without the event", async () => {
+  const { httpLiveDeps, memoryViewerCache } = await import("../live/deps");
+  const realFetch = globalThis.fetch;
+  let status = "scheduled";
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ data: { status, sellerId: "s" } }), { status: 200 })) as typeof fetch;
+  try {
+    const deps = httpLiveDeps({ mediaServiceUrl: "http://m", internalSecret: "x" }, memoryViewerCache(), memoryChatRateLimiter());
+    assert.equal((await deps.status("a"))?.status, "scheduled");
+    assert.equal(deps.cacheSize(), 0);
+    status = "live";
+    assert.equal((await deps.status("a"))?.status, "live");
   } finally {
     globalThis.fetch = realFetch;
   }

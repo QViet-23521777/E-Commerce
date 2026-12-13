@@ -18,6 +18,8 @@ export type LiveRooms = {
   attach(socket: Socket): void;
   /** Ends a session's room: tells everyone, then removes them from it. */
   end(sessionId: string, payload: unknown): void;
+  /** A session went live: drop any cached status so joins see it at once. */
+  started(sessionId: string): void;
   deliver(sessionId: string, event: "live:pinned" | "live:voucher", payload: unknown): void;
 };
 
@@ -95,6 +97,7 @@ export function createLiveRooms(io: Server, deps: LiveDeps, throttleMs = DEFAULT
         } catch {
           return fail("Dịch vụ tạm thời không khả dụng");
         }
+        if (info?.status === "scheduled") return fail("Buổi live chưa bắt đầu");
         if (!info || info.status !== "live") return fail("Buổi live đã kết thúc");
         if (!socket.connected) return;
         if (socket.data.liveId && socket.data.liveId !== id) leave(socket);
@@ -132,6 +135,10 @@ export function createLiveRooms(io: Server, deps: LiveDeps, throttleMs = DEFAULT
       states.delete(sessionId);
       deps.forget?.(sessionId);
       void chat.flush(sessionId);
+    },
+
+    started(sessionId) {
+      deps.forget?.(sessionId);
     },
 
     deliver(sessionId, event, payload) {

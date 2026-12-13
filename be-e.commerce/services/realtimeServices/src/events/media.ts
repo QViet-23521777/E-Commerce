@@ -86,11 +86,12 @@ export function deliverMediaEvent(io: Server, e: MediaEvent): void {
 }
 
 export type LiveEvent =
+  | { type: "live.started"; sessionId: string }
   | { type: "live.pinned"; sessionId: string; product: unknown }
   | { type: "live.voucher"; sessionId: string; code: string }
   | { type: "live.ended"; sessionId: string; reason: string };
 
-/** Parses a live.* event (pinned, voucher, ended); null for anything else. live.started is not fanned out. */
+/** Parses a live.* event (started, pinned, voucher, ended); null for anything else. */
 export function parseLiveEvent(raw: string | Buffer | null): LiveEvent | null {
   if (raw === null) return null;
   let data: unknown;
@@ -102,6 +103,7 @@ export function parseLiveEvent(raw: string | Buffer | null): LiveEvent | null {
   if (typeof data !== "object" || data === null) return null;
   const e = data as Record<string, unknown>;
   if (!nonEmpty(e.sessionId)) return null;
+  if (e.type === "live.started") return { type: "live.started", sessionId: e.sessionId };
   if (e.type === "live.pinned") {
     return e.product === null || (typeof e.product === "object" && e.product !== undefined)
       ? { type: "live.pinned", sessionId: e.sessionId, product: e.product }
@@ -115,6 +117,8 @@ export function parseLiveEvent(raw: string | Buffer | null): LiveEvent | null {
 /** Fans a live event out to the room live:{sessionId}; the ended event also empties the room. */
 export function deliverLiveEvent(rooms: LiveRooms, e: LiveEvent): void {
   switch (e.type) {
+    case "live.started":
+      return rooms.started(e.sessionId);
     case "live.pinned":
       return rooms.deliver(e.sessionId, "live:pinned", { sessionId: e.sessionId, product: e.product });
     case "live.voucher":

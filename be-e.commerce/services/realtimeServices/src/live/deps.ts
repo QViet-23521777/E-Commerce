@@ -44,7 +44,7 @@ export function memoryViewerCache(): LiveDeps["viewerCache"] & { values: Map<str
   };
 }
 
-/** Talks to media-service over HTTP; status is cached for 5 s. */
+/** Talks to media-service over HTTP; live/ended statuses are cached for 5 s (scheduled and unknown are never cached). */
 export function httpLiveDeps(
   cfg: LiveHttpConfig,
   viewerCache: LiveDeps["viewerCache"],
@@ -76,14 +76,12 @@ export function httpLiveDeps(
       if (hit && Date.now() - hit.at < STATUS_TTL_MS) return hit.value;
       if (hit) cache.delete(id);
       const res = await call(`/internal/live/${encodeURIComponent(id)}/status`);
-      if (res.status === 404) {
-        remember(id, null);
-        return null;
-      }
+      if (res.status === 404) return null;
       if (!res.ok) throw new Error(`media status ${res.status}`);
       const body = (await res.json()) as { data?: { status: LiveStatus; sellerId: string } };
       const value = body.data ? { status: body.data.status, sellerId: body.data.sellerId } : null;
-      remember(id, value);
+      // Only a live or ended status is cached: a scheduled one must never block the moment it goes live.
+      if (value && value.status !== "scheduled") remember(id, value);
       return value;
     },
     async history(id) {
