@@ -21,3 +21,12 @@ export const internalAuth = async (c: Context, next: Next) => {
 
   await next();
 };
+
+// For /internal routes (media-service -> promotion-service): same secret, but a missing or wrong one is 401.
+export const internalAuth401 = async (c: Context, next: Next) => {
+  if (!secretMatches(c.req.header("x-internal-secret"))) {
+    return c.json({ success: false, message: "Unauthorized" }, 401);
+  }
+
+  await next();
+};

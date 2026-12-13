@@ -5,6 +5,7 @@ import { publishLiveEvent, LiveEvent } from "./events";
 import { liveConfig, LivekitNotConfigured, publisherToken, roomName, viewerToken } from "./livekit";
 import { getViewerCount } from "./store";
 import { resolvePinnedProduct } from "./inventory";
+import { getPromotionClient, getVoucherDeactivator } from "./promotion";
 import type { Result } from "../calls/service";
 
 export type SessionView = {
@@ -144,8 +145,27 @@ export async function startSession(
       row = again;
     }
   }
+  if (row.voucherCode) {
+    try {
+      await getPromotionClient().setActive(row.id, true);
+    } catch (e) {
+      // the stream matters more than the voucher; a reload of the studio retries
+      console.error(`[media] voucher activation failed for ${row.id}:`, e instanceof Error ? e.message : e);
+    }
+  }
   const token = await publisherToken(row.id, row.sellerId, row.sellerName);
   return ok({ session: await toView(row), token, url: cfg.url });
+}
+
+/** Marks the session unsynced, asks promotion to turn the voucher off, and marks it synced on success; the sweep retries the rest. */
+async function syncVoucher(id: string): Promise<void> {
+  try {
+    await getDb().update(liveSessions).set({ voucherSynced: false }).where(eq(liveSessions.id, id));
+    await getVoucherDeactivator().deactivate(id);
+    await getDb().update(liveSessions).set({ voucherSynced: true }).where(eq(liveSessions.id, id));
+  } catch (e) {
+    console.error(`[media] voucher deactivation failed for ${id}:`, e instanceof Error ? e.message : e);
+  }
 }
 
 /** Idempotent: only the call that performs the live -> ended transition publishes live.ended. */
@@ -157,6 +177,7 @@ export async function endSession(id: string, reason: LiveEndReason): Promise<Liv
     .returning();
   if (ended) {
     await publish({ type: "live.ended", sessionId: id, reason });
+    await syncVoucher(id);
     return ended;
   }
   return find(id);
@@ -220,6 +241,52 @@ export async function unpinProduct(sellerId: string, id: string): Promise<Result
   return setPin(o.value, null);
 }
 
+// ---- session voucher ----
+
+const VOUCHER_FAILED = "Không tạo được voucher";
+const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+
+/** Replaces the session's voucher (one per session). Active only while the session is live. */
+export async function createVoucher(sellerId: string, id: string, input: Record<string, unknown>): Promise<Result<SessionView>> {
+  const o = await owned(sellerId, id);
+  if (!o.ok) return o;
+  if (o.value.status === "ended") return err(409, ENDED);
+  const discountValue = num(input.discountValue);
+  if ((input.discountType !== "fixed" && input.discountType !== "percentage") || !discountValue || discountValue <= 0) {
+    return err(400, "Voucher không hợp lệ");
+  }
+  const client = getPromotionClient();
+  let code: string;
+  try {
+    code = await client.createVoucher({
+      sessionId: id,
+      sellerId,
+      active: o.value.status === "live",
+      discountType: input.discountType,
+      discountValue,
+      minOrderAmount: num(input.minOrderAmount),
+      maxDiscountAmount: num(input.maxDiscountAmount),
+      usageLimit: num(input.usageLimit),
+      code: typeof input.code === "string" && input.code.trim() ? input.code.trim() : undefined,
+    });
+  } catch (e) {
+    console.error(`[media] voucher create failed for ${id}:`, e instanceof Error ? e.message : e);
+    return err(502, VOUCHER_FAILED);
+  }
+  const [updated] = await getDb()
+    .update(liveSessions)
+    .set({ voucherCode: code })
+    .where(and(eq(liveSessions.id, id), sql`${liveSessions.status} in ('scheduled','live')`))
+    .returning();
+  if (!updated) {
+    // the session ended while promotion was working: never leave an active voucher behind
+    await syncVoucher(id);
+    return err(409, ENDED);
+  }
+  await publish({ type: "live.voucher", sessionId: id, code });
+  return ok(await toView(updated));
+}
+
 // ---- chat storage + internal helpers ----
 
 export type ChatMessage = { id: string; sessionId: string; userId: string; userName: string; text: string; at: string };
@@ -279,6 +346,7 @@ export async function storeMessages(id: string, messages: unknown): Promise<Resu
 }
 
 export async function reportViewers(id: string, count: unknown): Promise<Result<{ peakViewers: number }>> {
+  if (!UUID_RE.test(id)) return err(404, "Không tìm thấy buổi live");
   if (typeof count !== "number" || !Number.isInteger(count) || count < 0) return err(400, "count không hợp lệ");
   const [row] = await getDb()
     .update(liveSessions)

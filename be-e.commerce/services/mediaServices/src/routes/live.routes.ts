@@ -1,6 +1,7 @@
 import { Context, Hono, Next } from "hono";
 import {
   createSession,
+  createVoucher,
   endByOwner,
   getSession,
   issueViewerToken,
@@ -46,6 +47,11 @@ liveRoutes.post(
   "/live/:id/pin",
   requireSeller,
   handle(async (c) => reply(c, await pinProduct(userId(c), c.req.param("id")!, (await bodyOf(c)).productId))),
+);
+liveRoutes.post(
+  "/live/:id/voucher",
+  requireSeller,
+  handle(async (c) => reply(c, await createVoucher(userId(c), c.req.param("id")!, await bodyOf(c)))),
 );
 liveRoutes.delete("/live/:id/pin", requireSeller, handle(async (c) => reply(c, await unpinProduct(userId(c), c.req.param("id")!))));
 

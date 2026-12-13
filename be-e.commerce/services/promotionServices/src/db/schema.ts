@@ -47,10 +47,13 @@ export const promotions = pgTable(
     usageLimitPerUser: integer("usage_limit_per_user"),
     // null = admin/global promotion; otherwise the owning seller's user id.
     sellerId: text("seller_id"),
+    // Set only for a live-session voucher (one per session); null for ordinary promotions.
+    liveSessionId: text("live_session_id"),
     ...timestamps(),
   },
   (t) => [
     index("promotions_seller_id_idx").on(t.sellerId),
+    index("promotions_live_session_id_idx").on(t.liveSessionId),
     index("promotions_active_window_idx").on(t.active, t.startDate, t.endDate),
     check("promotions_discount_type_valid", sql`${t.discountType} in ('percentage','fixed')`),
     check("promotions_discount_value_pos", sql`${t.discountValue} > 0`),

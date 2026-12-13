@@ -4,6 +4,7 @@ import { serve } from "@hono/node-server";
 import { pingDb } from "./db/client";
 import { runMigrations } from "./db/migrate";
 import promotionRoutes from "./routes/promotion.routes";
+import internalRoutes from "./routes/internal.routes";
 
 const app = new Hono();
 
@@ -13,6 +14,7 @@ app.use("*", async (c, next) => {
 });
 
 app.route("/api/promotions", promotionRoutes);
+app.route("/internal", internalRoutes);
 
 app.get("/health", async (c) => {
   return c.json({

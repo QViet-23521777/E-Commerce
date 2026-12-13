@@ -15,6 +15,13 @@
       "when": 1795706148766,
       "tag": "0001_non_negative_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797161593171,
+      "tag": "0002_live_session_voucher",
+      "breakpoints": true
     }
   ]
 }

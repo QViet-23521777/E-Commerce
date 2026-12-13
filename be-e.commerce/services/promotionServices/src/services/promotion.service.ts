@@ -1,3 +1,4 @@
+import { randomInt } from "crypto";
 import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { promotionProducts, promotionRedemptions, promotions } from "../db/schema";
@@ -249,6 +250,75 @@ export const ensurePromotionUsable = (
   };
 };
 
+const LIVE_MANAGED = "Voucher live do phiên live quản lý";
+const LIVE_WINDOW = sql`interval '6 hours'`;
+const CODE_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+const liveCode = () =>
+  "LIVE" + Array.from({ length: 6 }, () => CODE_CHARS[randomInt(CODE_CHARS.length)]).join("");
+
+export type LiveVoucherInput = {
+  sessionId: string;
+  sellerId: string;
+  active: boolean;
+  discountType: "percentage" | "fixed";
+  discountValue: number;
+  minOrderAmount?: number;
+  maxDiscountAmount?: number | null;
+  usageLimit?: number | null;
+  code?: string;
+};
+
+/** One voucher per live session: any earlier one for the session is deleted first. Window = now .. now + 6 h. */
+export const createLiveVoucher = async (input: LiveVoucherInput) => {
+  const generated = typeof input.code !== "string" || input.code.trim() === "";
+  const insertOnce = () =>
+    getDb().transaction(async (tx) => {
+      await tx.delete(promotions).where(eq(promotions.liveSessionId, input.sessionId));
+      const [row] = await tx
+        .insert(promotions)
+        .values({
+          code: generated ? liveCode() : normalizeCode(input.code!),
+          title: "Voucher live",
+          description: "",
+          discountType: input.discountType,
+          discountValue: input.discountValue,
+          minOrderAmount: money(input.minOrderAmount ?? 0),
+          maxDiscountAmount: maybeMoney(input.maxDiscountAmount),
+          startDate: sql`now()`,
+          endDate: sql`now() + ${LIVE_WINDOW}`,
+          active: input.active,
+          usageLimit: int4(input.usageLimit),
+          sellerId: input.sellerId,
+          liveSessionId: input.sessionId,
+        })
+        .returning();
+      return normalizePromotion({ ...row, productIds: [] });
+    });
+  try {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await insertOnce();
+      } catch (err) {
+        // A generated code can collide; a caller-chosen one is reported as a duplicate.
+        if (!(generated && attempt < 4 && isUniqueViolation(err))) throw err;
+      }
+    }
+  } catch (err) {
+    return rethrowDb(err);
+  }
+};
+
+/** Turns the session voucher on or off. Activating restarts the 6 h window. A session without a voucher is a no-op. */
+export const setLiveVoucherActive = guardDb(async (sessionId: string, active: boolean) => {
+  const window = active ? { startDate: sql`now()`, endDate: sql`now() + ${LIVE_WINDOW}` } : {};
+  const rows = await getDb()
+    .update(promotions)
+    .set({ active, ...window, updatedAt: sql`now()` })
+    .where(eq(promotions.liveSessionId, sessionId))
+    .returning({ id: promotions.id });
+  return { updated: rows.length };
+});
+
 export const createPromotion = async (payload: CreatePromotionInput) => {
   try {
     // was PromotionModel.create({...}) — row + product links in one transaction.
@@ -285,6 +355,8 @@ export const listPromotions = guardDb(async (query: {
   page?: number;
   // When set, only return promotions owned by this seller (shop voucher view).
   sellerId?: string;
+  // Live-session vouchers are hidden unless the caller is the owner or an admin.
+  includeLive?: boolean;
 }) => {
   // Whole numbers only; page capped so the OFFSET can't overflow bigint.
   const limit = Math.min(Math.max(Math.trunc(query.limit ?? 20) || 1, 1), 100);
@@ -292,6 +364,7 @@ export const listPromotions = guardDb(async (query: {
   const where = and(
     query.active !== undefined ? eq(promotions.active, query.active) : undefined,
     query.sellerId !== undefined ? eq(promotions.sellerId, query.sellerId) : undefined,
+    query.includeLive ? undefined : isNull(promotions.liveSessionId),
   );
 
   // was find().sort().skip().limit() + countDocuments()
@@ -329,6 +402,7 @@ export const listActivePromotions = guardDb(async () => {
     .where(
       and(
         eq(promotions.active, true),
+        isNull(promotions.liveSessionId),
         lte(promotions.startDate, sql`now()`),
         gte(promotions.endDate, sql`now()`),
         or(isNull(promotions.usageLimit), lt(promotions.usedCount, promotions.usageLimit)),
@@ -387,6 +461,12 @@ export const updatePromotion = async (
       if (requesterSellerId !== undefined && existing.sellerId !== requesterSellerId) {
         // Don't leak existence of promotions the seller doesn't own.
         throw new Error("Promotion not found");
+      }
+      if (
+        existing.liveSessionId !== null &&
+        (payload.active != null || payload.startDate != null || payload.endDate != null)
+      ) {
+        throw new Error(LIVE_MANAGED);
       }
 
       // `null` on a required field counts as "not sent".

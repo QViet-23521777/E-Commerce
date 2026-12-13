@@ -21,9 +21,9 @@ export type CallView = {
 
 export type Result<T> =
   | { ok: true; value: T }
-  | { ok: false; status: 400 | 403 | 404 | 409 | 503; message: string };
+  | { ok: false; status: 400 | 403 | 404 | 409 | 502 | 503; message: string };
 
-const err = (status: 400 | 403 | 404 | 409 | 503, message: string): Result<never> => ({ ok: false, status, message });
+const err = (status: 400 | 403 | 404 | 409 | 502 | 503, message: string): Result<never> => ({ ok: false, status, message });
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const LIVE = ["ringing", "accepted"];
 

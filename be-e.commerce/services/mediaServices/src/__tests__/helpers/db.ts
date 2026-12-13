@@ -14,3 +14,7 @@ export const resetTables = (...tables: string[]) =>
   );
 
 export const teardownTestDb = closeDb;
+
+// Tests must never reach a real promotion-service: default to a client that accepts everything.
+import { setPromotionClient } from "../../live/promotion";
+setPromotionClient({ createVoucher: async () => "LIVETEST00", setActive: async () => {} });

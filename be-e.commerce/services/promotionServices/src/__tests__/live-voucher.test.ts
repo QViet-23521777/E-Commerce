@@ -1,0 +1,132 @@
+import { resetTables, setupTestDb, teardownTestDb } from "./helpers/db";
+import { after, before, beforeEach, describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { Hono } from "hono";
+import { sql } from "drizzle-orm";
+import { getDb } from "../db/client";
+import promotionRoutes from "../routes/promotion.routes";
+import internalRoutes from "../routes/internal.routes";
+
+process.env.INTERNAL_SECRET = "test-secret";
+const app = new Hono().route("/api/promotions", promotionRoutes).route("/internal", internalRoutes);
+
+const sellerH = { "x-internal-secret": "test-secret", "x-user-id": "seller-1", "x-user-role": "seller", "content-type": "application/json" };
+const otherH = { ...sellerH, "x-user-id": "seller-2" };
+const adminH = { ...sellerH, "x-user-id": "admin-1", "x-user-role": "admin" };
+const secretH = { "x-internal-secret": "test-secret", "content-type": "application/json" };
+const SID = "11111111-1111-4111-8111-111111111111";
+
+const create = (over: Record<string, unknown> = {}) =>
+  app.request("/internal/live-vouchers", {
+    method: "POST",
+    headers: secretH,
+    body: JSON.stringify({ sessionId: SID, sellerId: "seller-1", active: false, discountType: "fixed", discountValue: 5000, ...over }),
+  });
+const setActive = (active: boolean, sid = SID) =>
+  app.request(`/internal/live-vouchers/${sid}/active`, { method: "POST", headers: secretH, body: JSON.stringify({ active }) });
+const validate = (code: string) =>
+  app.request("/api/promotions/validate", {
+    method: "POST",
+    headers: { ...sellerH, "x-user-id": "buyer-1", "x-user-role": "user" },
+    body: JSON.stringify({ code, items: [{ productId: "p1", quantity: 1, unitPrice: 100000 }] }),
+  });
+const rowsOf = async () => (await getDb().execute(sql`select * from promotions order by created_at`)).rows as any[];
+
+before(setupTestDb);
+beforeEach(() => resetTables("promotion_redemptions", "promotion_products", "promotions"));
+after(teardownTestDb);
+
+describe("live voucher", () => {
+  it("internal routes without the secret answer 401", async () => {
+    const a = await app.request("/internal/live-vouchers", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    const b = await app.request(`/internal/live-vouchers/${SID}/active`, { method: "POST", headers: { "x-internal-secret": "nope" }, body: "{}" });
+    assert.equal(a.status, 401);
+    assert.equal(b.status, 401);
+  });
+
+  it("creates with a generated LIVE code, a 6 h window and the session id", async () => {
+    const res = await create();
+    assert.equal(res.status, 201);
+    const { data } = await res.json();
+    assert.match(data.code, /^LIVE[A-Z0-9]{6}$/);
+    assert.equal(data.sellerId, "seller-1");
+    assert.equal(data.active, false);
+    const [row] = await rowsOf();
+    assert.equal(row.live_session_id, SID);
+    const hours = (new Date(row.end_date).getTime() - new Date(row.start_date).getTime()) / 3_600_000;
+    assert.equal(hours, 6);
+  });
+
+  it("keeps an explicit code, upper-cased", async () => {
+    const { data } = await (await create({ code: "mylive" })).json();
+    assert.equal(data.code, "MYLIVE");
+  });
+
+  it("rejects an invalid discount with 400", async () => {
+    assert.equal((await create({ discountType: "x" })).status, 400);
+    assert.equal((await create({ discountValue: 0 })).status, 400);
+    assert.equal((await create({ discountType: "percentage", discountValue: 150 })).status, 400);
+    assert.equal((await create({ sessionId: "" })).status, 400);
+  });
+
+  it("is absent from /active and the admin-less public list, present for the owning seller and admin", async () => {
+    const { data } = await (await create({ active: true })).json();
+    const active = await (await app.request("/api/promotions/active", { headers: secretH })).json();
+    assert.equal(active.data.some((p: any) => p.code === data.code), false);
+    const mine = await (await app.request("/api/promotions", { headers: sellerH })).json();
+    assert.equal(mine.items.some((p: any) => p.code === data.code), true);
+    const other = await (await app.request("/api/promotions", { headers: otherH })).json();
+    assert.equal(other.items.length, 0);
+    const admin = await (await app.request("/api/promotions", { headers: adminH })).json();
+    assert.equal(admin.items.some((p: any) => p.code === data.code), true);
+    const { listPromotions } = await import("../services/promotion.service");
+    assert.equal((await listPromotions({})).items.length, 0);
+  });
+
+  it("validates while active and fails after deactivation", async () => {
+    const { data } = await (await create({ active: true })).json();
+    assert.equal((await validate(data.code)).status, 200);
+    assert.equal((await setActive(false)).status, 200);
+    const res = await validate(data.code);
+    assert.equal(res.status, 400);
+    assert.match((await res.json()).message, /inactive/);
+  });
+
+  it("replacing a voucher removes the old one", async () => {
+    const first = (await (await create({ code: "FIRST1" })).json()).data;
+    const second = (await (await create({ code: "SECOND" })).json()).data;
+    const rows = await rowsOf();
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].code, second.code);
+    assert.notEqual(first.code, second.code);
+  });
+
+  it("activation resets the window to now .. now + 6 h", async () => {
+    await create();
+    await getDb().execute(sql`update promotions set start_date = now() - interval '10 hours', end_date = now() - interval '4 hours'`);
+    assert.equal((await setActive(true)).status, 200);
+    const [row] = await rowsOf();
+    assert.equal(row.active, true);
+    const startAgeSec = (Date.now() - new Date(row.start_date).getTime()) / 1000;
+    assert.ok(Math.abs(startAgeSec) < 30, `start is ${startAgeSec}s from now`);
+    assert.equal((new Date(row.end_date).getTime() - new Date(row.start_date).getTime()) / 3_600_000, 6);
+  });
+
+  it("set active is 200 when the session has no voucher", async () => {
+    const res = await setActive(false, "22222222-2222-4222-8222-222222222222");
+    assert.equal(res.status, 200);
+    assert.equal(res.ok, true);
+  });
+
+  it("PATCH of active, startDate or endDate on a live voucher is 400; other fields are fine", async () => {
+    const { data } = await (await create()).json();
+    for (const patch of [{ active: true }, { startDate: "2030-01-01" }, { endDate: "2031-01-01" }]) {
+      const res = await app.request(`/api/promotions/${data.id}`, { method: "PATCH", headers: sellerH, body: JSON.stringify(patch) });
+      assert.equal(res.status, 400);
+      assert.match((await res.json()).message, /Voucher live do phiên live quản lý/);
+    }
+    const ok = await app.request(`/api/promotions/${data.id}`, { method: "PATCH", headers: sellerH, body: JSON.stringify({ title: "New" }) });
+    assert.equal(ok.status, 200);
+    assert.equal((await rowsOf())[0].active, false);
+  });
+});

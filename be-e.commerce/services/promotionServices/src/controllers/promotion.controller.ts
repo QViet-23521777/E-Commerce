@@ -50,7 +50,8 @@ export const listPromotionsController = async (c: Context) => {
     const limit = Number(c.req.query("limit")) || 20;
     const page = Number(c.req.query("page")) || 1;
     const sellerId = getSellerScope(c);
-    const result = await listPromotions({ active, limit, page, sellerId });
+    // The scope is the caller's own id (seller) or none (admin): either may see live vouchers.
+    const result = await listPromotions({ active, limit, page, sellerId, includeLive: true });
     return c.json({ success: true, ...result });
   } catch (error) {
     const message =
