@@ -15,6 +15,7 @@ import {
   Star,
   X,
   Menu,
+  Radio,
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { isLoggedIn } from "@/lib/auth";
@@ -33,6 +34,7 @@ const NAV = [
   { href: "/shop/messages", label: "Messages", icon: MessageCircle },
   { href: "/shop/finance", label: "Finance", icon: BarChart3 },
   { href: "/shop/vouchers", label: "Vouchers", icon: Ticket },
+  { href: "/shop/live", label: "Livestream", icon: Radio },
   { href: "/shop/profile", label: "Shop Profile", icon: Store },
 ];
 

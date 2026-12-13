@@ -1,0 +1,38 @@
+// Pure helpers for the shop's live studio (no imports so node --test can load it).
+
+export type StudioError = { status?: number; message?: string } | null | undefined;
+
+/** Vietnamese message for a failed live API call. */
+export function studioErrorText(err: StudioError, fallback: string): string {
+  if (err?.status === 503) return "Livestream chưa được cấu hình";
+  return err?.message || fallback;
+}
+
+export type VoucherForm = { type: string; value: string; minOrder: string; usageLimit: string };
+
+export type VoucherPayload = {
+  discountType: "fixed" | "percentage";
+  discountValue: number;
+  minOrderAmount?: number;
+  usageLimit?: number;
+};
+
+/** Form strings to the createLiveVoucher input, or null when the value is not a positive number. */
+export function voucherPayload(f: VoucherForm): VoucherPayload | null {
+  const discountValue = Number(f.value);
+  if (!Number.isFinite(discountValue) || discountValue <= 0) return null;
+  const discountType = f.type === "percentage" ? "percentage" : "fixed";
+  if (discountType === "percentage" && discountValue > 100) return null;
+  const out: VoucherPayload = { discountType, discountValue };
+  const min = Number(f.minOrder);
+  if (f.minOrder.trim() && Number.isFinite(min) && min > 0) out.minOrderAmount = min;
+  const limit = Math.floor(Number(f.usageLimit));
+  if (f.usageLimit.trim() && Number.isFinite(limit) && limit > 0) out.usageLimit = limit;
+  return out;
+}
+
+/** Camera capture capped at 720p. */
+export const CAPTURE_720P = {
+  video: { width: { ideal: 1280, max: 1280 }, height: { ideal: 720, max: 720 }, frameRate: { max: 30 } },
+  audio: true,
+};

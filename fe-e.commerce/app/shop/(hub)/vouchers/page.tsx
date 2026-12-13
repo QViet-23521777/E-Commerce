@@ -41,6 +41,7 @@ interface Voucher {
   usageLimit: number | null;
   usedCount: number;
   status: VoucherStatus;
+  liveSessionId: string | null;
 }
 
 // A voucher with no explicit end date is stored with this far-future date
@@ -76,6 +77,7 @@ function toVoucher(p: Promotion): Voucher {
     usageLimit: p.usageLimit ?? null,
     usedCount: p.usedCount ?? 0,
     status: computeStatus(p.active, validFrom, rawUntil),
+    liveSessionId: p.liveSessionId ?? null,
   };
 }
 
@@ -374,6 +376,11 @@ export default function VouchersPage() {
                             <div className="bg-deep-navy text-primary-container px-4 py-2 rounded-lg font-mono text-lg font-bold tracking-widest">
                               {voucher.code}
                             </div>
+                            {voucher.liveSessionId && (
+                              <span className="absolute -top-2 -right-2 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold text-white">
+                                Live
+                              </span>
+                            )}
                           </div>
                           <div>
                             <p className="text-xl font-bold text-deep-navy tracking-tight">

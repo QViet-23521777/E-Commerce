@@ -19,6 +19,8 @@ export interface Promotion {
   usageLimitPerUser?: number | null;
   productIds: string[];
   sellerId?: string | null;
+  /** Set when the voucher belongs to a livestream session. */
+  liveSessionId?: string | null;
 }
 
 export interface PromotionValidation {
