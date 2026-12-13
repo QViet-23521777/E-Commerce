@@ -83,3 +83,13 @@ export function liveReducer(state: LiveRoomState, action: LiveAction): LiveRoomS
       return { ...state, status: "ended" };
   }
 }
+
+/**
+ * Whether a guest viewer's socket should be reconnected after `reason`.
+ * SocketProvider closes the socket on logout ("io client disconnect") and never
+ * reopens it; a live viewer who is now signed out must come back as a guest.
+ * While someone is signed in, SocketProvider owns reconnecting.
+ */
+export function shouldReviveGuestSocket(reason: string, loggedIn: boolean): boolean {
+  return reason === "io client disconnect" && !loggedIn;
+}

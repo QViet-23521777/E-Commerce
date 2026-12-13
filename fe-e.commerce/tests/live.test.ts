@@ -7,6 +7,7 @@ import {
   canSend,
   liveReducer,
   viewersLabel,
+  shouldReviveGuestSocket,
   CHAT_INTERVAL_MS,
   initialLiveState,
 } from "../lib/liveState.ts";
@@ -90,4 +91,11 @@ test("ended sets status ended and keeps the rest", () => {
   const s = liveReducer({ ...initialLiveState, viewers: 4 }, { type: "ended" });
   assert.equal(s.status, "ended");
   assert.equal(s.viewers, 4);
+});
+
+test("shouldReviveGuestSocket: only after a client close while signed out", () => {
+  assert.equal(shouldReviveGuestSocket("io client disconnect", false), true);
+  assert.equal(shouldReviveGuestSocket("io client disconnect", true), false);
+  assert.equal(shouldReviveGuestSocket("transport close", false), false);
+  assert.equal(shouldReviveGuestSocket("io server disconnect", false), false);
 });

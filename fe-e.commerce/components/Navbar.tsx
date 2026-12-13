@@ -8,7 +8,7 @@ import { getUser, getAccessToken, clearTokens, subscribeAuth } from "@/lib/auth"
 import { apiRequest } from "@/lib/api";
 import { useCart, cartCount, clearLocalCart } from "@/lib/cart";
 
-const NAV_LINKS: { label: string; href: string }[] = [];
+const NAV_LINKS: { label: string; href: string }[] = [{ label: "Livestream", href: "/live" }];
 
 // The signed-in user is read from localStorage as an external store instead
 // of setState-in-effect. subscribeAuth fires on login, silent token refresh

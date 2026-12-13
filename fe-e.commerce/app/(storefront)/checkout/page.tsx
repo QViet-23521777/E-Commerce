@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import ProductLineItem from "@/components/ProductLineItem";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
 import {
   ChevronRight,
@@ -59,7 +59,17 @@ const DELIVERY_FIELDS = [
 ] as const;
 
 export default function CheckoutPage() {
+  // useSearchParams needs a Suspense boundary for `next build`.
+  return (
+    <Suspense fallback={null}>
+      <CheckoutContent />
+    </Suspense>
+  );
+}
+
+function CheckoutContent() {
   const router = useRouter();
+  const voucherParam = useSearchParams().get("voucher");
   const items = useCart();
 
   const [step, setStep] = useState<Step>(0);
@@ -102,6 +112,13 @@ export default function CheckoutPage() {
     if (!isLoggedIn()) return;
     fetchWallet().then(setWallet).catch(() => setWallet(null));
   }, []);
+
+  // /checkout?voucher=CODE (livestream "Buy now") prefills the coupon unless one
+  // is already applied. Declared before the validate effect so it picks it up.
+  useEffect(() => {
+    const code = voucherParam?.trim();
+    if (code && !getAppliedCoupon()) setAppliedCoupon(code);
+  }, [voucherParam]);
 
   useEffect(() => {
     const code = getAppliedCoupon();

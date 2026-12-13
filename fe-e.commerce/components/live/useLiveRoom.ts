@@ -13,13 +13,18 @@ import {
 /**
  * Joins the live room's socket channel and feeds its events into liveReducer.
  * Works as a guest (no token). Never disconnects the shared socket.
+ * `seed` is the state fetched over HTTP (real status, pinned product...);
+ * only read on mount, so render the room under key={sessionId}.
  */
-export function useLiveRoom(sessionId: string): {
+export function useLiveRoom(
+  sessionId: string,
+  seed?: Partial<LiveRoomState>,
+): {
   state: LiveRoomState;
   send: (text: string) => void;
   error: string | null;
 } {
-  const [state, dispatch] = useReducer(liveReducer, initialLiveState);
+  const [state, dispatch] = useReducer(liveReducer, seed, (s) => ({ ...initialLiveState, ...s }));
   const [error, setError] = useReducer((_: string | null, e: string | null) => e, null);
   const idRef = useRef(sessionId);
   useEffect(() => {
