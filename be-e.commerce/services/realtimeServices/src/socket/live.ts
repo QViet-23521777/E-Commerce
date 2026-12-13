@@ -3,6 +3,9 @@ import type { LiveDeps } from "../live/deps";
 
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 export const DEFAULT_VIEWER_THROTTLE_MS = 3_000;
+export const DEFAULT_VIEWER_REFRESH_MS = 10_000;
+const JOIN_MAX = 5;
+const JOIN_WINDOW_MS = 10_000;
 
 const roomsByServer = new WeakMap<Server, LiveRooms>();
 /** The live rooms controller attached to a server (undefined when live is not configured). */
@@ -17,24 +20,31 @@ export type LiveRooms = {
   deliver(sessionId: string, event: "live:pinned" | "live:voucher", payload: unknown): void;
 };
 
-type RoomState = { lastRun: number; lastCount: number | null; timer: NodeJS.Timeout | null };
+type RoomState = { lastRun: number; lastCount: number | null; timer: NodeJS.Timeout | null; refresh: NodeJS.Timeout | null };
 
 /**
  * Live rooms for guests and users alike. Viewer counting: at most one recount per
  * `throttleMs` per room (leading + trailing), `live:viewers` only when the count changed,
  * and every recount refreshes the Redis cache and reports the count (peak is media's job).
  */
-export function createLiveRooms(io: Server, deps: LiveDeps, throttleMs = DEFAULT_VIEWER_THROTTLE_MS): LiveRooms {
+export function createLiveRooms(io: Server, deps: LiveDeps, throttleMs = DEFAULT_VIEWER_THROTTLE_MS,
+  refreshMs = DEFAULT_VIEWER_REFRESH_MS,
+): LiveRooms {
   const states = new Map<string, RoomState>();
 
   async function recount(id: string, st: RoomState): Promise<void> {
     st.lastRun = Date.now();
     st.timer = null;
+    if (st.refresh) clearTimeout(st.refresh);
+    st.refresh = null;
     const count = (await io.in(liveRoom(id)).fetchSockets()).length;
     if (count === 0) {
       states.delete(id);
       return;
     }
+    // Keep the Redis key alive while the room stays non-empty, even with no join/leave.
+    st.refresh = setTimeout(() => void recount(id, st).catch(() => {}), refreshMs);
+    st.refresh.unref?.();
     if (count !== st.lastCount) {
       st.lastCount = count;
       io.to(liveRoom(id)).emit("live:viewers", { sessionId: id, count });
@@ -44,7 +54,7 @@ export function createLiveRooms(io: Server, deps: LiveDeps, throttleMs = DEFAULT
 
   function schedule(id: string): void {
     let st = states.get(id);
-    if (!st) states.set(id, (st = { lastRun: 0, lastCount: null, timer: null }));
+    if (!st) states.set(id, (st = { lastRun: 0, lastCount: null, timer: null, refresh: null }));
     if (st.timer) return;
     const wait = Math.max(0, st.lastRun + throttleMs - Date.now());
     const s = st;
@@ -63,7 +73,15 @@ export function createLiveRooms(io: Server, deps: LiveDeps, throttleMs = DEFAULT
 
   const rooms: LiveRooms = {
     attach(socket) {
+      let joinWindow = 0;
+      let joinCount = 0;
       socket.on("live:join", async (payload: unknown) => {
+        const now = Date.now();
+        if (now - joinWindow >= JOIN_WINDOW_MS) {
+          joinWindow = now;
+          joinCount = 0;
+        }
+        if (++joinCount > JOIN_MAX) return void socket.emit("live:error", { message: "Bạn gửi quá nhanh, chờ chút nhé" });
         const id = (payload as { sessionId?: unknown } | null)?.sessionId;
         if (typeof id !== "string" || !SAFE_ID.test(id)) return;
         const fail = (message: string) => socket.emit("live:error", { message });
@@ -106,6 +124,7 @@ export function createLiveRooms(io: Server, deps: LiveDeps, throttleMs = DEFAULT
       io.in(room).socketsLeave(room);
       const st = states.get(sessionId);
       if (st?.timer) clearTimeout(st.timer);
+      if (st?.refresh) clearTimeout(st.refresh);
       states.delete(sessionId);
       deps.forget?.(sessionId);
     },

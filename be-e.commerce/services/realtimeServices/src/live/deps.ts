@@ -15,9 +15,10 @@ export type LiveDeps = {
 
 export const VIEWER_TTL_S = 30;
 const STATUS_TTL_MS = 5_000;
+export const STATUS_CACHE_MAX = 1000;
 const HTTP_TIMEOUT_MS = 4_000;
 
-export type LiveHttpConfig = { mediaServiceUrl: string; internalSecret: string };
+export type LiveHttpConfig = { mediaServiceUrl: string; internalSecret: string; statusCacheMax?: number };
 
 /** Redis-backed viewer count: `live:viewers:{id}` with a 30 s TTL. */
 export function redisViewerCache(redis: Redis): LiveDeps["viewerCache"] {
@@ -40,29 +41,43 @@ export function memoryViewerCache(): LiveDeps["viewerCache"] & { values: Map<str
 }
 
 /** Talks to media-service over HTTP; status is cached for 5 s. */
-export function httpLiveDeps(cfg: LiveHttpConfig, viewerCache: LiveDeps["viewerCache"]): LiveDeps {
+export function httpLiveDeps(
+  cfg: LiveHttpConfig,
+  viewerCache: LiveDeps["viewerCache"],
+): LiveDeps & { cacheSize(): number } {
   const base = cfg.mediaServiceUrl.replace(/\/+$/, "");
   const headers = { "x-internal-secret": cfg.internalSecret, "content-type": "application/json" };
   const cache = new Map<string, { at: number; value: { status: LiveStatus; sellerId: string } | null }>();
+
+  const max = cfg.statusCacheMax ?? STATUS_CACHE_MAX;
+  const remember = (id: string, value: { status: LiveStatus; sellerId: string } | null) => {
+    const now = Date.now();
+    cache.delete(id);
+    for (const [k, v] of cache) if (now - v.at >= STATUS_TTL_MS) cache.delete(k);
+    while (cache.size >= max) cache.delete(cache.keys().next().value as string); // oldest first
+    cache.set(id, { at: now, value });
+  };
 
   const call = (path: string, init: RequestInit = {}) =>
     fetch(`${base}${path}`, { ...init, headers, signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) });
 
   return {
     viewerCache,
+    cacheSize: () => cache.size,
     forget: (id) => void cache.delete(id),
     async status(id) {
       const hit = cache.get(id);
       if (hit && Date.now() - hit.at < STATUS_TTL_MS) return hit.value;
+      if (hit) cache.delete(id);
       const res = await call(`/internal/live/${encodeURIComponent(id)}/status`);
       if (res.status === 404) {
-        cache.set(id, { at: Date.now(), value: null });
+        remember(id, null);
         return null;
       }
       if (!res.ok) throw new Error(`media status ${res.status}`);
       const body = (await res.json()) as { data?: { status: LiveStatus; sellerId: string } };
       const value = body.data ? { status: body.data.status, sellerId: body.data.sellerId } : null;
-      cache.set(id, { at: Date.now(), value });
+      remember(id, value);
       return value;
     },
     async history(id) {

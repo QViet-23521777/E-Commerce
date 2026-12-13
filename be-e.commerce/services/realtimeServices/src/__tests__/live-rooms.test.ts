@@ -173,3 +173,68 @@ test("parseLiveEvent rejects other or malformed events", () => {
     product: null,
   });
 });
+
+test("a steady room refreshes the viewer cache with no join or leave, and stops when it ends", async () => {
+  const deps = memoryLiveDeps({ s1: { status: "live", sellerId: "seller1" } });
+  let sets = 0;
+  const orig = deps.viewerCache.set;
+  deps.viewerCache.set = async (id, n) => {
+    sets++;
+    return orig(id, n);
+  };
+  const server = http.createServer();
+  const io = createSocketServer(server, { jwtSecret: SECRET, allowedOrigins: [ORIGIN] }, undefined, {
+    deps,
+    viewerThrottleMs: 20,
+    viewerRefreshMs: 60,
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  cleanups.push(() => new Promise<void>((r) => io.close(() => r())));
+  const c = ioClient(`http://127.0.0.1:${(server.address() as AddressInfo).port}`, {
+    transports: ["websocket"],
+    extraHeaders: { origin: ORIGIN },
+    reconnection: false,
+    forceNew: true,
+  });
+  cleanups.push(() => void c.disconnect());
+  c.emit("live:join", { sessionId: "s1" });
+  await once(c, "live:history");
+  await sleep(300);
+  assert.ok(sets >= 3, `expected periodic refresh, got ${sets}`);
+  deliverLiveEvent(liveRoomsOf(io)!, { type: "live.ended", sessionId: "s1", reason: "host" });
+  await sleep(50);
+  const after = sets;
+  await sleep(200);
+  assert.equal(sets, after);
+});
+
+test("live:join is rate limited per socket", async () => {
+  const { connect } = await setup();
+  const g = await connect();
+  const errs = collect(g, "live:error");
+  for (let i = 0; i < 7; i++) g.emit("live:join", { sessionId: "s1" });
+  await sleep(200);
+  assert.equal(errs.length, 2);
+  assert.deepEqual(errs[0], { message: "Bạn gửi quá nhanh, chờ chút nhé" });
+});
+
+test("the status cache is bounded and evicts the oldest entries", async () => {
+  const { httpLiveDeps, memoryViewerCache } = await import("../live/deps");
+  const realFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = (async () => {
+    calls++;
+    return new Response("{}", { status: 404 });
+  }) as typeof fetch;
+  try {
+    const deps = httpLiveDeps({ mediaServiceUrl: "http://m", internalSecret: "x", statusCacheMax: 3 }, memoryViewerCache());
+    for (let i = 0; i < 10; i++) await deps.status(`id${i}`);
+    assert.equal(deps.cacheSize(), 3);
+    await deps.status("id9");
+    assert.equal(calls, 10); // newest still cached
+    await deps.status("id0");
+    assert.equal(calls, 11); // oldest was evicted
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

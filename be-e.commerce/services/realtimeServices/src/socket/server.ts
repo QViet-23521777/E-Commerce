@@ -19,7 +19,7 @@ export function createSocketServer(
   httpServer: http.Server,
   cfg: Pick<RealtimeConfig, "jwtSecret" | "allowedOrigins">,
   getActive?: GetActive,
-  live?: { deps: LiveDeps; viewerThrottleMs?: number },
+  live?: { deps: LiveDeps; viewerThrottleMs?: number; viewerRefreshMs?: number },
 ): Server {
   const io = new Server(httpServer, {
     path: "/socket.io/",
@@ -31,7 +31,7 @@ export function createSocketServer(
     },
   });
 
-  const rooms = live ? createLiveRooms(io, live.deps, live.viewerThrottleMs) : null;
+  const rooms = live ? createLiveRooms(io, live.deps, live.viewerThrottleMs, live.viewerRefreshMs) : null;
 
   // No token at all = guest (may only join live rooms and receive). A token that is
   // present but invalid or expired is still refused, so clients keep refreshing it.
