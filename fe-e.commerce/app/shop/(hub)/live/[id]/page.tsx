@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
-import { createLocalTracks, Room, type LocalTrack } from "livekit-client";
+import { createLocalTracks, Room, TrackEvent, type LocalTrack } from "livekit-client";
 import LiveChat from "@/components/live/LiveChat";
 import { useLiveRoom } from "@/components/live/useLiveRoom";
 import {
@@ -15,7 +15,7 @@ import {
   viewersLabel,
   type LiveSession,
 } from "@/lib/live";
-import { CAPTURE_720P, studioErrorText, voucherPayload } from "@/lib/liveStudio";
+import { CAPTURE_720P, hasEndedTrack, recaptureDecision, studioErrorText, voucherPayload } from "@/lib/liveStudio";
 import { getUser } from "@/lib/auth";
 import { fetchSellerInventory, type InventoryItem } from "@/lib/seller";
 import type { BackendProduct } from "@/lib/products";
@@ -65,19 +65,40 @@ function Studio({ session }: { session: LiveSession }) {
 
   // Camera preview. Cleanup releases the tracks (unmount, replacement, end).
   const [captureKey, setCaptureKey] = useState(0);
+  const phaseRef = useRef(phase);
+  useEffect(() => {
+    phaseRef.current = phase;
+  });
+  const recaptures = useRef(0);
+  // Captures run one at a time: under StrictMode the effect runs twice, and two
+  // overlapping captures (one being stopped while the other starts) could end
+  // the kept track.
+  const captureChain = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
     if (phase === "ended") return;
     let cancelled = false;
     let got: LocalTrack[] = [];
-    createLocalTracks(CAPTURE_720P)
-      .then((t) => {
-        if (cancelled) t.forEach((x) => x.stop());
-        else {
-          got = t;
-          setTracks(t);
+    const onEnded = () => {
+      // Ended on its own while this capture is current and we are not live: capture again.
+      if (cancelled || phaseRef.current === "live") return;
+      if (recaptureDecision(recaptures.current++) === "retry") setCaptureKey((k) => k + 1);
+      else setError("Không mở được camera/micro");
+    };
+    captureChain.current = captureChain.current.then(async () => {
+      if (cancelled) return;
+      try {
+        const t = await createLocalTracks(CAPTURE_720P);
+        if (cancelled) {
+          t.forEach((x) => x.stop());
+          return;
         }
-      })
-      .catch(() => !cancelled && setError("Không mở được camera/micro"));
+        got = t;
+        t.forEach((x) => x.on(TrackEvent.Ended, onEnded));
+        setTracks(t);
+      } catch {
+        if (!cancelled) setError("Không mở được camera/micro");
+      }
+    });
     return () => {
       cancelled = true;
       got.forEach((x) => x.stop());
@@ -115,6 +136,13 @@ function Studio({ session }: { session: LiveSession }) {
 
   const go = useCallback(async () => {
     if (!tracks) return;
+    // Never publish a dead track: capture again and let the user (or the reload auto-start) retry.
+    const recapture = () => {
+      autoStarted.current = false;
+      setError("Camera bị ngắt, đang mở lại. Bấm Bắt đầu lại sau giây lát");
+      setCaptureKey((k) => k + 1);
+    };
+    if (hasEndedTrack(tracks.map((t) => t.mediaStreamTrack))) return recapture();
     setPhase("starting");
     setError(null);
     try {
@@ -126,6 +154,11 @@ function Studio({ session }: { session: LiveSession }) {
       if (!mounted.current) {
         void room.disconnect(false);
         return;
+      }
+      if (hasEndedTrack(tracks.map((t) => t.mediaStreamTrack))) {
+        stopAll();
+        setPhase("idle");
+        return recapture();
       }
       for (const t of tracks) await room.localParticipant.publishTrack(t);
       if (!mounted.current) {

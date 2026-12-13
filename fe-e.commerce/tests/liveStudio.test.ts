@@ -25,3 +25,13 @@ test("voucherPayload validates and maps the form", () => {
 test("capture is capped at 720p", () => {
   assert.equal(CAPTURE_720P.video.height.max, 720);
 });
+
+test("hasEndedTrack detects a dead track", async () => {
+  const { hasEndedTrack, recaptureDecision } = await import("../lib/liveStudio.ts");
+  assert.equal(hasEndedTrack([{ readyState: "live" }, { readyState: "live" }]), false);
+  assert.equal(hasEndedTrack([{ readyState: "live" }, { readyState: "ended" }]), true);
+  assert.equal(hasEndedTrack([]), false);
+  assert.equal(recaptureDecision(0), "retry");
+  assert.equal(recaptureDecision(2), "retry");
+  assert.equal(recaptureDecision(3), "giveup");
+});

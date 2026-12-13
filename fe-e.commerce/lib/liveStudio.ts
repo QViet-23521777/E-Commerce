@@ -36,3 +36,15 @@ export const CAPTURE_720P = {
   video: { width: { ideal: 1280, max: 1280 }, height: { ideal: 720, max: 720 }, frameRate: { max: 30 } },
   audio: true,
 };
+
+export const MAX_RECAPTURES = 3;
+
+/** True when any captured track (anything with a readyState) has already ended. */
+export function hasEndedTrack(tracks: { readyState: string }[]): boolean {
+  return tracks.some((t) => t.readyState === "ended");
+}
+
+/** After a captured track ended on its own: capture again, or give up after `max` tries. */
+export function recaptureDecision(attempts: number, max = MAX_RECAPTURES): "retry" | "giveup" {
+  return attempts < max ? "retry" : "giveup";
+}
