@@ -31,6 +31,15 @@ export function disconnectSocket(): void {
   socket?.disconnect();
 }
 
+/**
+ * Live rooms are public: connect even with no token (the server treats a
+ * tokenless socket as a guest). SocketProvider reconnects on login, and the
+ * token is read on every connect, so the same socket comes back authenticated.
+ */
+export function ensureSocketForLive(): void {
+  connectSocket();
+}
+
 /** Listen to a server event for the component's lifetime. */
 export function useSocketEvent<T>(event: string, handler: (payload: T) => void): void {
   const ref = useRef(handler);

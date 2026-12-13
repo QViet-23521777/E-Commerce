@@ -1,0 +1,71 @@
+"use client";
+
+import { useCallback, useEffect, useReducer, useRef } from "react";
+import { ensureSocketForLive, getSocket, useSocketConnected, useSocketEvent } from "@/lib/socket";
+import {
+  type LiveMessage,
+  type LiveRoomState,
+  type PinnedProduct,
+  initialLiveState,
+  liveReducer,
+} from "@/lib/liveState";
+
+/**
+ * Joins the live room's socket channel and feeds its events into liveReducer.
+ * Works as a guest (no token). Never disconnects the shared socket.
+ */
+export function useLiveRoom(sessionId: string): {
+  state: LiveRoomState;
+  send: (text: string) => void;
+  error: string | null;
+} {
+  const [state, dispatch] = useReducer(liveReducer, initialLiveState);
+  const [error, setError] = useReducer((_: string | null, e: string | null) => e, null);
+  const idRef = useRef(sessionId);
+  useEffect(() => {
+    idRef.current = sessionId;
+  });
+
+  const join = useCallback(() => {
+    getSocket().emit("live:join", { sessionId: idRef.current });
+  }, []);
+
+  // Emit on mount (if already connected) and on every (re)connect.
+  useSocketConnected(join);
+  useEffect(() => {
+    ensureSocketForLive();
+    const s = getSocket();
+    if (s.connected) join();
+    return () => {
+      s.emit("live:leave", { sessionId });
+    };
+  }, [sessionId, join]);
+
+  const mine = (p: { sessionId: string }) => p.sessionId === idRef.current;
+  useSocketEvent<{ sessionId: string; messages: LiveMessage[] }>("live:history", (p) => {
+    if (mine(p)) dispatch({ type: "history", messages: p.messages });
+  });
+  useSocketEvent<LiveMessage>("live:chat", (m) => {
+    if (mine(m)) dispatch({ type: "chat", message: m });
+  });
+  useSocketEvent<{ sessionId: string; count: number }>("live:viewers", (p) => {
+    if (mine(p)) dispatch({ type: "viewers", count: p.count });
+  });
+  useSocketEvent<{ sessionId: string; product: PinnedProduct | null }>("live:pinned", (p) => {
+    if (mine(p)) dispatch({ type: "pinned", product: p.product });
+  });
+  useSocketEvent<{ sessionId: string; code: string }>("live:voucher", (p) => {
+    if (mine(p)) dispatch({ type: "voucher", code: p.code });
+  });
+  useSocketEvent<{ sessionId: string; reason: string }>("live:ended", (p) => {
+    if (mine(p)) dispatch({ type: "ended" });
+  });
+  useSocketEvent<{ message: string }>("live:error", (p) => setError(p.message));
+
+  const send = useCallback((text: string) => {
+    setError(null);
+    getSocket().emit("live:chat", { sessionId: idRef.current, text });
+  }, []);
+
+  return { state, send, error };
+}

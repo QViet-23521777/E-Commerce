@@ -1,0 +1,85 @@
+// Pure state for a livestream room. No imports: unit-tested by `node --test`.
+
+export type LiveStatus = "scheduled" | "live" | "ended";
+
+export type PinnedProduct = {
+  productId: string;
+  inventoryId: string;
+  sellerId: string;
+  name: string;
+  price: number;
+  image: string;
+};
+
+export type LiveMessage = {
+  id: string;
+  sessionId: string;
+  userId: string;
+  userName: string;
+  text: string;
+  at: string;
+};
+
+export type LiveRoomState = {
+  status: LiveStatus;
+  pinned: PinnedProduct | null;
+  voucher: string | null;
+  viewers: number;
+  messages: LiveMessage[];
+};
+
+export type LiveAction =
+  | { type: "history"; messages: LiveMessage[] }
+  | { type: "chat"; message: LiveMessage }
+  | { type: "viewers"; count: number }
+  | { type: "pinned"; product: PinnedProduct | null }
+  | { type: "voucher"; code: string | null }
+  | { type: "ended" };
+
+export const CHAT_INTERVAL_MS = 2000;
+export const CHAT_MAX_MESSAGES = 200;
+
+export const initialLiveState: LiveRoomState = {
+  status: "live",
+  pinned: null,
+  voucher: null,
+  viewers: 0,
+  messages: [],
+};
+
+/** Appends a message unless its id is already present; keeps the newest `max`. */
+export function appendChat(list: LiveMessage[], msg: LiveMessage, max = CHAT_MAX_MESSAGES): LiveMessage[] {
+  if (list.some((m) => m.id === msg.id)) return list;
+  const next = [...list, msg];
+  return next.length > max ? next.slice(next.length - max) : next;
+}
+
+export function viewersLabel(n: number): string {
+  return `Đang xem: ${Math.max(0, Math.floor(n) || 0)}`;
+}
+
+/** Client-side mirror of the server's 1 message / 2 s limit. */
+export function canSend(lastSentAt: number, now: number): boolean {
+  return now - lastSentAt >= CHAT_INTERVAL_MS;
+}
+
+export function liveReducer(state: LiveRoomState, action: LiveAction): LiveRoomState {
+  switch (action.type) {
+    case "history": {
+      // History is older than anything already received: put it first, then dedupe.
+      let messages: LiveMessage[] = [];
+      for (const m of [...action.messages, ...state.messages]) messages = appendChat(messages, m);
+      return { ...state, messages };
+    }
+    case "chat":
+      return { ...state, messages: appendChat(state.messages, action.message) };
+    case "viewers":
+      return { ...state, viewers: action.count };
+    case "pinned":
+      return { ...state, pinned: action.product };
+    case "voucher":
+      return { ...state, voucher: action.code };
+    case "ended":
+      return { ...state, status: "ended" };
+  }
+}
