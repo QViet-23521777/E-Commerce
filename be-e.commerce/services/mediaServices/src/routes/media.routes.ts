@@ -39,7 +39,9 @@ const reply = <T>(c: Context, r: Result<T>, okStatus = 200) =>
   r.ok ? c.json({ success: true, data: r.value }, okStatus as 200) : fail(c, r.status, r.message);
 
 const mediaRoutes = new Hono();
-mediaRoutes.use("*", requireUser);
+// Only calls and ice-servers need a user; live routes (mounted alongside) have their own guards.
+mediaRoutes.use("/calls/*", requireUser);
+mediaRoutes.use("/ice-servers", requireUser);
 
 mediaRoutes.post(
   "/calls",

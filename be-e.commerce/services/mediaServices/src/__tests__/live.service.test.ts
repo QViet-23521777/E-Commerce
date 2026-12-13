@@ -1,0 +1,127 @@
+import "./helpers/db";
+import { after, before, beforeEach, describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { resetTables, setupTestDb, teardownTestDb } from "./helpers/db";
+import { setRawEventPublisher } from "../events/producer";
+import { MemoryViewerCount, setViewerCount } from "../live/store";
+import { createSession, endByOwner, endSession, getSession, issueViewerToken, listLive, startSession } from "../live/service";
+
+const events: { key: string; event: any }[] = [];
+const viewers = new MemoryViewerCount();
+
+before(async () => {
+  process.env.LIVEKIT_URL = "ws://localhost:7880";
+  process.env.LIVEKIT_API_KEY = "devkey";
+  process.env.LIVEKIT_API_SECRET = "secret-secret-secret-secret-secret";
+  await setupTestDb();
+});
+after(async () => {
+  setRawEventPublisher(null);
+  await teardownTestDb();
+});
+beforeEach(async () => {
+  await resetTables("live_sessions");
+  events.length = 0;
+  setRawEventPublisher(async (key, event) => {
+    events.push({ key, event });
+  });
+  setViewerCount(viewers);
+});
+
+const make = async (seller = "s1") => {
+  const r = await createSession(seller, { title: "Hello" });
+  assert.ok(r.ok);
+  return r.value;
+};
+
+describe("live service", () => {
+  it("createSession stores trimmed title, capped sellerName and room name", async () => {
+    const r = await createSession("s1", { title: "  Sale  ", sellerName: "x".repeat(100) });
+    assert.ok(r.ok);
+    assert.equal(r.value.title, "Sale");
+    assert.equal(r.value.sellerName.length, 80);
+    assert.equal(r.value.status, "scheduled");
+    const fb = await createSession("s1", { title: "t", sellerName: "  " });
+    assert.ok(fb.ok);
+    assert.equal(fb.value.sellerName, "Shop");
+  });
+
+  it("rejects empty and overlong titles", async () => {
+    for (const title of ["", "   ", "x".repeat(121), 5, undefined]) {
+      const r = await createSession("s1", { title });
+      assert.equal(r.ok, false);
+    }
+    assert.ok((await createSession("s1", { title: "x".repeat(120) })).ok);
+  });
+
+  it("start twice returns a token both times and one live.started", async () => {
+    const s = await make();
+    const a = await startSession("s1", s.id);
+    const b = await startSession("s1", s.id);
+    assert.ok(a.ok && b.ok);
+    assert.equal(a.value.session.status, "live");
+    assert.ok(a.value.token && b.value.token);
+    assert.equal(a.value.url, "ws://localhost:7880");
+    assert.deepEqual(events.map((e) => e.event.type), ["live.started"]);
+    assert.equal(events[0].key, s.id);
+  });
+
+  it("start by another seller is 403; after end is 409", async () => {
+    const s = await make();
+    const other = await startSession("s2", s.id);
+    assert.ok(!other.ok && other.status === 403);
+    assert.ok((await startSession("s1", s.id)).ok);
+    assert.ok((await endByOwner("s1", s.id)).ok);
+    const late = await startSession("s1", s.id);
+    assert.ok(!late.ok && late.status === 409);
+  });
+
+  it("endSession publishes live.ended exactly once", async () => {
+    const s = await make();
+    await startSession("s1", s.id);
+    events.length = 0;
+    await Promise.all([endSession(s.id, "host"), endSession(s.id, "stale"), endSession(s.id, "host_left")]);
+    assert.equal(events.filter((e) => e.event.type === "live.ended").length, 1);
+    const v = await getSession(s.id);
+    assert.ok(v.ok && v.value.status === "ended" && v.value.endedAt);
+  });
+
+  it("viewer token only while live", async () => {
+    const s = await make();
+    let r = await issueViewerToken(s.id);
+    assert.ok(!r.ok && r.status === 409);
+    await startSession("s1", s.id);
+    r = await issueViewerToken(s.id);
+    assert.ok(r.ok && r.value.token);
+    await endSession(s.id, "host");
+    r = await issueViewerToken(s.id);
+    assert.ok(!r.ok && r.status === 409);
+  });
+
+  it("503 when LiveKit is not configured", async () => {
+    const s = await make();
+    const saved = process.env.LIVEKIT_API_KEY;
+    delete process.env.LIVEKIT_API_KEY;
+    try {
+      const a = await startSession("s1", s.id);
+      const b = await issueViewerToken(s.id);
+      assert.ok(!a.ok && a.status === 503 && a.message === "Livestream chưa được cấu hình");
+      assert.ok(!b.ok && b.status === 503);
+    } finally {
+      process.env.LIVEKIT_API_KEY = saved;
+    }
+  });
+
+  it("listLive returns only live sessions, newest first, with viewers", async () => {
+    const a = await make();
+    const b = await make();
+    await make();
+    await startSession("s1", a.id);
+    await new Promise((r) => setTimeout(r, 5));
+    await startSession("s1", b.id);
+    viewers.set(b.id, 7);
+    const list = await listLive();
+    assert.deepEqual(list.map((x) => x.id), [b.id, a.id]);
+    assert.equal(list[0].viewers, 7);
+  });
+});
