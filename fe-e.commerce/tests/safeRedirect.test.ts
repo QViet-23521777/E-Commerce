@@ -13,3 +13,15 @@ describe("safeRedirect", () => {
     }
   });
 });
+
+describe("safeRedirect (whitespace-stripping bypasses)", () => {
+  it("rejects tab/newline tricks the URL parser would strip", () => {
+    for (const v of ["/\t/evil.com", "/\n/evil.com", "/\r/evil.com", "//evil.com", "https://evil.com"]) {
+      assert.equal(safeRedirect(v), "/");
+    }
+  });
+  it("keeps path, search and hash", () => {
+    assert.equal(safeRedirect("/checkout?voucher=LIVE1"), "/checkout?voucher=LIVE1");
+    assert.equal(safeRedirect("/a/b?x=1#h"), "/a/b?x=1#h");
+  });
+});
