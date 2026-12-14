@@ -33,6 +33,7 @@ const ENDED = "Buổi live đã kết thúc";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TITLE_MAX = 120;
 const NAME_MAX = 80;
+const LIST_MAX = 50;
 
 async function viewersOf(r: LiveSessionRow): Promise<number> {
   if (r.status !== "live") return 0;
@@ -101,7 +102,7 @@ export async function mySessions(sellerId: string): Promise<SessionView[]> {
     .from(liveSessions)
     .where(eq(liveSessions.sellerId, sellerId))
     .orderBy(desc(liveSessions.createdAt))
-    .limit(50);
+    .limit(LIST_MAX);
   return Promise.all(rows.map(toView));
 }
 
@@ -110,7 +111,8 @@ export async function listLive(): Promise<SessionView[]> {
     .select()
     .from(liveSessions)
     .where(eq(liveSessions.status, "live"))
-    .orderBy(desc(liveSessions.startedAt));
+    .orderBy(desc(liveSessions.startedAt), desc(liveSessions.id))
+    .limit(LIST_MAX);
   return Promise.all(rows.map(toView));
 }
 
@@ -139,7 +141,12 @@ export async function startSession(
     if (started) {
       row = started;
       // The host has not joined the room yet; participant_joined clears this. If the host never joins, the sweep ends the session.
-      await getHostKeys().markGone(row.id, Date.now());
+      // A Redis error must not fail a committed start or skip live.started; only the never-joined sweep is lost.
+      try {
+        await getHostKeys().markGone(row.id, Date.now());
+      } catch (e) {
+        console.error(`[media] host-gone seed failed for ${row.id}:`, e instanceof Error ? e.message : e);
+      }
       await publish({ type: "live.started", sessionId: row.id, sellerId: row.sellerId, title: row.title });
     } else {
       // lost a race with a concurrent start or end

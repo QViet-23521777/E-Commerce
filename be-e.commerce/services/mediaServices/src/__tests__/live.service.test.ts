@@ -5,6 +5,8 @@ import { resetTables, setupTestDb, teardownTestDb } from "./helpers/db";
 import { setRawEventPublisher } from "../events/producer";
 import { getHostKeys, setHostKeys, MemoryHostKeys } from "../live/hostKeys";
 import { MemoryViewerCount, setViewerCount } from "../live/store";
+import { getDb } from "../db/client";
+import { liveSessions } from "../db/schema";
 import { createSession, endByOwner, endSession, getSession, issueViewerToken, listLive, startSession } from "../live/service";
 
 const events: { key: string; event: any }[] = [];
@@ -81,6 +83,28 @@ describe("live service", () => {
     assert.equal(await getHostKeys().goneAt(s.id), 1);
   });
 
+  it("a host-key store error neither fails the start nor skips live.started", async () => {
+    const broken = new MemoryHostKeys();
+    broken.markGone = async () => {
+      throw new Error("redis down");
+    };
+    setHostKeys(broken);
+    const s = await make();
+    const logged: string[] = [];
+    const orig = console.error;
+    console.error = (...args: unknown[]) => void logged.push(args.join(" "));
+    let a;
+    try {
+      a = await startSession("s1", s.id);
+    } finally {
+      console.error = orig;
+      setHostKeys(new MemoryHostKeys());
+    }
+    assert.ok(a.ok && a.value.session.status === "live" && a.value.token);
+    assert.deepEqual(events.map((e) => e.event.type), ["live.started"]);
+    assert.ok(logged.some((l) => l.includes("redis down")));
+  });
+
   it("start by another seller is 403; after end is 409", async () => {
     const s = await make();
     const other = await startSession("s2", s.id);
@@ -145,5 +169,24 @@ describe("live service", () => {
     const list = await listLive();
     assert.deepEqual(list.map((x) => x.id), [b.id, a.id]);
     assert.equal(list[0].viewers, 7);
+  });
+
+  it("listLive returns at most 50 sessions, newest first", async () => {
+    const t0 = Date.now();
+    const rows = await getDb()
+      .insert(liveSessions)
+      .values(
+        Array.from({ length: 51 }, (_, i) => ({
+          sellerId: "s1",
+          sellerName: "Shop",
+          title: `t${i}`,
+          status: "live",
+          startedAt: new Date(t0 - i * 1000),
+        })),
+      )
+      .returning();
+    const list = await listLive();
+    assert.equal(list.length, 50);
+    assert.deepEqual(list.map((x) => x.id), rows.slice(0, 50).map((r) => r.id));
   });
 });
