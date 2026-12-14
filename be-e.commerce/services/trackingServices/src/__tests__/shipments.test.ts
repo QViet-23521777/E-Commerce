@@ -12,6 +12,7 @@ import {
   OrderProcessing,
   ScanError,
   applyScan,
+  coarseAddress,
   assignHubStaff,
   cancelShipmentForOrder,
   createShipmentForOrder,
@@ -597,4 +598,12 @@ test("only the last-mile hub's staff see the exact buyer location", async () => 
     assert.deepEqual(lastMile(v).toPoint, { lat: 21.04123, lng: 105.81678 });
     assert.equal(lastMile(v).polyline, "_p~iF~ps|U_ulLnnqC");
   }
+});
+
+test("coarseAddress keeps only a non-empty last comma part", () => {
+  assert.equal(coarseAddress("12 Nguyễn Trãi"), "");
+  assert.equal(coarseAddress("12 Nguyễn Trãi, "), "");
+  assert.equal(coarseAddress("12 A, , "), "");
+  assert.equal(coarseAddress("12 A, Hà Nội"), "Hà Nội");
+  assert.equal(coarseAddress(null), null);
 });

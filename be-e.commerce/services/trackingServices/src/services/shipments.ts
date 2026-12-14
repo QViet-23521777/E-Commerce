@@ -456,9 +456,12 @@ const seesCoarseBuyerSpot = (viewer: Viewer, legs: { mode: string; fromHubId: st
   return lastMile?.fromHubId !== viewer.staffHubId;
 };
 
-/** The city/province: the last comma-separated part of an address. */
-const coarseAddress = (address: string | null): string | null =>
-  address === null ? null : (address.split(",").pop()?.trim() || address);
+/** The city/province: the trimmed last comma-separated part; "" when there is no comma or that part is empty, so no street leaks. */
+export const coarseAddress = (address: string | null): string | null => {
+  if (address === null) return null;
+  const parts = address.split(",");
+  return parts.length > 1 ? parts[parts.length - 1].trim() : "";
+};
 
 // The shipper's live point, for the buyer and sellers only, while the parcel is out for delivery.
 const lastLocationOf = async (s: ShipmentRow, viewer: Viewer): Promise<TrackingView["lastLocation"]> => {
