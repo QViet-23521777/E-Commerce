@@ -4,7 +4,7 @@ import { sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { seedHubs } from "../db/seed";
 import { routePolyline, setOsrmFetch } from "../geo/osrm";
-import { backfillLastMilePolylines, backfillLinkPolylines, startBackfillRetry } from "../geo/backfill";
+import { backfillLastMilePolylines, backfillLinkPolylines, guardedBackfill, startBackfillRetry } from "../geo/backfill";
 import { OrderProcessing, createShipmentForOrder, setNow } from "../services/shipments";
 import { setSellerAddressLookup } from "../lookup/seller";
 import { setupTestDb, resetTables, teardownTestDb } from "./helpers/db";
@@ -186,4 +186,23 @@ test("backfillLastMilePolylines fills only open VN last-mile legs that have a pi
   assert.deepEqual(await backfillLastMilePolylines(getDb()), { stored: 1, missing: 0 });
   assert.deepEqual(await polys(), { ...nulls, target: "abc~@?" });
   assert.deepEqual(await backfillLastMilePolylines(getDb()), { stored: 0, missing: 0 });
+});
+
+test("guardedBackfill skips a call while another run is pending", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  let runs = 0;
+  const slow = async () => {
+    runs++;
+    await gate;
+    return { stored: 0, missing: 0 };
+  };
+  const first = guardedBackfill(slow);
+  assert.equal(await guardedBackfill(slow), "skipped");
+  assert.equal(runs, 1);
+  release();
+  assert.deepEqual(await first, { stored: 0, missing: 0 });
+  // The flag is released after the run, also when it throws.
+  await assert.rejects(guardedBackfill(async () => { throw new Error("boom"); }), /boom/);
+  assert.deepEqual(await guardedBackfill(async () => ({ stored: 1, missing: 0 })), { stored: 1, missing: 0 });
 });

@@ -7,7 +7,7 @@ import { seedHubs } from "./db/seed";
 import { config } from "./config";
 import { startOutboxRelay } from "./events/outbox";
 import { startOrderConsumer } from "./events/consumer";
-import { backfillLastMilePolylines, backfillLinkPolylines, startBackfillRetry } from "./geo/backfill";
+import { backfillLastMilePolylines, backfillLinkPolylines, guardedBackfill, startBackfillRetry } from "./geo/backfill";
 import trackingRoutes, { internalRoutes } from "./routes/tracking.routes";
 import { RedisGpsStore, getGpsStore, setGpsStore } from "./gps/store";
 import { clearLastPoint, sweepOldLocations } from "./gps/location";
@@ -52,8 +52,9 @@ const backfillAll = async () => {
   return { stored: links.stored + lastMile.stored, missing: links.missing + lastMile.missing };
 };
 // An OSRM outage that outlasts the boot retries still gets filled on the hourly sweep.
+const guardedBackfillAll = () => guardedBackfill(backfillAll);
 const backfillSweep = () =>
-  backfillAll().catch((err) => console.error("[tracking] polyline backfill failed:", (err as Error).message));
+  guardedBackfillAll().catch((err) => console.error("[tracking] polyline backfill failed:", (err as Error).message));
 const sweep = () =>
   sweepOldLocations()
     .then((n) => n > 0 && console.log(`[tracking] swept ${n} old GPS points`))
@@ -83,7 +84,7 @@ runMigrations()
       if (config.osrmUrl) void backfillSweep();
     }, SWEEP_EVERY_MS);
     if (config.osrmUrl) {
-      stopBackfill = startBackfillRetry(backfillAll);
+      stopBackfill = startBackfillRetry(guardedBackfillAll);
     }
     const broker = process.env.KAFKA_BROKER;
     if (broker) {

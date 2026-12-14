@@ -97,12 +97,29 @@ export async function backfillLastMilePolylines(db: Db): Promise<BackfillResult>
   return { stored, missing: rows.length - stored };
 }
 
+let backfillInFlight = false;
+
+/** Run `run` unless another guarded run is still pending (boot retry and hourly sweep must not overlap). */
+export async function guardedBackfill(run: () => Promise<BackfillResult>): Promise<BackfillResult | "skipped"> {
+  if (backfillInFlight) return "skipped";
+  backfillInFlight = true;
+  try {
+    const result = await run();
+    if (result.stored > 0 || result.missing > 0) {
+      console.log(`[tracking] stored ${result.stored} road polylines, ${result.missing} still missing`);
+    }
+    return result;
+  } finally {
+    backfillInFlight = false;
+  }
+}
+
 /**
  * Run the backfill now and again every `delayMs` while rows are missing (OSRM needs ~30 s to load),
  * at most `maxTries` times. Returns a function that cancels any pending retry.
  */
 export function startBackfillRetry(
-  run: () => Promise<BackfillResult>,
+  run: () => Promise<BackfillResult | "skipped">,
   { delayMs = 30_000, maxTries = 20 }: { delayMs?: number; maxTries?: number } = {},
 ): () => void {
   let timer: NodeJS.Timeout | null = null;
@@ -113,9 +130,9 @@ export function startBackfillRetry(
   };
   const attempt1 = (attempt: number): void => {
     run()
-      .then(({ stored, missing }) => {
-        console.log(`[tracking] stored ${stored} road polylines, ${missing} still missing`);
-        if (missing > 0) again(attempt);
+      .then((result) => {
+        // A skipped run (another is pending) is retried like a run with rows still missing.
+        if (result === "skipped" || result.missing > 0) again(attempt);
       })
       .catch((err) => {
         console.error("[tracking] polyline backfill failed:", err);
