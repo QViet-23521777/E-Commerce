@@ -273,3 +273,35 @@ test("a removed shipper loses GPS and delivery rights, and the parcel is release
   assert.equal(await acceptLocation("o1", "sim", P, { simulated: true }), "accepted");
   assert.equal(store.published.length, 1);
 });
+
+test("a shipper removed after a failed attempt does not keep the parcel", async () => {
+  await outForDelivery();
+  await completeDelivery("o1", SHIPPER, "failed", "Không liên lạc được");
+  assert.equal((await rows(`SELECT shipper_id FROM shipments`))[0].shipper_id, SHIPPER);
+  await removeShipper(SHIPPER);
+  assert.equal((await rows(`SELECT shipper_id FROM shipments`))[0].shipper_id, null);
+  await assertScanFails();
+});
+
+test("re-dispatch without a shipperId is refused when the old shipper has no row", async () => {
+  await outForDelivery();
+  await completeDelivery("o1", SHIPPER, "failed");
+  await getDb().execute(sql`DELETE FROM shippers WHERE user_id = ${SHIPPER}`);
+  await assertScanFails();
+  await assignShipper("ship2", "HN-CG");
+  const v = await scan({ orderId: "o1", type: "out_for_delivery", actorId: STAFF, shipperId: "ship2" });
+  assert.equal(v.status, "out_for_delivery");
+});
+
+const assertScanFails = () =>
+  assert.rejects(
+    () => scan({ orderId: "o1", type: "out_for_delivery", actorId: STAFF }),
+    is(400, "Hãy chọn shipper để giao đơn này"),
+  );
+
+test("a shipments row naming a user without a shippers row is 403 'không còn là shipper'", async () => {
+  await outForDelivery();
+  await getDb().execute(sql`DELETE FROM shippers WHERE user_id = ${SHIPPER}`);
+  await assert.rejects(() => acceptLocation("o1", SHIPPER, P), is(403, "Bạn không còn là shipper của kho"));
+  await assert.rejects(() => completeDelivery("o1", SHIPPER, "delivered"), is(403, "Bạn không còn là shipper của kho"));
+});

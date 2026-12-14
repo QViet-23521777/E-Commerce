@@ -1,4 +1,4 @@
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, notInArray } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { hubStaff, hubs, shipmentLegs, shipments, shippers } from "../db/schema";
 import { ScanError, TrackingView, applyScan } from "./shipments";
@@ -27,7 +27,7 @@ export const removeShipper = async (userId: string): Promise<void> => {
     await tx
       .update(shipments)
       .set({ shipperId: null })
-      .where(and(eq(shipments.shipperId, userId), eq(shipments.status, "out_for_delivery")));
+      .where(and(eq(shipments.shipperId, userId), notInArray(shipments.status, ["delivered", "cancelled"])));
   });
 };
 

@@ -337,6 +337,10 @@ export const applyScan = async (input: {
       const [shipper] = await tx.select().from(shippers).where(eq(shippers.userId, input.shipperId));
       if (!shipper || shipper.hubId !== hubId) throw new ScanError(400, "Shipper không thuộc kho này");
       shipperId = shipper.userId;
+    } else if (input.type === "out_for_delivery" && input.actor.role !== "system" && shipperId) {
+      // Re-dispatch after a failed attempt reuses the old shipper only while they still work at this hub.
+      const [shipper] = await tx.select().from(shippers).where(eq(shippers.userId, shipperId));
+      if (!shipper || shipper.hubId !== hubId) shipperId = null;
     }
     // Staff hand the parcel to a person; only the simulator delivers without one.
     if (input.type === "out_for_delivery" && input.actor.role !== "system" && !shipperId) {
