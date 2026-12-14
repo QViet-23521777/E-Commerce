@@ -187,8 +187,9 @@ export async function endSession(id: string, reason: LiveEndReason): Promise<Liv
   if (ended) {
     await publish({ type: "live.ended", sessionId: id, reason });
     await syncVoucher(id);
-    // Disconnect the host and viewers. room_finished means LiveKit already closed the room.
-    if (reason !== "room_finished") await closeRoom(id);
+    // Disconnect the host and viewers, in the background: the caller (seller's end, sweep) never waits on LiveKit.
+    // room_finished means LiveKit already closed the room. closeRoom never throws.
+    if (reason !== "room_finished") void closeRoom(id);
     return ended;
   }
   return find(id);

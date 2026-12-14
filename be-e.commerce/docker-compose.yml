@@ -147,6 +147,7 @@ services:
       INVENTORY_SERVICE_URL: http://inventory-service:3003
       PROMOTION_SERVICE_URL: http://promotion-service:3006
       LIVEKIT_URL: ${LIVEKIT_URL:-ws://localhost:7880}
+      LIVEKIT_API_URL: ${LIVEKIT_API_URL:-http://livekit:7880}
     depends_on:
       postgres:
         condition: service_healthy

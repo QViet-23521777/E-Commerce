@@ -71,6 +71,18 @@ const DELETE_ROOM_TIMEOUT_MS = 5000;
 let roomClient: RoomClient | null = null;
 let deleteRoomTimeoutMs = DELETE_ROOM_TIMEOUT_MS;
 
+/**
+ * Where media calls LiveKit's server API. LIVEKIT_URL is the browser-facing address (ws://localhost:7880 in
+ * dev), which from inside the media container is media itself; LIVEKIT_API_URL is the address media can reach.
+ */
+export const roomApiUrl = (cfg: LiveConfig): string => process.env.LIVEKIT_API_URL || cfg.url;
+
+/** LiveKit answers not_found when the room is already gone (or never existed: the host never joined). */
+const isNotFound = (e: unknown): boolean => {
+  const x = e as { code?: unknown; status?: unknown } | null;
+  return x?.code === "not_found" || x?.status === 404;
+};
+
 /** Swap the room client (tests); null restores the real RoomServiceClient. */
 export const setRoomClient = (c: RoomClient | null, timeoutMs = DELETE_ROOM_TIMEOUT_MS): void => {
   roomClient = c;
@@ -84,7 +96,7 @@ export const setRoomClient = (c: RoomClient | null, timeoutMs = DELETE_ROOM_TIME
 export async function closeRoom(sessionId: string): Promise<void> {
   const cfg = liveConfig();
   if (!cfg) return;
-  const client = roomClient ?? new RoomServiceClient(cfg.url, cfg.apiKey, cfg.apiSecret);
+  const client = roomClient ?? new RoomServiceClient(roomApiUrl(cfg), cfg.apiKey, cfg.apiSecret);
   let timer: NodeJS.Timeout | undefined;
   try {
     await Promise.race([
@@ -94,6 +106,7 @@ export async function closeRoom(sessionId: string): Promise<void> {
       }),
     ]);
   } catch (e) {
+    if (isNotFound(e)) return;
     console.error(`[media] closing LiveKit room for ${sessionId} failed:`, e instanceof Error ? e.message : e);
   } finally {
     clearTimeout(timer);
