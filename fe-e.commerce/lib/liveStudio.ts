@@ -48,3 +48,16 @@ export function hasEndedTrack(tracks: { readyState: string }[]): boolean {
 export function recaptureDecision(attempts: number, max = MAX_RECAPTURES): "retry" | "giveup" {
   return attempts < max ? "retry" : "giveup";
 }
+
+/** A capture must stay alive this long before the recapture counter is reset. */
+export const CAPTURE_STABLE_MS = 10_000;
+
+export function shouldResetRecaptures(aliveMs: number, stableMs = CAPTURE_STABLE_MS): boolean {
+  return aliveMs >= stableMs;
+}
+
+/** Keeps the first entry for each productId. */
+export function uniqueByProductId<T extends { productId: string }>(items: T[]): T[] {
+  const seen = new Set<string>();
+  return items.filter((i) => (seen.has(i.productId) ? false : (seen.add(i.productId), true)));
+}

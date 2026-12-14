@@ -15,7 +15,15 @@ import {
   viewersLabel,
   type LiveSession,
 } from "@/lib/live";
-import { CAPTURE_720P, hasEndedTrack, recaptureDecision, studioErrorText, voucherPayload } from "@/lib/liveStudio";
+import {
+  CAPTURE_720P,
+  hasEndedTrack,
+  recaptureDecision,
+  shouldResetRecaptures,
+  studioErrorText,
+  uniqueByProductId,
+  voucherPayload,
+} from "@/lib/liveStudio";
 import { getUser } from "@/lib/auth";
 import { fetchSellerInventory, type InventoryItem } from "@/lib/seller";
 import type { BackendProduct } from "@/lib/products";
@@ -47,7 +55,7 @@ function Studio({ session }: { session: LiveSession }) {
   const id = session.id;
   const [phase, setPhase] = useState<Phase>(session.status === "ended" ? "ended" : "idle");
   // Rejoin the socket room once live: the server refuses a join while scheduled.
-  const { state, apply, send, error: chatError } = useLiveRoom(
+  const { state, apply, send, error: chatError, clearError } = useLiveRoom(
     id,
     {
       status: session.status,
@@ -78,9 +86,12 @@ function Studio({ session }: { session: LiveSession }) {
     if (phase === "ended") return;
     let cancelled = false;
     let got: LocalTrack[] = [];
+    let aliveSince = 0;
     const onEnded = () => {
       // Ended on its own while this capture is current and we are not live: capture again.
       if (cancelled || phaseRef.current === "live") return;
+      // Only a capture that stayed alive long enough clears the count, so a camera that dies at once cannot loop forever.
+      if (shouldResetRecaptures(Date.now() - aliveSince)) recaptures.current = 0;
       if (recaptureDecision(recaptures.current++) === "retry") setCaptureKey((k) => k + 1);
       else setError("Không mở được camera/micro");
     };
@@ -93,6 +104,7 @@ function Studio({ session }: { session: LiveSession }) {
           return;
         }
         got = t;
+        aliveSince = Date.now();
         t.forEach((x) => x.on(TrackEvent.Ended, onEnded));
         setTracks(t);
       } catch {
@@ -148,6 +160,7 @@ function Studio({ session }: { session: LiveSession }) {
     try {
       const { token, url } = await startLive(id);
       if (!mounted.current) return;
+      apply({ type: "started" }); // the session is live server-side even if connecting/publishing fails below
       const room = new Room();
       roomRef.current = room; // stored first so an unmount mid-connect can disconnect it
       await room.connect(url, token);
@@ -172,7 +185,7 @@ function Studio({ session }: { session: LiveSession }) {
       setPhase("idle");
       setError(studioErrorText(e as ApiErr, "Không bắt đầu được buổi live"));
     }
-  }, [id, tracks, stopAll]);
+  }, [id, tracks, stopAll, apply]);
 
   // Reload while live: startLive hands out a fresh publisher token.
   useEffect(() => {
@@ -201,6 +214,20 @@ function Studio({ session }: { session: LiveSession }) {
       setPhase("ended");
     }
   }, [state.status, phase, stopAll]);
+
+  // While live, poll the server: an end the socket missed (e.g. dropped connection) still flips the studio.
+  const liveNow = state.status === "live";
+  useEffect(() => {
+    if (!liveNow) return;
+    const timer = setInterval(() => {
+      getLive(id)
+        .then((s) => {
+          if (s.status === "ended") apply({ type: "ended" });
+        })
+        .catch(() => {});
+    }, 30_000);
+    return () => clearInterval(timer);
+  }, [liveNow, id, apply]);
 
   useEffect(() => {
     if (phase !== "live") return;
@@ -266,7 +293,7 @@ function Studio({ session }: { session: LiveSession }) {
               onSession={(s) => apply({ type: "voucher", code: s.voucherCode })}
             />}
         </div>
-        <LiveChat messages={state.messages} loggedIn onSend={send} serverError={phase === "live" ? chatError : null} />
+        <LiveChat messages={state.messages} loggedIn onSend={send} serverError={phase === "live" ? chatError : null} onClearError={clearError} />
       </div>
     </div>
   );
@@ -334,7 +361,7 @@ function PinPanel({
           className="min-w-0 flex-1 rounded-lg border border-outline-variant px-2 py-2 text-sm"
         >
           <option value="">Chọn sản phẩm</option>
-          {items.map((i) => (
+          {uniqueByProductId(items).map((i) => (
             <option key={i.productId} value={i.productId}>
               {i.name}
             </option>

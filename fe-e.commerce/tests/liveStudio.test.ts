@@ -35,3 +35,20 @@ test("hasEndedTrack detects a dead track", async () => {
   assert.equal(recaptureDecision(2), "retry");
   assert.equal(recaptureDecision(3), "giveup");
 });
+
+test("shouldResetRecaptures only after a capture stayed alive 10 s", async () => {
+  const { shouldResetRecaptures } = await import("../lib/liveStudio.ts");
+  assert.equal(shouldResetRecaptures(0), false);
+  assert.equal(shouldResetRecaptures(9999), false);
+  assert.equal(shouldResetRecaptures(10000), true);
+});
+
+test("uniqueByProductId keeps the first of each product", async () => {
+  const { uniqueByProductId } = await import("../lib/liveStudio.ts");
+  const out = uniqueByProductId([
+    { productId: "a", n: 1 },
+    { productId: "b", n: 2 },
+    { productId: "a", n: 3 },
+  ]);
+  assert.deepEqual(out.map((x) => x.n), [1, 2]);
+});
