@@ -158,12 +158,15 @@ export default function OrderDetailPage() {
   const [snapshot, setSnapshot] = useState<OrderSnapshot | null>(
     orderId ? getOrderSnapshot(orderId) : null,
   );
+  // Ask the server only once the live order has loaded without line items (an
+  // order with neither items nor a snapshot still costs one 404).
+  const needsSnapshot = !!order && !(order.items && order.items.length > 0);
   useEffect(() => {
-    if (!orderId || snapshot) return;
+    if (!orderId || snapshot || !needsSnapshot) return;
     let active = true;
     fetchOrderSnapshot(orderId).then((s) => { if (active && s) setSnapshot(s); });
     return () => { active = false; };
-  }, [orderId, snapshot]);
+  }, [orderId, snapshot, needsSnapshot]);
 
   useEffect(() => {
     if (!isLoggedIn()) {
