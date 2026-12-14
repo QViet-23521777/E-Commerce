@@ -27,3 +27,24 @@ test("other statuses give null", () => {
   assert.equal(gpsNotice(500), null);
   assert.equal(gpsNotice(undefined), null);
 });
+
+import { nextNotice } from "../lib/gpsNotice.ts";
+
+const base = { orderId: "o1", activeOrderId: "o1" };
+test("nextNotice: result for a non-active order changes nothing", () => {
+  assert.equal(nextNotice("x", { ...base, orderId: "old", status: 409, ok: false }), "x");
+  assert.equal(nextNotice("x", { ...base, orderId: "old", ok: true }), "x");
+  assert.equal(nextNotice(null, { ...base, activeOrderId: null, status: 409, ok: false }), null);
+});
+test("nextNotice: success clears the notice", () => {
+  assert.equal(nextNotice("x", { ...base, ok: true }), null);
+});
+test("nextNotice: known status shows its text", () => {
+  assert.equal(nextNotice(null, { ...base, status: 503, ok: false }), "Máy chủ định vị đang lỗi, vẫn đang thử gửi lại.");
+  assert.equal(nextNotice("x", { ...base, status: 409, ok: false }), gpsNotice(409)!.text);
+});
+test("nextNotice: unknown failure shows the retry text", () => {
+  const t = "Không gửi được vị trí, đang thử lại.";
+  assert.equal(nextNotice(null, { ...base, status: 500, ok: false }), t);
+  assert.equal(nextNotice(null, { ...base, ok: false }), t);
+});

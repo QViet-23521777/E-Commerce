@@ -12,7 +12,7 @@ import {
   type ShipperMe,
 } from "@/lib/tracking";
 import { ShipperMap } from "@/components/map";
-import { gpsNotice } from "@/lib/gpsNotice";
+import { gpsNotice, nextNotice } from "@/lib/gpsNotice";
 
 const SEND_EVERY_MS = 7_000;
 const GPS_LOST_MS = 30_000;
@@ -35,7 +35,6 @@ export default function ShipperPage() {
   const watchId = useRef<number | null>(null);
   const lastSent = useRef(0);
   const lastFix = useRef(0);
-  const lastShownStatus = useRef<number | undefined>(undefined);
   const wakeLock = useRef<WakeLockSentinel | null>(null);
   const activeRef = useRef<string | null>(null);
 
@@ -133,7 +132,6 @@ export default function ShipperPage() {
     stop();
     setError("");
     setNotice("");
-    lastShownStatus.current = undefined;
     lastSent.current = 0;
     lastFix.current = Date.now();
     activeRef.current = orderId;
@@ -149,18 +147,15 @@ export default function ShipperPage() {
         lastSent.current = Date.now();
         sendLocation(orderId, { lat, lng, accuracy })
           .then(() => {
-            setNotice("");
-            lastShownStatus.current = undefined;
+            const r = { orderId, activeOrderId: activeRef.current, ok: true };
+            setNotice((prev) => nextNotice(prev, r) ?? "");
           })
           .catch(async (e) => {
             const status = (e as { status?: number })?.status;
+            const r = { orderId, activeOrderId: activeRef.current, status, ok: false };
+            setNotice((prev) => nextNotice(prev, r) ?? "");
             const n = gpsNotice(status);
-            if (!n) return;
-            if (lastShownStatus.current !== status) {
-              lastShownStatus.current = status;
-              setNotice(n.text);
-            }
-            if (!n.stop) return;
+            if (!n?.stop || orderId !== r.activeOrderId) return;
             stop();
             try {
               const d = await load();

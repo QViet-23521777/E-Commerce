@@ -13,3 +13,15 @@ export function gpsNotice(status: number | undefined): { text: string; stop: boo
       return null;
   }
 }
+
+export const GPS_RETRY_NOTICE = "Không gửi được vị trí, đang thử lại.";
+
+/** Next banner text after a location send. Results for an order that is no longer active change nothing. */
+export function nextNotice(
+  prev: string | null,
+  r: { status?: number; orderId: string; activeOrderId: string | null; ok?: boolean },
+): string | null {
+  if (r.orderId !== r.activeOrderId) return prev;
+  if (r.ok) return null;
+  return gpsNotice(r.status)?.text ?? GPS_RETRY_NOTICE;
+}
