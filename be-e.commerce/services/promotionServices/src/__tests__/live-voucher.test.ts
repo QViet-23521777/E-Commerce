@@ -114,16 +114,33 @@ describe("live voucher", () => {
     assert.equal((await validate(second.code)).status, 200);
   });
 
-  it("replacing with the same code reuses the session's row with the new terms", async () => {
-    const first = (await (await create({ code: "SAME1", discountValue: 5000 })).json()).data;
-    const again = await create({ code: "same1", discountValue: 7000, active: true });
-    assert.equal(again.status, 201);
-    const second = (await again.json()).data;
-    assert.equal(second.id, first.id);
+  it("replacing with a code that already exists is 409 and changes nothing", async () => {
+    await create({ code: "SAME1", discountValue: 5000, active: true });
+    const again = await create({ code: "same1", discountValue: 7000 });
+    assert.equal(again.status, 409);
     const rows = await rowsOf();
-    assert.equal(rows.length, 1);
-    assert.equal(rows[0].discount_value, 7000);
-    assert.equal(rows[0].active, true);
+    assert.deepEqual(rows.map((r) => [r.code, r.discount_value, r.active]), [["SAME1", 5000, true]]);
+  });
+
+  it("two concurrent creates for one session leave exactly one active voucher", async () => {
+    for (let i = 0; i < 5; i++) {
+      await resetTables("promotion_redemptions", "promotion_products", "promotions");
+      const res = await Promise.all([create({ active: true }), create({ active: true }), create({ active: true })]);
+      assert.deepEqual(res.map((r) => r.status), [201, 201, 201]);
+      const rows = await rowsOf();
+      assert.equal(rows.length, 3);
+      assert.equal(rows.filter((r) => r.active).length, 1, `round ${i}`);
+    }
+  });
+
+  it("a live voucher cannot be deleted (its redemptions would go with it)", async () => {
+    const { data } = await (await create()).json();
+    const res = await app.request(`/api/promotions/${data.id}`, { method: "DELETE", headers: sellerH });
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).message, "Voucher live do phiên live quản lý");
+    const admin = await app.request(`/api/promotions/${data.id}`, { method: "DELETE", headers: adminH });
+    assert.equal(admin.status, 400);
+    assert.equal((await rowsOf()).length, 1);
   });
 
   it("a code held by another promotion is still a duplicate (409)", async () => {

@@ -270,46 +270,36 @@ export type LiveVoucherInput = {
 
 /**
  * One current voucher per live session. Replacing switches the earlier ones off but keeps their rows, so their
- * redemptions stay; the current one is the newest row (see currentLiveVoucher). Re-using an earlier code of the
- * same session updates that row with the new terms and makes it current again. Window = now .. now + 6 h.
+ * redemptions stay; the current one is the newest row (see currentLiveVoucher). A code that already exists,
+ * even an earlier one of the same session, is a duplicate. Window = now .. now + 6 h.
  */
 export const createLiveVoucher = async (input: LiveVoucherInput) => {
   const generated = typeof input.code !== "string" || input.code.trim() === "";
   const insertOnce = () =>
     getDb().transaction(async (tx) => {
+      // Serializes creates for one session, so two at once cannot both leave an active row.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.sessionId}))`);
       await tx
         .update(promotions)
         .set({ active: false, updatedAt: sql`now()` })
         .where(eq(promotions.liveSessionId, input.sessionId));
-      const code = generated ? liveCode() : normalizeCode(input.code!);
-      const terms = {
-        discountType: input.discountType,
-        discountValue: input.discountValue,
-        minOrderAmount: money(input.minOrderAmount ?? 0),
-        maxDiscountAmount: maybeMoney(input.maxDiscountAmount),
-        startDate: sql`now()`,
-        endDate: sql`now() + ${LIVE_WINDOW}`,
-        active: input.active,
-        usageLimit: int4(input.usageLimit),
-      };
-      if (!generated) {
-        const [reused] = await tx
-          .update(promotions)
-          // created_at moves forward so the reused row is the session's newest, i.e. current
-          .set({ ...terms, createdAt: sql`clock_timestamp()`, updatedAt: sql`now()` })
-          .where(and(eq(promotions.code, code), eq(promotions.liveSessionId, input.sessionId)))
-          .returning();
-        if (reused) return normalizePromotion({ ...reused, productIds: [] });
-      }
       const [row] = await tx
         .insert(promotions)
         .values({
-          ...terms,
-          code,
+          code: generated ? liveCode() : normalizeCode(input.code!),
           title: "Voucher live",
           description: "",
+          discountType: input.discountType,
+          discountValue: input.discountValue,
+          minOrderAmount: money(input.minOrderAmount ?? 0),
+          maxDiscountAmount: maybeMoney(input.maxDiscountAmount),
+          startDate: sql`now()`,
+          endDate: sql`now() + ${LIVE_WINDOW}`,
+          active: input.active,
+          usageLimit: int4(input.usageLimit),
           sellerId: input.sellerId,
           liveSessionId: input.sessionId,
+          // the session's newest row is its current voucher (see currentLiveVoucher)
           createdAt: sql`clock_timestamp()`,
         })
         .returning();
@@ -567,6 +557,8 @@ export const deletePromotion = guardDb(async (
   ) {
     throw new Error("Promotion not found");
   }
+  // A live voucher is the session's: deleting it would cascade its redemptions away.
+  if (promotion.liveSessionId !== null) throw new Error(LIVE_MANAGED);
   // was promotion.deleteOne(); child rows go with it (ON DELETE CASCADE).
   await getDb().delete(promotions).where(eq(promotions.id, promotionId));
 
