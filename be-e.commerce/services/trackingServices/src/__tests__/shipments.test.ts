@@ -284,7 +284,8 @@ test("listHubShipments shows next actions for the staff hub", async () => {
       status: "created",
       nextActions: ["picked_up"],
       recipient: "A",
-      address: "1 Cầu Giấy, Hà Nội",
+      // HCM-Q7 is not the last-mile hub, so its staff see only the city.
+      address: "Hà Nội",
       shipperId: null,
       createdAt: r.shipments[0].createdAt,
     },
@@ -569,4 +570,31 @@ test("an address that names no province is delivered from the hub nearest the ma
       WHERE s.order_id = 'o-nopin' AND l.mode = 'last_mile'`,
   );
   assert.equal(fallback.code, "HCM-Q7");
+});
+
+test("only the last-mile hub's staff see the exact buyer location", async () => {
+  await createShipmentForOrder(order("o1", "Hà Nội", { lat: 21.04123, lng: 105.81678 }));
+  await getDb().execute(sql`UPDATE shipment_legs SET polyline = '_p~iF~ps|U_ulLnnqC' WHERE mode = 'last_mile'`);
+  for (const [hub, type] of JOURNEY.slice(0, 7)) await doScan("o1", hub, type);
+  await assignHubStaff("sortStaff", "HN-SORT");
+  await assignHubStaff("cgStaff", "HN-CG");
+  const lastMile = (v: any) => v.legs.find((l: any) => l.mode === "last_mile");
+
+  const other = (await getTrackingForUser("o1", "sortStaff"))!;
+  assert.deepEqual(lastMile(other).toPoint, { lat: 21.04, lng: 105.82 });
+  assert.equal(lastMile(other).polyline, null);
+  assert.equal(lastMile(other).shape, "straight");
+  const otherItem = (await listHubShipments("sortStaff"))!.shipments[0];
+  assert.equal(otherItem.address, "Hà Nội");
+
+  const exact = (await getTrackingForUser("o1", "cgStaff"))!;
+  assert.deepEqual(lastMile(exact).toPoint, { lat: 21.04123, lng: 105.81678 });
+  assert.equal(lastMile(exact).polyline, "_p~iF~ps|U_ulLnnqC");
+  assert.equal((await listHubShipments("cgStaff"))!.shipments[0].address, "1 Cầu Giấy, Hà Nội");
+
+  for (const who of ["buyer1", "seller1"]) {
+    const v = (await getTrackingForUser("o1", who))!;
+    assert.deepEqual(lastMile(v).toPoint, { lat: 21.04123, lng: 105.81678 });
+    assert.equal(lastMile(v).polyline, "_p~iF~ps|U_ulLnnqC");
+  }
 });

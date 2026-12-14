@@ -436,11 +436,25 @@ export const applyScan = async (input: {
       console.error(`[tracking] onDelivered failed for order ${input.orderId}:`, (err as Error).message);
     }
   }
-  const view = await buildView(input.orderId, input.actor.role === "hub_staff" ? "staff" : "party");
+  const view = await buildView(input.orderId, input.actor.role === "hub_staff" && input.actor.hubId ? { staffHubId: input.actor.hubId } : "party");
   return view!;
 };
 
-type Viewer = "party" | "staff";
+// "party" is the buyer or a seller; staff are other hub staff, who see the exact buyer spot only at the last-mile hub.
+type Viewer = "party" | { staffHubId: string };
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Staff whose hub is not the last-mile leg's from-hub get a coarse location and address. */
+const seesCoarseBuyerSpot = (viewer: Viewer, legs: { mode: string; fromHubId: string | null }[]): boolean => {
+  if (viewer === "party") return false;
+  const lastMile = legs.find((l) => l.mode === "last_mile");
+  return lastMile?.fromHubId !== viewer.staffHubId;
+};
+
+/** The city/province: the last comma-separated part of an address. */
+const coarseAddress = (address: string | null): string | null =>
+  address === null ? null : (address.split(",").pop()?.trim() || address);
 
 // The shipper's live point, for the buyer and sellers only, while the parcel is out for delivery.
 const lastLocationOf = async (s: ShipmentRow, viewer: Viewer): Promise<TrackingView["lastLocation"]> => {
@@ -454,7 +468,7 @@ const lastLocationOf = async (s: ShipmentRow, viewer: Viewer): Promise<TrackingV
   }
 };
 
-// `viewer` is "staff" for hub staff who are neither buyer nor seller; they never see lastLocation.
+// A staff viewer is hub staff who are neither buyer nor seller; they never see lastLocation.
 const buildView = async (orderId: string, viewer: Viewer): Promise<TrackingView | null> => {
   const db = getDb();
   const [s] = await db.select().from(shipments).where(eq(shipments.orderId, orderId));
@@ -464,12 +478,18 @@ const buildView = async (orderId: string, viewer: Viewer): Promise<TrackingView 
     const h = id ? hubRows.get(id) : undefined;
     return h ? { lat: h.lat, lng: h.lng } : null;
   };
-  const dest = s.destLat !== null && s.destLng !== null ? { lat: s.destLat, lng: s.destLng } : null;
   const legs = await db
     .select()
     .from(shipmentLegs)
     .where(eq(shipmentLegs.shipmentId, s.id))
     .orderBy(asc(shipmentLegs.seq));
+  const coarse = seesCoarseBuyerSpot(viewer, legs);
+  const dest =
+    s.destLat !== null && s.destLng !== null
+      ? coarse
+        ? { lat: round2(s.destLat), lng: round2(s.destLng) }
+        : { lat: s.destLat, lng: s.destLng }
+      : null;
   // Legs stored before the link backfill finished fall back to the link's road polyline.
   const linkLines = new Map(
     (
@@ -492,8 +512,11 @@ const buildView = async (orderId: string, viewer: Viewer): Promise<TrackingView 
     speed: s.simSpeed ?? 1,
     lastLocation: await lastLocationOf(s, viewer),
     legs: legs.map((l) => {
+      // The last-mile polyline ends at the exact pin, so coarse viewers get none (toHubId is null: no link fallback).
       const polyline =
-        l.polyline ?? (l.fromHubId && l.toHubId ? (linkLines.get(linkKey(l.fromHubId, l.toHubId)) ?? null) : null);
+        coarse && l.mode === "last_mile"
+          ? null
+          : (l.polyline ?? (l.fromHubId && l.toHubId ? (linkLines.get(linkKey(l.fromHubId, l.toHubId)) ?? null) : null));
       return {
         seq: l.seq,
         from: l.fromHubId ? (hubRows.get(l.fromHubId)?.name ?? "") : SELLER,
@@ -526,7 +549,7 @@ export const getTrackingForUser = async (orderId: string, userId: string): Promi
   if (s.buyerId !== userId && !s.sellerIds.includes(userId)) {
     const [staff] = await db.select().from(hubStaff).where(eq(hubStaff.userId, userId));
     if (!staff) return null;
-    viewer = "staff";
+    viewer = { staffHubId: staff.hubId };
   }
   return buildView(orderId, viewer);
 };
@@ -582,7 +605,9 @@ export const listHubShipments = async (
         status: s.status,
         nextActions: allowedActions(s, mine, row.hubId, "hub_staff"),
         recipient: s.recipientName ?? null,
-        address: s.destAddress ?? null,
+        address: seesCoarseBuyerSpot({ staffHubId: row.hubId }, mine)
+          ? coarseAddress(s.destAddress ?? null)
+          : (s.destAddress ?? null),
         shipperId: s.shipperId ?? null,
         createdAt: s.createdAt.toISOString(),
       });
