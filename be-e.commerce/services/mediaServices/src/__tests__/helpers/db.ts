@@ -18,3 +18,7 @@ export const teardownTestDb = closeDb;
 // Tests must never reach a real promotion-service: default to a client that accepts everything.
 import { setPromotionClient } from "../../live/promotion";
 setPromotionClient({ createVoucher: async () => "LIVETEST00", setActive: async () => {} });
+
+// ...nor a real LiveKit server: ending a session closes its room through this no-op client.
+import { setRoomClient } from "../../live/livekit";
+setRoomClient({ deleteRoom: async () => {} });

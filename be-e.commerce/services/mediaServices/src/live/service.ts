@@ -2,7 +2,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { liveMessages, liveSessions, LiveEndReason, LiveSessionRow, LiveStatus, PinnedProduct } from "../db/schema";
 import { publishLiveEvent, LiveEvent } from "./events";
-import { liveConfig, LivekitNotConfigured, publisherToken, roomName, viewerToken } from "./livekit";
+import { closeRoom, liveConfig, LivekitNotConfigured, publisherToken, roomName, viewerToken } from "./livekit";
 import { getHostKeys } from "./hostKeys";
 import { getViewerCount } from "./store";
 import { resolvePinnedProduct } from "./inventory";
@@ -180,6 +180,8 @@ export async function endSession(id: string, reason: LiveEndReason): Promise<Liv
   if (ended) {
     await publish({ type: "live.ended", sessionId: id, reason });
     await syncVoucher(id);
+    // Disconnect the host and viewers. room_finished means LiveKit already closed the room.
+    if (reason !== "room_finished") await closeRoom(id);
     return ended;
   }
   return find(id);

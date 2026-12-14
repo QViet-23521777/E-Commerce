@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { AccessToken, WebhookReceiver, type WebhookEvent } from "livekit-server-sdk";
+import { AccessToken, RoomServiceClient, WebhookReceiver, type WebhookEvent } from "livekit-server-sdk";
 import "../config"; // loads .env
 
 export type LiveConfig = { url: string; apiKey: string; apiSecret: string };
@@ -60,6 +60,44 @@ export async function viewerToken(sessionId: string): Promise<{ token: string; i
     canSubscribe: true,
   });
   return { token: await at.toJwt(), identity };
+}
+
+/** The slice of LiveKit's RoomService that media needs. Injectable so tests need no LiveKit server. */
+export interface RoomClient {
+  deleteRoom(room: string): Promise<void>;
+}
+
+const DELETE_ROOM_TIMEOUT_MS = 5000;
+let roomClient: RoomClient | null = null;
+let deleteRoomTimeoutMs = DELETE_ROOM_TIMEOUT_MS;
+
+/** Swap the room client (tests); null restores the real RoomServiceClient. */
+export const setRoomClient = (c: RoomClient | null, timeoutMs = DELETE_ROOM_TIMEOUT_MS): void => {
+  roomClient = c;
+  deleteRoomTimeoutMs = timeoutMs;
+};
+
+/**
+ * Best effort: deletes the session's LiveKit room so every participant is disconnected. Never throws and gives up
+ * after the timeout. Skipped when LiveKit is not configured.
+ */
+export async function closeRoom(sessionId: string): Promise<void> {
+  const cfg = liveConfig();
+  if (!cfg) return;
+  const client = roomClient ?? new RoomServiceClient(cfg.url, cfg.apiKey, cfg.apiSecret);
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      client.deleteRoom(roomName(sessionId)),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`timed out after ${deleteRoomTimeoutMs} ms`)), deleteRoomTimeoutMs);
+      }),
+    ]);
+  } catch (e) {
+    console.error(`[media] closing LiveKit room for ${sessionId} failed:`, e instanceof Error ? e.message : e);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Throws on a missing/bad signature or a body whose hash does not match. */
