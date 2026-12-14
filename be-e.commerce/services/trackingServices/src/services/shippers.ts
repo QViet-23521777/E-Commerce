@@ -22,7 +22,19 @@ export const assignShipper = async (userId: string, hubCode: string): Promise<vo
 };
 
 export const removeShipper = async (userId: string): Promise<void> => {
-  await getDb().delete(shippers).where(eq(shippers.userId, userId));
+  await getDb().transaction(async (tx) => {
+    await tx.delete(shippers).where(eq(shippers.userId, userId));
+    await tx
+      .update(shipments)
+      .set({ shipperId: null })
+      .where(and(eq(shipments.shipperId, userId), eq(shipments.status, "out_for_delivery")));
+  });
+};
+
+/** Defence in depth: a user whose shippers row is gone may not act as a shipper. */
+export const assertIsShipper = async (userId: string): Promise<void> => {
+  const [row] = await getDb().select({ userId: shippers.userId }).from(shippers).where(eq(shippers.userId, userId));
+  if (!row) throw new ScanError(403, "Bạn không còn là shipper của kho");
 };
 
 export type StaffAssignment = {
@@ -90,6 +102,7 @@ export const completeDelivery = async (
   const [s] = await db.select().from(shipments).where(eq(shipments.orderId, orderId));
   if (!s) throw new ScanError(404, "Không tìm thấy đơn hàng");
   if (s.shipperId !== userId) throw new ScanError(403, "Bạn không được giao đơn này");
+  await assertIsShipper(userId);
   const [lastLeg] = await db
     .select({ fromHubId: shipmentLegs.fromHubId })
     .from(shipmentLegs)

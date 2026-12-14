@@ -11,13 +11,14 @@ import {
   assignHubStaff,
   createShipmentForOrder,
   getTrackingForUser,
+  listHubShipments,
   scan,
   setNow,
   setOnDelivered,
 } from "../services/shipments";
 import { MemoryGpsStore, setGpsStore } from "../gps/store";
 import { acceptLocation, clearLastPoint, sweepOldLocations } from "../gps/location";
-import { assignShipper, completeDelivery, listShipperJobs } from "../services/shippers";
+import { assignShipper, completeDelivery, listShipperJobs, removeShipper } from "../services/shippers";
 
 const T0 = new Date("2026-12-08T10:00:00Z").getTime();
 let clock = T0;
@@ -122,6 +123,7 @@ test("another shipper gets 403 and nothing is published", async () => {
 
 test("a point before out_for_delivery or after delivered is 409", async () => {
   await createShipmentForOrder(order("o2"));
+  await assignShipper(SHIPPER, "HN-CG");
   await getDb().execute(sql`UPDATE shipments SET shipper_id = ${SHIPPER} WHERE order_id = 'o2'`);
   await assert.rejects(() => acceptLocation("o2", SHIPPER, P), is(409));
   await outForDelivery();
@@ -257,4 +259,17 @@ test("simulated points skip ownership, the 3 s rule and the speed check", async 
   assert.equal(await acceptLocation("o1", "sim", { lat: P.lat + 0.09, lng: P.lng }, { simulated: true }), "accepted");
   assert.equal(store.published.length, 2);
   await assert.rejects(() => acceptLocation("o1", "sim", { lat: 200, lng: 0 }, { simulated: true }), is(400));
+});
+
+test("a removed shipper loses GPS and delivery rights, and the parcel is released to hub staff", async () => {
+  await outForDelivery();
+  await assignShipper("ship2", "HN-CG");
+  await removeShipper(SHIPPER);
+  await assert.rejects(() => acceptLocation("o1", SHIPPER, P), is(403));
+  await assert.rejects(() => completeDelivery("o1", SHIPPER, "delivered"), is(403));
+  await assert.rejects(() => acceptLocation("o1", "ship2", P), is(403, "Bạn không được giao đơn này"));
+  assert.equal((await rows(`SELECT shipper_id FROM shipments WHERE order_id = 'o1'`))[0].shipper_id, null);
+  assert.deepEqual((await listHubShipments(STAFF))!.shipments[0].nextActions, ["delivered", "failed_attempt"]);
+  assert.equal(await acceptLocation("o1", "sim", P, { simulated: true }), "accepted");
+  assert.equal(store.published.length, 1);
 });

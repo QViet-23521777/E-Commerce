@@ -2,6 +2,7 @@ import { desc, eq, lt } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { shipments, shipperLocations } from "../db/schema";
 import { ScanError, now } from "../services/shipments";
+import { assertIsShipper } from "../services/shippers";
 import { GpsPoint, getGpsStore } from "./store";
 
 const MIN_INTERVAL_MS = 3000;
@@ -49,6 +50,7 @@ export const acceptLocation = async (
   const [s] = await db.select().from(shipments).where(eq(shipments.orderId, orderId));
   if (!s) throw new ScanError(404, "Không tìm thấy đơn hàng");
   if (!opts.simulated && s.shipperId !== shipperId) throw new ScanError(403, "Bạn không được giao đơn này");
+  if (!opts.simulated) await assertIsShipper(shipperId);
   if (s.status !== "out_for_delivery") throw new ScanError(409, "Đơn hàng không trong trạng thái đang giao");
 
   const store = getGpsStore();
