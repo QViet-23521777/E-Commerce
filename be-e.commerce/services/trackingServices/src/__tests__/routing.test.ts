@@ -179,8 +179,20 @@ test("an unknown foreign city falls back to HCM-Q7", () => {
 });
 
 test("vnOnly never returns a foreign hub even for 'Seoul'", () => {
-  assert.equal(matchHub(["Seoul"], HUBS).code, "KR-SEL");
+  assert.equal(matchHub(["Seoul, Korea"], HUBS).code, "KR-SEL");
   assert.equal(matchHub(["Seoul"], HUBS, "HCM-Q7", { vnOnly: true }).code, "HCM-Q7");
+});
+
+test("a foreign hub matches only when the country is named", () => {
+  assert.equal(matchHub(["Seoul BBQ, Hà Nội"], HUBS).code, "HN-CG");
+  assert.notEqual(matchHub(["12 Tokyo Mart, Cầu Giấy"], HUBS).code, "JP-TYO");
+  assert.equal(matchHub(["Tokyo Mart"], HUBS).code, "HCM-Q7");
+  // regression guards
+  assert.equal(matchHub(["Seoul BBQ, 5 Lê Lợi, Hồ Chí Minh"], HUBS).code, "HCM-Q7");
+  assert.equal(matchHub(["1 Shibuya, Tokyo, Nhật Bản"], HUBS).code, "JP-TYO");
+  assert.equal(matchHub(["Gangnam, Seoul, Korea"], HUBS).code, "KR-SEL");
+  assert.equal(matchHub(["Tianhe, Guangzhou, China"], HUBS).code, "CN-GZ");
+  assert.equal(matchHub(["Tianhe, Guangzhou, Guangdong"], HUBS).code, "CN-GZ");
 });
 
 test("customs and sorting hubs are never matched", () => {

@@ -33,6 +33,17 @@ const distanceKm = (a: { lat: number; lng: number }, b: { lat: number; lng: numb
   return 2 * 6371 * Math.asin(Math.sqrt(h));
 };
 
+// A foreign pickup hub matches by text only when the candidate also names its
+// country, so "Seoul BBQ, Hà Nội" or "Tokyo Mart" is not mistaken for Seoul/Tokyo.
+const COUNTRY_WORDS: Record<string, string[]> = {
+  CN: ["trung quoc", "china", "guangdong", "quang dong"],
+  KR: ["han quoc", "korea"],
+  JP: ["nhat ban", "japan"],
+};
+
+const namesCountry = (text: string, country: string): boolean =>
+  (COUNTRY_WORDS[country] ?? []).some((w) => text.includes(asWords(w)));
+
 export const matchHub = (
   candidates: string[],
   hubs: HubRef[],
@@ -49,6 +60,7 @@ export const matchHub = (
     let best: HubRef | null = null;
     let bestLen = 0;
     for (const hub of routable) {
+      if (hub.country !== "VN" && !namesCountry(text, hub.country)) continue;
       for (const key of hub.provinceKeys) {
         const k = asWords(key);
         if (k.trim() !== "" && k.length > bestLen && text.includes(k)) {
