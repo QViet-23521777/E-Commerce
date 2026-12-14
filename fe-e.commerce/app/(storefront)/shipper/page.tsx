@@ -12,6 +12,7 @@ import {
   type ShipperMe,
 } from "@/lib/tracking";
 import { ShipperMap } from "@/components/map";
+import { gpsNotice } from "@/lib/gpsNotice";
 
 const SEND_EVERY_MS = 7_000;
 const GPS_LOST_MS = 30_000;
@@ -34,12 +35,14 @@ export default function ShipperPage() {
   const watchId = useRef<number | null>(null);
   const lastSent = useRef(0);
   const lastFix = useRef(0);
-  const invalidShown = useRef(false);
+  const lastShownStatus = useRef<number | undefined>(undefined);
   const wakeLock = useRef<WakeLockSentinel | null>(null);
   const activeRef = useRef<string | null>(null);
 
   const load = useCallback(async () => {
-    setData(await fetchShipperJobs());
+    const d = await fetchShipperJobs();
+    setData(d);
+    return d;
   }, []);
 
   const acquireWake = useCallback(async () => {
@@ -130,7 +133,7 @@ export default function ShipperPage() {
     stop();
     setError("");
     setNotice("");
-    invalidShown.current = false;
+    lastShownStatus.current = undefined;
     lastSent.current = 0;
     lastFix.current = Date.now();
     activeRef.current = orderId;
@@ -144,18 +147,31 @@ export default function ShipperPage() {
         setMe({ lat, lng });
         if (Date.now() - lastSent.current < SEND_EVERY_MS) return;
         lastSent.current = Date.now();
-        sendLocation(orderId, { lat, lng, accuracy }).catch((e) => {
-          if ((e as { status?: number })?.status === 422) {
-            if (!invalidShown.current) {
-              invalidShown.current = true;
-              setNotice("Vị trí không hợp lệ");
+        sendLocation(orderId, { lat, lng, accuracy })
+          .then(() => {
+            setNotice("");
+            lastShownStatus.current = undefined;
+          })
+          .catch(async (e) => {
+            const status = (e as { status?: number })?.status;
+            const n = gpsNotice(status);
+            if (!n) return;
+            if (lastShownStatus.current !== status) {
+              lastShownStatus.current = status;
+              setNotice(n.text);
             }
-          } else if ((e as { status?: number })?.status === 409) {
-            // The order is no longer out for delivery: stop and refresh the list.
+            if (!n.stop) return;
             stop();
-            void load().catch(() => {});
-          }
-        });
+            try {
+              const d = await load();
+              if (!d) throw new Error("not a shipper");
+            } catch {
+              // Refresh failed (403 or nothing back): clear the list and say why.
+              setData(null);
+              setNotice("");
+              setError(n.text);
+            }
+          });
       },
       (err) => {
         if (err.code === err.PERMISSION_DENIED) {
