@@ -30,7 +30,7 @@ export async function sweepLive(now = new Date()): Promise<number> {
       if (!stale && !hostGone) continue;
       const r = await endSession(row.id, stale ? "stale" : "host_left");
       if (r?.status === "ended" && r.endReason === (stale ? "stale" : "host_left")) ended++;
-      await keys.clear(row.id);
+      await keys.clear(row.id, r?.status === "ended");
     } catch (e) {
       logRow("end", row.id, e);
     }

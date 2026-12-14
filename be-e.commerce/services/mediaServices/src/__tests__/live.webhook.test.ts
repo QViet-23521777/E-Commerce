@@ -62,8 +62,10 @@ const liveSession = async (sellerId = "s1") => {
   return c.value.id;
 };
 const rowOf = async (id: string) => (await getDb().select().from(liveSessions).where(eq(liveSessions.id, id)))[0];
-const left = (id: string, identity = "s1") => hook({ event: "participant_left", room: { name: `live-${id}` }, participant: { identity } });
-const joined = (id: string, identity = "s1") => hook({ event: "participant_joined", room: { name: `live-${id}` }, participant: { identity } });
+const left = (id: string, identity = "s1", sid?: string) =>
+  hook({ event: "participant_left", room: { name: `live-${id}` }, participant: { identity, ...(sid ? { sid } : {}) } });
+const joined = (id: string, identity = "s1", sid?: string) =>
+  hook({ event: "participant_joined", room: { name: `live-${id}` }, participant: { identity, ...(sid ? { sid } : {}) } });
 
 describe("livekit webhook", () => {
   it("rejects a bad or missing signature with 401 and changes nothing", async () => {
@@ -125,6 +127,36 @@ describe("livekit webhook", () => {
     await joined(id);
     await sweepLive(new Date(Date.now() + 120_000));
     assert.equal((await rowOf(id)).status, "live");
+  });
+
+  it("a late participant_left of the host's old connection does not mark the new one gone", async () => {
+    const id = await liveSession();
+    await joined(id, "s1", "PA_new");
+    await left(id, "s1", "PA_old"); // the reconnect's old connection, delivered after the new join
+    assert.equal(await hostKeys.goneAt(id), null);
+    await sweepLive(new Date(Date.now() + 120_000));
+    assert.equal((await rowOf(id)).status, "live");
+    await left(id, "s1", "PA_new");
+    assert.notEqual(await hostKeys.goneAt(id), null);
+  });
+
+  it("participant_left with no recorded sid (lost joined webhook) marks the host gone", async () => {
+    const id = await liveSession();
+    await left(id, "s1", "PA_x");
+    assert.equal(await sweepLive(new Date(Date.now() + 61_000)), 1);
+    assert.equal((await rowOf(id)).endReason, "host_left");
+  });
+
+  it("the sweep forgets the host sid only for sessions it ended", async () => {
+    const a = await liveSession();
+    const b = await liveSession();
+    await joined(a, "s1", "PA_a");
+    await joined(b, "s1", "PA_b");
+    await left(a, "s1", "PA_a");
+    await sweepLive(new Date(Date.now() + 61_000));
+    assert.equal((await rowOf(a)).status, "ended");
+    assert.equal(await hostKeys.getHostSid(a), null);
+    assert.equal(await hostKeys.getHostSid(b), "PA_b");
   });
 
   it("a session live for 6 h 1 min is ended stale; 5 h 59 min is not", async () => {

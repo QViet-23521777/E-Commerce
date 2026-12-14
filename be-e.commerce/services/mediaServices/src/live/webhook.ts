@@ -26,8 +26,17 @@ export async function handleLivekitWebhook(rawBody: string, authHeader: string |
   if (event.event === "participant_left" || event.event === "participant_joined") {
     const [row] = await getDb().select().from(liveSessions).where(eq(liveSessions.id, id)).limit(1);
     if (!row || row.status !== "live" || event.participant?.identity !== row.sellerId) return 200;
-    if (event.event === "participant_left") await getHostKeys().markGone(id, Date.now());
-    else await getHostKeys().clear(id);
+    const keys = getHostKeys();
+    const sid = event.participant?.sid || "";
+    if (event.event === "participant_joined") {
+      if (sid) await keys.setHostSid(id, sid);
+      await keys.clear(id);
+    } else {
+      // A reconnect can deliver the old connection's participant_left after the new one joined: only the
+      // recorded connection (or any, when the joined webhook was lost) counts as the host leaving.
+      const current = await keys.getHostSid(id);
+      if (!current || current === sid) await keys.markGone(id, Date.now());
+    }
   }
   return 200;
 }
