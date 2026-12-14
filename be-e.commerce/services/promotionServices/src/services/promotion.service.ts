@@ -268,28 +268,49 @@ export type LiveVoucherInput = {
   code?: string;
 };
 
-/** One voucher per live session: any earlier one for the session is deleted first. Window = now .. now + 6 h. */
+/**
+ * One current voucher per live session. Replacing switches the earlier ones off but keeps their rows, so their
+ * redemptions stay; the current one is the newest row (see currentLiveVoucher). Re-using an earlier code of the
+ * same session updates that row with the new terms and makes it current again. Window = now .. now + 6 h.
+ */
 export const createLiveVoucher = async (input: LiveVoucherInput) => {
   const generated = typeof input.code !== "string" || input.code.trim() === "";
   const insertOnce = () =>
     getDb().transaction(async (tx) => {
-      await tx.delete(promotions).where(eq(promotions.liveSessionId, input.sessionId));
+      await tx
+        .update(promotions)
+        .set({ active: false, updatedAt: sql`now()` })
+        .where(eq(promotions.liveSessionId, input.sessionId));
+      const code = generated ? liveCode() : normalizeCode(input.code!);
+      const terms = {
+        discountType: input.discountType,
+        discountValue: input.discountValue,
+        minOrderAmount: money(input.minOrderAmount ?? 0),
+        maxDiscountAmount: maybeMoney(input.maxDiscountAmount),
+        startDate: sql`now()`,
+        endDate: sql`now() + ${LIVE_WINDOW}`,
+        active: input.active,
+        usageLimit: int4(input.usageLimit),
+      };
+      if (!generated) {
+        const [reused] = await tx
+          .update(promotions)
+          // created_at moves forward so the reused row is the session's newest, i.e. current
+          .set({ ...terms, createdAt: sql`clock_timestamp()`, updatedAt: sql`now()` })
+          .where(and(eq(promotions.code, code), eq(promotions.liveSessionId, input.sessionId)))
+          .returning();
+        if (reused) return normalizePromotion({ ...reused, productIds: [] });
+      }
       const [row] = await tx
         .insert(promotions)
         .values({
-          code: generated ? liveCode() : normalizeCode(input.code!),
+          ...terms,
+          code,
           title: "Voucher live",
           description: "",
-          discountType: input.discountType,
-          discountValue: input.discountValue,
-          minOrderAmount: money(input.minOrderAmount ?? 0),
-          maxDiscountAmount: maybeMoney(input.maxDiscountAmount),
-          startDate: sql`now()`,
-          endDate: sql`now() + ${LIVE_WINDOW}`,
-          active: input.active,
-          usageLimit: int4(input.usageLimit),
           sellerId: input.sellerId,
           liveSessionId: input.sessionId,
+          createdAt: sql`clock_timestamp()`,
         })
         .returning();
       return normalizePromotion({ ...row, productIds: [] });
@@ -308,13 +329,25 @@ export const createLiveVoucher = async (input: LiveVoucherInput) => {
   }
 };
 
-/** Turns the session voucher on or off. Activating restarts the 6 h window. A session without a voucher is a no-op. */
+/** The session's current voucher: its newest row. Earlier rows were replaced and stay off. */
+const currentLiveVoucher = (sessionId: string) =>
+  sql`(select ${promotions.id} from ${promotions} where ${promotions.liveSessionId} = ${sessionId}
+       order by ${promotions.createdAt} desc, ${promotions.id} desc limit 1)`;
+
+/**
+ * Turns the session voucher on or off. Activating restarts the 6 h window and only ever touches the current
+ * voucher; deactivating switches every voucher of the session off. A session without a voucher is a no-op.
+ */
 export const setLiveVoucherActive = guardDb(async (sessionId: string, active: boolean) => {
   const window = active ? { startDate: sql`now()`, endDate: sql`now() + ${LIVE_WINDOW}` } : {};
   const rows = await getDb()
     .update(promotions)
     .set({ active, ...window, updatedAt: sql`now()` })
-    .where(eq(promotions.liveSessionId, sessionId))
+    .where(
+      active
+        ? and(eq(promotions.liveSessionId, sessionId), sql`${promotions.id} = ${currentLiveVoucher(sessionId)}`)
+        : eq(promotions.liveSessionId, sessionId),
+    )
     .returning({ id: promotions.id });
   return { updated: rows.length };
 });

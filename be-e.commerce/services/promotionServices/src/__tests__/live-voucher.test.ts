@@ -92,13 +92,53 @@ describe("live voucher", () => {
     assert.match((await res.json()).message, /inactive/);
   });
 
-  it("replacing a voucher removes the old one", async () => {
-    const first = (await (await create({ code: "FIRST1" })).json()).data;
-    const second = (await (await create({ code: "SECOND" })).json()).data;
+  it("replacing a voucher keeps the old row and its redemptions, but the old code no longer validates", async () => {
+    const first = (await (await create({ code: "FIRST1", active: true })).json()).data;
+    const redeem = await app.request("/api/promotions/redeem", {
+      method: "POST",
+      headers: { ...sellerH, "x-user-id": "buyer-1", "x-user-role": "user" },
+      body: JSON.stringify({ code: first.code, items: [{ productId: "p1", quantity: 1, unitPrice: 100000 }] }),
+    });
+    assert.equal(redeem.status, 200);
+    const second = (await (await create({ code: "SECOND", active: true })).json()).data;
+    const rows = await rowsOf();
+    assert.deepEqual(rows.map((r) => [r.code, r.active]), [["FIRST1", false], ["SECOND", true]]);
+    const redemptions = (await getDb().execute(sql`select * from promotion_redemptions`)).rows as any[];
+    assert.deepEqual(redemptions.map((r) => [r.promotion_id, r.user_id, r.count]), [[first.id, "buyer-1", 1]]);
+    assert.equal((await validate(first.code)).status, 400);
+    assert.equal((await validate(second.code)).status, 200);
+    // turning the session voucher off and on again only ever revives the current one
+    assert.equal((await setActive(false)).status, 200);
+    assert.equal((await setActive(true)).status, 200);
+    assert.equal((await validate(first.code)).status, 400);
+    assert.equal((await validate(second.code)).status, 200);
+  });
+
+  it("replacing with the same code reuses the session's row with the new terms", async () => {
+    const first = (await (await create({ code: "SAME1", discountValue: 5000 })).json()).data;
+    const again = await create({ code: "same1", discountValue: 7000, active: true });
+    assert.equal(again.status, 201);
+    const second = (await again.json()).data;
+    assert.equal(second.id, first.id);
     const rows = await rowsOf();
     assert.equal(rows.length, 1);
-    assert.equal(rows[0].code, second.code);
-    assert.notEqual(first.code, second.code);
+    assert.equal(rows[0].discount_value, 7000);
+    assert.equal(rows[0].active, true);
+  });
+
+  it("a code held by another promotion is still a duplicate (409)", async () => {
+    await create({ code: "TAKEN1", sessionId: "33333333-3333-4333-8333-333333333333" });
+    const res = await create({ code: "TAKEN1" });
+    assert.equal(res.status, 409);
+  });
+
+  it("a voucher created inactive on a scheduled session validates once the session goes live", async () => {
+    const { data } = await (await create({ active: false })).json();
+    assert.equal((await validate(data.code)).status, 400);
+    const res = await setActive(true);
+    assert.equal(res.status, 200);
+    assert.deepEqual((await res.json()).data, { updated: 1 });
+    assert.equal((await validate(data.code)).status, 200);
   });
 
   it("activation resets the window to now .. now + 6 h", async () => {
