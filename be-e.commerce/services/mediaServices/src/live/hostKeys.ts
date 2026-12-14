@@ -8,7 +8,8 @@ export interface HostKeys {
   /** ms epoch the host left, or null when present / unknown. */
   goneAt(sessionId: string): Promise<number | null>;
   /** The LiveKit participant sid of the host's latest connection, so a late participant_left of an older one is ignored. */
-  setHostSid(sessionId: string, sid: string): Promise<void>;
+  /** null forgets the recorded sid. */
+  setHostSid(sessionId: string, sid: string | null): Promise<void>;
   getHostSid(sessionId: string): Promise<string | null>;
 }
 
@@ -33,8 +34,9 @@ export class RedisHostKeys implements HostKeys {
     const n = parseInt((await this.redis.get(hostGoneKey(sessionId))) ?? "", 10);
     return Number.isFinite(n) ? n : null;
   }
-  async setHostSid(sessionId: string, sid: string) {
-    await this.redis.set(hostSidKey(sessionId), sid, "EX", TTL_SEC);
+  async setHostSid(sessionId: string, sid: string | null) {
+    if (sid) await this.redis.set(hostSidKey(sessionId), sid, "EX", TTL_SEC);
+    else await this.redis.del(hostSidKey(sessionId));
   }
   async getHostSid(sessionId: string) {
     return (await this.redis.get(hostSidKey(sessionId))) || null;
@@ -55,8 +57,9 @@ export class MemoryHostKeys implements HostKeys {
   async goneAt(sessionId: string) {
     return this.gone.get(sessionId) ?? null;
   }
-  async setHostSid(sessionId: string, sid: string) {
-    this.sids.set(sessionId, sid);
+  async setHostSid(sessionId: string, sid: string | null) {
+    if (sid) this.sids.set(sessionId, sid);
+    else this.sids.delete(sessionId);
   }
   async getHostSid(sessionId: string) {
     return this.sids.get(sessionId) ?? null;

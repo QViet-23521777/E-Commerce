@@ -29,7 +29,8 @@ export async function handleLivekitWebhook(rawBody: string, authHeader: string |
     const keys = getHostKeys();
     const sid = event.participant?.sid || "";
     if (event.event === "participant_joined") {
-      if (sid) await keys.setHostSid(id, sid);
+      // no sid: an older connection's sid must not outlive this join, so the next left counts
+      await keys.setHostSid(id, sid || null);
       await keys.clear(id);
     } else {
       // A reconnect can deliver the old connection's participant_left after the new one joined: only the

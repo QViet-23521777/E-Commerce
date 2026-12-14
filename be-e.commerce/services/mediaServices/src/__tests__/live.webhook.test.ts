@@ -147,6 +147,15 @@ describe("livekit webhook", () => {
     assert.equal((await rowOf(id)).endReason, "host_left");
   });
 
+  it("a host participant_joined without a sid clears the recorded sid", async () => {
+    const id = await liveSession();
+    await joined(id, "s1", "PA_1");
+    await joined(id, "s1");
+    assert.equal(await hostKeys.getHostSid(id), null);
+    await left(id, "s1", "PA_other");
+    assert.notEqual(await hostKeys.goneAt(id), null);
+  });
+
   it("the sweep forgets the host sid only for sessions it ended", async () => {
     const a = await liveSession();
     const b = await liveSession();
