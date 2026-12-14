@@ -34,7 +34,9 @@ export type LiveAction =
   | { type: "viewers"; count: number }
   | { type: "pinned"; product: PinnedProduct | null }
   | { type: "voucher"; code: string | null }
-  | { type: "ended" };
+  | { type: "ended" }
+  | { type: "started" }
+  | { type: "serverError"; message: string };
 
 export const CHAT_INTERVAL_MS = 2000;
 export const CHAT_MAX_MESSAGES = 200;
@@ -81,6 +83,12 @@ export function liveReducer(state: LiveRoomState, action: LiveAction): LiveRoomS
       return { ...state, voucher: action.code };
     case "ended":
       return { ...state, status: "ended" };
+    case "started":
+      return state.status === "ended" ? state : { ...state, status: "live" };
+    case "serverError":
+      // Only these two messages say anything about the room; "chưa bắt đầu" never downgrades live/ended.
+      if (action.message === "Buổi live đã kết thúc") return { ...state, status: "ended" };
+      return state;
   }
 }
 

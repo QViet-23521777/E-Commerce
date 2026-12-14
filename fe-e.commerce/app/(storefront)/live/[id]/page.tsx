@@ -11,12 +11,13 @@ import { getLive, viewerToken, viewersLabel, type LiveSession, type LiveToken } 
 import { addToCart } from "@/lib/cart";
 import { getAccessToken, subscribeAuth } from "@/lib/auth";
 
-type Loaded = { id: string; session: LiveSession | null; token: LiveToken | null };
+type Loaded = { id: string; session: LiveSession | null; token: LiveToken | null; attempt: number };
 
 export default function LivePage() {
   const { id } = useParams<{ id: string }>();
   // Tagged with the id it was fetched for, so a stale result is never shown.
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -31,28 +32,43 @@ export default function LivePage() {
             token = null; // e.g. 409 because it just ended
           }
         }
-        if (!cancelled) setLoaded({ id, session, token });
+        if (!cancelled) setLoaded({ id, session, token, attempt });
       } catch {
-        if (!cancelled) setLoaded({ id, session: null, token: null });
+        if (!cancelled) setLoaded({ id, session: null, token: null, attempt });
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, attempt]);
 
   if (loaded?.id !== id) return <div className="min-h-[60vh]" />;
   if (!loaded.session) {
     return <p className="p-10 text-on-surface-variant">Không tìm thấy buổi live</p>;
   }
-  // The reducer keeps no memory of the previous session: remount per id.
-  return <LiveRoom key={id} session={loaded.session} token={loaded.token} />;
+  // The reducer keeps no memory of the previous session: remount per id (and per retry, which re-joins).
+  return (
+    <LiveRoom
+      key={`${id}:${loaded.attempt}`}
+      session={loaded.session}
+      token={loaded.token}
+      onRetry={() => setAttempt((n) => n + 1)}
+    />
+  );
 }
 
-function LiveRoom({ session, token }: { session: LiveSession; token: LiveToken | null }) {
+function LiveRoom({
+  session,
+  token,
+  onRetry,
+}: {
+  session: LiveSession;
+  token: LiveToken | null;
+  onRetry: () => void;
+}) {
   const router = useRouter();
   useGuestSocketRevival();
-  const { state, send, error } = useLiveRoom(session.id, {
+  const { state, send, error, clearError } = useLiveRoom(session.id, {
     status: session.status,
     pinned: session.pinnedProduct,
     voucher: session.voucherCode,
@@ -60,6 +76,8 @@ function LiveRoom({ session, token }: { session: LiveSession; token: LiveToken |
   });
   const accessToken = useSyncExternalStore(subscribeAuth, getAccessToken, () => null);
   const ended = state.status === "ended" || session.status === "ended";
+  // Not ended and nothing to play: not started yet, or the viewer token could not be issued.
+  const notice = ended || token ? null : state.status === "scheduled" ? "Buổi live chưa bắt đầu" : "Không kết nối được buổi live";
 
   const buy = () => {
     const p = state.pinned;
@@ -96,10 +114,22 @@ function LiveRoom({ session, token }: { session: LiveSession; token: LiveToken |
                 Buổi live đã kết thúc
               </div>
             )}
+            {notice && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 rounded-xl bg-black/75 text-lg font-bold text-white">
+                <span>{notice}</span>
+                <button
+                  type="button"
+                  onClick={onRetry}
+                  className="rounded-lg bg-white px-4 py-2 text-sm font-bold text-deep-navy"
+                >
+                  Thử lại
+                </button>
+              </div>
+            )}
           </div>
           {!ended && state.pinned && <PinnedCard product={state.pinned} onBuy={buy} />}
         </div>
-        <LiveChat messages={state.messages} loggedIn={!!accessToken} onSend={send} serverError={error} />
+        <LiveChat messages={state.messages} loggedIn={!!accessToken} onSend={send} serverError={error} onClearError={clearError} />
       </div>
     </main>
   );

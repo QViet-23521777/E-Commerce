@@ -8,11 +8,13 @@ export default function LiveChat({
   loggedIn,
   onSend,
   serverError,
+  onClearError,
 }: {
   messages: LiveMessage[];
   loggedIn: boolean;
   onSend: (text: string) => void;
   serverError: string | null;
+  onClearError: () => void;
 }) {
   const [text, setText] = useState("");
   const [tooFast, setTooFast] = useState(false);
@@ -23,6 +25,18 @@ export default function LiveChat({
     const el = listRef.current;
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages.length]);
+
+  const error = tooFast ? "Bạn gửi quá nhanh, chờ chút nhé" : serverError;
+
+  // Hints fade after 2 s (or sooner, when the input changes).
+  useEffect(() => {
+    if (!error) return;
+    const t = setTimeout(() => {
+      setTooFast(false);
+      onClearError();
+    }, 2000);
+    return () => clearTimeout(t);
+  }, [error, onClearError]);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,8 +53,6 @@ export default function LiveChat({
     setText("");
   };
 
-  const error = tooFast ? "Bạn gửi quá nhanh, chờ chút nhé" : serverError;
-
   return (
     <div className="flex h-full min-h-[320px] flex-col rounded-xl border-2 border-deep-navy bg-white">
       <div ref={listRef} className="flex-1 space-y-2 overflow-y-auto p-3">
@@ -55,7 +67,11 @@ export default function LiveChat({
       <form onSubmit={submit} className="flex gap-2 border-t-2 border-deep-navy p-2">
         <input
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={(e) => {
+            setText(e.target.value);
+            setTooFast(false);
+            onClearError();
+          }}
           disabled={!loggedIn}
           maxLength={200}
           placeholder={loggedIn ? "Nhập tin nhắn..." : "Đăng nhập để chat"}

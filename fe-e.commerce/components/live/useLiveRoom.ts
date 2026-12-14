@@ -28,15 +28,19 @@ export function useLiveRoom(
   apply: (action: LiveAction) => void;
   send: (text: string) => void;
   error: string | null;
+  clearError: () => void;
 } {
   const [state, dispatch] = useReducer(liveReducer, seed, (s) => ({ ...initialLiveState, ...s }));
   const [error, setError] = useReducer((_: string | null, e: string | null) => e, null);
   const idRef = useRef(sessionId);
+  const endedRef = useRef(state.status === "ended");
   useEffect(() => {
     idRef.current = sessionId;
+    endedRef.current = state.status === "ended";
   });
 
   const join = useCallback(() => {
+    if (endedRef.current) return; // the server refuses a finished session anyway
     getSocket().emit("live:join", { sessionId: idRef.current });
   }, []);
 
@@ -78,12 +82,17 @@ export function useLiveRoom(
   useSocketEvent<{ sessionId: string; reason: string }>("live:ended", (p) => {
     if (mine(p)) dispatch({ type: "ended" });
   });
-  useSocketEvent<{ message: string }>("live:error", (p) => setError(p.message));
+  useSocketEvent<{ message: string }>("live:error", (p) => {
+    setError(p.message);
+    dispatch({ type: "serverError", message: p.message });
+  });
 
   const send = useCallback((text: string) => {
     setError(null);
     getSocket().emit("live:chat", { sessionId: idRef.current, text });
   }, []);
 
-  return { state, apply: dispatch, send, error };
+  const clearError = useCallback(() => setError(null), []);
+
+  return { state, apply: dispatch, send, error, clearError };
 }

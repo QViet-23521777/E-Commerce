@@ -106,3 +106,30 @@ test("shouldRecycleSocket: only when a user is set and the socket is already con
   assert.equal(shouldRecycleSocket("u1", false), false);
   assert.equal(shouldRecycleSocket(null, true), false);
 });
+
+test("serverError 'đã kết thúc' ends the room", () => {
+  for (const status of ["scheduled", "live"] as const) {
+    const s = liveReducer({ ...initialLiveState, status }, { type: "serverError", message: "Buổi live đã kết thúc" });
+    assert.equal(s.status, "ended");
+  }
+});
+
+test("serverError 'chưa bắt đầu' only keeps scheduled, never downgrades", () => {
+  const m = "Buổi live chưa bắt đầu";
+  assert.equal(liveReducer({ ...initialLiveState, status: "scheduled" }, { type: "serverError", message: m }).status, "scheduled");
+  assert.equal(liveReducer({ ...initialLiveState, status: "live" }, { type: "serverError", message: m }).status, "live");
+  assert.equal(liveReducer({ ...initialLiveState, status: "ended" }, { type: "serverError", message: m }).status, "ended");
+});
+
+test("other server errors never change status", () => {
+  for (const message of ["Bạn gửi quá nhanh, chờ chút nhé", "Dịch vụ tạm thời không khả dụng", "x"]) {
+    for (const status of ["scheduled", "live", "ended"] as const) {
+      assert.equal(liveReducer({ ...initialLiveState, status }, { type: "serverError", message }).status, status);
+    }
+  }
+});
+
+test("started sets live unless ended", () => {
+  assert.equal(liveReducer({ ...initialLiveState, status: "scheduled" }, { type: "started" }).status, "live");
+  assert.equal(liveReducer({ ...initialLiveState, status: "ended" }, { type: "started" }).status, "ended");
+});
