@@ -607,3 +607,14 @@ test("coarseAddress keeps only a non-empty last comma part", () => {
   assert.equal(coarseAddress("12 A, Hà Nội"), "Hà Nội");
   assert.equal(coarseAddress(null), null);
 });
+
+// Characterization: the view scan() returns to another hub's staff is already coarse.
+test("scan() returns a coarse view to staff of a hub other than the last-mile hub", async () => {
+  await createShipmentForOrder(order("o1", "Hà Nội", { lat: 21.04123, lng: 105.81678 }));
+  await getDb().execute(sql`UPDATE shipment_legs SET polyline = '_p~iF~ps|U_ulLnnqC' WHERE mode = 'last_mile'`);
+  let view: any;
+  for (const [hub, type] of JOURNEY.slice(0, 7)) view = await doScan("o1", hub, type);
+  const lastMile = view.legs.find((l: any) => l.mode === "last_mile");
+  assert.deepEqual(lastMile.toPoint, { lat: 21.04, lng: 105.82 });
+  assert.equal(lastMile.polyline, null);
+});

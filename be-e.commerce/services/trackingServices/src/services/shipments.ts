@@ -440,7 +440,7 @@ export const applyScan = async (input: {
       console.error(`[tracking] onDelivered failed for order ${input.orderId}:`, (err as Error).message);
     }
   }
-  const view = await buildView(input.orderId, input.actor.role === "hub_staff" && input.actor.hubId ? { staffHubId: input.actor.hubId } : "party");
+  const view = await buildView(input.orderId, input.actor.role === "hub_staff" ? { staffHubId: input.actor.hubId ?? "" } : "party");
   return view!;
 };
 
