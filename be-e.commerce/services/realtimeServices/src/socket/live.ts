@@ -7,6 +7,7 @@ export const DEFAULT_VIEWER_THROTTLE_MS = 3_000;
 export const DEFAULT_VIEWER_REFRESH_MS = 10_000;
 const JOIN_MAX = 5;
 const JOIN_WINDOW_MS = 10_000;
+const ENDED = "Buổi live đã kết thúc";
 
 const roomsByServer = new WeakMap<Server, LiveRooms>();
 /** The live rooms controller attached to a server (undefined when live is not configured). */
@@ -98,7 +99,8 @@ export function createLiveRooms(io: Server, deps: LiveDeps, throttleMs = DEFAULT
           return fail("Dịch vụ tạm thời không khả dụng");
         }
         if (info?.status === "scheduled") return fail("Buổi live chưa bắt đầu");
-        if (!info || info.status !== "live") return fail("Buổi live đã kết thúc");
+        // live.ended may have arrived while the status was in flight
+        if (!info || info.status !== "live" || deps.isEnded?.(id)) return fail(ENDED);
         if (!socket.connected) return;
         if (socket.data.liveId && socket.data.liveId !== id) leave(socket);
         socket.join(liveRoom(id));
@@ -109,6 +111,11 @@ export function createLiveRooms(io: Server, deps: LiveDeps, throttleMs = DEFAULT
           messages = await deps.history(id);
         } catch {
           // history is best effort
+        }
+        if (deps.isEnded?.(id)) {
+          // ended while history loaded: end() already emptied the room, make sure this socket is out too
+          if (socket.data.liveId === id) leave(socket);
+          return fail(ENDED);
         }
         socket.emit("live:history", { sessionId: id, messages });
         schedule(id);
@@ -133,6 +140,7 @@ export function createLiveRooms(io: Server, deps: LiveDeps, throttleMs = DEFAULT
       if (st?.timer) clearTimeout(st.timer);
       if (st?.refresh) clearTimeout(st.refresh);
       states.delete(sessionId);
+      deps.markEnded?.(sessionId);
       deps.forget?.(sessionId);
       void chat.flush(sessionId);
     },

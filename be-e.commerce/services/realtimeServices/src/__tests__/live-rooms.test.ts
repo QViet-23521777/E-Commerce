@@ -270,3 +270,150 @@ test("a scheduled status is never cached: once media says live, join succeeds wi
     globalThis.fetch = realFetch;
   }
 });
+
+const deferred = <T>() => {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>((r) => (resolve = r));
+  return { promise, resolve };
+};
+const endEvent = (id: string) => parseLiveEvent(JSON.stringify({ type: "live.ended", sessionId: id, reason: "host" }))!;
+
+test("a slow status fetch that resolves live after the session ended: join refused, socket not in the room", async () => {
+  const { io, deps, connect } = await setup();
+  const gate = deferred<void>();
+  const asked = deferred<void>();
+  deps.status = async () => {
+    asked.resolve();
+    await gate.promise;
+    return { status: "live", sellerId: "seller1" }; // media answered before it ended
+  };
+  const g = await connect();
+  const history = collect(g, "live:history");
+  const err = once(g, "live:error");
+  g.emit("live:join", { sessionId: "s1" });
+  await asked.promise;
+  deliverLiveEvent(liveRoomsOf(io)!, endEvent("s1"));
+  gate.resolve();
+  assert.deepEqual(await err, { message: "Buổi live đã kết thúc" });
+  await sleep(30);
+  assert.equal((await io.in("live:s1").fetchSockets()).length, 0);
+  assert.deepEqual(history, []);
+});
+
+test("a session that ends while history loads: join refused, socket not in the room", async () => {
+  const { io, deps, connect } = await setup();
+  const gate = deferred<void>();
+  const asked = deferred<void>();
+  deps.history = async () => {
+    asked.resolve();
+    await gate.promise;
+    return [];
+  };
+  const g = await connect();
+  const history = collect(g, "live:history");
+  const err = once(g, "live:error");
+  g.emit("live:join", { sessionId: "s1" });
+  await asked.promise;
+  deliverLiveEvent(liveRoomsOf(io)!, endEvent("s1"));
+  gate.resolve();
+  assert.deepEqual(await err, { message: "Buổi live đã kết thúc" });
+  await sleep(30);
+  assert.equal((await io.in("live:s1").fetchSockets()).length, 0);
+  assert.deepEqual(history, []);
+});
+
+test("live.started does not tombstone; an ended session stays ended even if live.started arrives late", async () => {
+  const { io, deps, connect } = await setup();
+  const rooms = liveRoomsOf(io)!;
+  deliverLiveEvent(rooms, parseLiveEvent(JSON.stringify({ type: "live.started", sessionId: "s1", sellerId: "seller1", title: "t" }))!);
+  assert.equal(deps.isEnded?.("s1"), false);
+  const g = await connect();
+  const hist = once(g, "live:history");
+  g.emit("live:join", { sessionId: "s1" });
+  assert.equal((await hist).sessionId, "s1");
+  deliverLiveEvent(rooms, endEvent("s1"));
+  deliverLiveEvent(rooms, parseLiveEvent(JSON.stringify({ type: "live.started", sessionId: "s1", sellerId: "seller1", title: "t" }))!);
+  assert.equal(deps.isEnded?.("s1"), true);
+  assert.equal((await deps.status("s1"))?.status, "ended"); // the memory session still says live
+});
+
+test("http deps: a tombstoned id never reads live, even from a fetch that was in flight", async () => {
+  const { httpLiveDeps, memoryViewerCache } = await import("../live/deps");
+  const realFetch = globalThis.fetch;
+  const gate = deferred<void>();
+  let calls = 0;
+  globalThis.fetch = (async () => {
+    calls++;
+    await gate.promise;
+    return new Response(JSON.stringify({ data: { status: "live", sellerId: "s" } }), { status: 200 });
+  }) as typeof fetch;
+  try {
+    const deps = httpLiveDeps({ mediaServiceUrl: "http://m", internalSecret: "x" }, memoryViewerCache(), memoryChatRateLimiter());
+    const pending = deps.status("a");
+    deps.markEnded!("a");
+    deps.forget!("a");
+    gate.resolve();
+    assert.equal((await pending)?.status, "ended");
+    assert.equal((await deps.status("a"))?.status, "ended");
+    deps.forget!("a"); // live.started -> forget never lifts the tombstone
+    assert.equal((await deps.status("a"))?.status, "ended");
+    assert.ok(calls >= 1);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("http deps: an unknown id is remembered briefly, so two joins make one media call", async () => {
+  const { httpLiveDeps, memoryViewerCache, UNKNOWN_CACHE_MAX } = await import("../live/deps");
+  const realFetch = globalThis.fetch;
+  const asked: string[] = [];
+  globalThis.fetch = (async (url: string) => {
+    const id = /\/live\/([^/]+)\/status/.exec(String(url))![1];
+    asked.push(id);
+    return id === "real"
+      ? new Response(JSON.stringify({ data: { status: "live", sellerId: "s" } }), { status: 200 })
+      : new Response("{}", { status: 404 });
+  }) as typeof fetch;
+  try {
+    const deps = httpLiveDeps({ mediaServiceUrl: "http://m", internalSecret: "x" }, memoryViewerCache(), memoryChatRateLimiter());
+    assert.equal(await deps.status("ghost"), null);
+    assert.equal(await deps.status("ghost"), null);
+    assert.deepEqual(asked, ["ghost"]);
+    deps.forget!("ghost");
+    assert.equal(await deps.status("ghost"), null);
+    assert.deepEqual(asked, ["ghost", "ghost"]);
+    // a flood of random ids is bounded and never pushes out a cached live session
+    await deps.status("real");
+    for (let i = 0; i < UNKNOWN_CACHE_MAX + 20; i++) await deps.status(`rnd${i}`);
+    assert.equal(deps.unknownSize(), UNKNOWN_CACHE_MAX);
+    asked.length = 0;
+    assert.equal((await deps.status("real"))?.status, "live");
+    assert.deepEqual(asked, []);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("http deps: an unknown id is asked again after 30 s", async (t) => {
+  const { httpLiveDeps, memoryViewerCache } = await import("../live/deps");
+  const realFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = (async () => {
+    calls++;
+    return new Response("{}", { status: 404 });
+  }) as typeof fetch;
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  try {
+    const deps = httpLiveDeps({ mediaServiceUrl: "http://m", internalSecret: "x" }, memoryViewerCache(), memoryChatRateLimiter());
+    await deps.status("ghost");
+    t.mock.timers.tick(29_000);
+    await deps.status("ghost");
+    assert.equal(calls, 1);
+    t.mock.timers.tick(1_000);
+    await deps.status("ghost");
+    assert.equal(calls, 2);
+  } finally {
+    t.mock.timers.reset();
+    globalThis.fetch = realFetch;
+  }
+});
