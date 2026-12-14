@@ -6,7 +6,7 @@ import { closeRoom, liveConfig, LivekitNotConfigured, publisherToken, roomName, 
 import { getHostKeys } from "./hostKeys";
 import { getViewerCount } from "./store";
 import { resolvePinnedProduct } from "./inventory";
-import { getPromotionClient, getVoucherDeactivator } from "./promotion";
+import { getPromotionClient, getVoucherDeactivator, PromotionHttpError } from "./promotion";
 import type { Result } from "../calls/service";
 
 export type SessionView = {
@@ -255,6 +255,7 @@ export async function unpinProduct(sellerId: string, id: string): Promise<Result
 // ---- session voucher ----
 
 const VOUCHER_FAILED = "Không tạo được voucher";
+const DUPLICATE_CODE = "Mã voucher đã tồn tại";
 const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
 
 /** Replaces the session's voucher (one per session). Active only while the session is live. */
@@ -267,12 +268,13 @@ export async function createVoucher(sellerId: string, id: string, input: Record<
     return err(400, "Voucher không hợp lệ");
   }
   const client = getPromotionClient();
+  const createdActive = o.value.status === "live";
   let code: string;
   try {
     code = await client.createVoucher({
       sessionId: id,
       sellerId,
-      active: o.value.status === "live",
+      active: createdActive,
       discountType: input.discountType,
       discountValue,
       minOrderAmount: num(input.minOrderAmount),
@@ -281,6 +283,7 @@ export async function createVoucher(sellerId: string, id: string, input: Record<
       code: typeof input.code === "string" && input.code.trim() ? input.code.trim() : undefined,
     });
   } catch (e) {
+    if (e instanceof PromotionHttpError && e.status === 409) return err(409, DUPLICATE_CODE);
     console.error(`[media] voucher create failed for ${id}:`, e instanceof Error ? e.message : e);
     return err(502, VOUCHER_FAILED);
   }
@@ -309,6 +312,15 @@ export async function createVoucher(sellerId: string, id: string, input: Record<
     }
     await syncVoucher(id);
     return err(409, ENDED);
+  }
+  if (updated.status === "live" && !createdActive) {
+    // The session went live while promotion was creating the inactive voucher; that start saw no code to activate.
+    try {
+      await client.setActive(id, true);
+    } catch (e) {
+      // same as a failed activation in startSession: a reload of the studio retries
+      console.error(`[media] voucher activation failed for ${id}:`, e instanceof Error ? e.message : e);
+    }
   }
   await publish({ type: "live.voucher", sessionId: id, code });
   return ok(await toView(updated));

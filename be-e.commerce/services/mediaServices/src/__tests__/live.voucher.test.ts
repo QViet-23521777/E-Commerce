@@ -125,6 +125,42 @@ describe("POST /live/:id/voucher", () => {
     assert.equal((await rowOf(id)).voucherSynced, true);
   });
 
+  it("a voucher created while the session goes live ends up active", async () => {
+    const id = await make();
+    const state = new Map<string, boolean>(); // what promotion holds
+    setPromotionClient({
+      async createVoucher(input) {
+        // the seller presses Start while promotion is still creating the (inactive) voucher
+        assert.ok((await startSession("s1", id)).ok);
+        state.set(input.sessionId, input.active);
+        return "LIVERACE01";
+      },
+      async setActive(sid, a) {
+        if (state.has(sid)) state.set(sid, a);
+      },
+    });
+    assert.equal((await post(id, body)).status, 200);
+    assert.equal((await rowOf(id)).status, "live");
+    assert.equal(state.get(id), true);
+  });
+
+  it("a duplicate code (promotion 409) is 409 Mã voucher đã tồn tại", async () => {
+    const id = await make();
+    setPromotionClient(httpPromotionClient);
+    setPromotionFetch((async () =>
+      new Response(JSON.stringify({ success: false, message: "duplicate key: promotion code already exists" }), {
+        status: 409,
+      })) as unknown as typeof fetch);
+    try {
+      const res = await post(id, { ...body, code: "SALE" });
+      assert.equal(res.status, 409);
+      assert.equal((await res.json()).message, "Mã voucher đã tồn tại");
+      assert.equal((await rowOf(id)).voucherCode, null);
+    } finally {
+      setPromotionFetch(null);
+    }
+  });
+
   it("race path: the DB write itself fails -> 409 and the sweep deactivates the recently ended session", async () => {
     const id = await make();
     assert.ok((await startSession("s1", id)).ok);

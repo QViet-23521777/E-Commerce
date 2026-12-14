@@ -27,6 +27,14 @@ export interface VoucherDeactivator {
   deactivate(sessionId: string): Promise<void>;
 }
 
+/** A non-2xx answer from promotion-service; 409 on create means the chosen code is taken. */
+export class PromotionHttpError extends Error {
+  constructor(readonly status: number) {
+    super(`promotion-service responded ${status}`);
+    this.name = "PromotionHttpError";
+  }
+}
+
 let fetcher: typeof fetch = (input, init) => fetch(input, init);
 /** Swap fetch (tests); null restores the real one. */
 export const setPromotionFetch = (f: typeof fetch | null): void => {
@@ -42,7 +50,7 @@ async function post(path: string, body: unknown): Promise<any> {
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
-  if (!res.ok) throw new Error(`promotion-service responded ${res.status}`);
+  if (!res.ok) throw new PromotionHttpError(res.status);
   return res.json();
 }
 
