@@ -123,6 +123,30 @@ test("text over 200 characters is cut; whitespace-only text is ignored", async (
   assert.equal(got[0].text.length, 200);
 });
 
+test("a banned word typed in decomposed (NFD) form is still censored", async () => {
+  const { connect, join } = await setup();
+  const a = await connect("u1");
+  await join(a);
+  const got = once(a, "live:chat");
+  const nfd = "địt mẹ".normalize("NFD");
+  assert.notEqual(nfd, "địt mẹ");
+  a.emit("live:chat", { sessionId: "s1", text: nfd });
+  assert.equal((await got).text, "*** mẹ");
+});
+
+test("censoring a 2-letter word near the limit cannot push the text over 200", async () => {
+  const { connect, join } = await setup();
+  const a = await connect("u1");
+  await join(a);
+  const got = once(a, "live:chat");
+  const text = "dm " + "x".repeat(197); // 200 chars; "dm" -> "***" adds one
+  assert.equal(text.length, 200);
+  a.emit("live:chat", { sessionId: "s1", text });
+  const m = await got;
+  assert.ok(m.text.length <= 200, `got ${m.text.length}`);
+  assert.ok(m.text.startsWith("*** x"));
+});
+
 test("the seller's userName is Shop", async () => {
   const { connect, join } = await setup();
   const s = await connect("seller1");

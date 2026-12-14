@@ -60,7 +60,11 @@ export function createLiveChat(io: Server, deps: LiveDeps, opts: LiveChatOptions
         const userId = socket.data.userId as string | undefined;
         if (!userId) return void socket.emit("live:error", { message: "Đăng nhập để chat" });
         if (socket.data.liveId !== id || !socket.rooms.has(opts.room(id))) return;
-        const text = censor(p.text.trim().slice(0, CHAT_MAX_LEN)).trim();
+        // NFC first so decomposed input matches the banned list; cut after censoring ("dm" -> "***" grows the text).
+        // The raw input is bounded first (4x leaves room for NFD and shrinking replacements) so a huge payload
+        // never reaches the regex.
+        const raw = p.text.slice(0, CHAT_MAX_LEN * 4);
+        const text = censor(raw.trim().normalize("NFC")).slice(0, CHAT_MAX_LEN).trim();
         if (!text) return;
         let allowed: boolean;
         try {
