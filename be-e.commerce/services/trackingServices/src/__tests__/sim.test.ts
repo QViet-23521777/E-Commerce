@@ -148,3 +148,33 @@ test("sim_speed is cleared when a run ends", async () => {
   const [s] = await rows(`SELECT sim_speed FROM shipments WHERE order_id = 'o-clear'`);
   assert.equal(s.sim_speed, null);
 });
+
+// ---- characterization: simulating a cancelled order ----
+
+test("starting a simulation on a cancelled shipment is 409", async () => {
+  await createShipmentForOrder(order("o-cx"));
+  await getDb().execute(sql`UPDATE shipments SET status = 'cancelled' WHERE order_id = 'o-cx'`);
+  await assert.rejects(
+    () => startSimulation("o-cx", 600, { sleep: instant }),
+    (e: any) => e instanceof ScanError && e.status === 409 && e.message === "Đơn hàng đã kết thúc, không thể mô phỏng",
+  );
+  assert.equal(isSimulating("o-cx"), false);
+});
+
+test("an order cancelled mid-simulation stays cancelled and gets no further events", async () => {
+  await createShipmentForOrder(order("o-cx2"));
+  let cancelledAfter: string[] | null = null;
+  const sleep = async () => {
+    const [s] = await rows(`SELECT status FROM shipments WHERE order_id = 'o-cx2'`);
+    if (s.status === "in_transit" && cancelledAfter === null) {
+      cancelledAfter = await scansOf("o-cx2");
+      await getDb().execute(sql`UPDATE shipments SET status = 'cancelled' WHERE order_id = 'o-cx2'`);
+    }
+  };
+  await startSimulation("o-cx2", 600, { sleep });
+  await settle("o-cx2");
+  assert.ok(cancelledAfter, "the order should have reached in_transit");
+  assert.equal((await rows(`SELECT status FROM shipments WHERE order_id = 'o-cx2'`))[0].status, "cancelled");
+  assert.deepEqual(await scansOf("o-cx2"), cancelledAfter);
+  assert.equal((await rows(`SELECT sim_speed FROM shipments WHERE order_id = 'o-cx2'`))[0].sim_speed, null);
+});
