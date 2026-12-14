@@ -7,7 +7,7 @@ import { seedHubs } from "./db/seed";
 import { config } from "./config";
 import { startOutboxRelay } from "./events/outbox";
 import { startOrderConsumer } from "./events/consumer";
-import { backfillLinkPolylines, startBackfillRetry } from "./geo/backfill";
+import { backfillLastMilePolylines, backfillLinkPolylines, startBackfillRetry } from "./geo/backfill";
 import trackingRoutes, { internalRoutes } from "./routes/tracking.routes";
 import { RedisGpsStore, getGpsStore, setGpsStore } from "./gps/store";
 import { clearLastPoint, sweepOldLocations } from "./gps/location";
@@ -46,6 +46,14 @@ let sweepTimer: NodeJS.Timeout | null = null;
 let stopBackfill: (() => void) | null = null;
 
 const SWEEP_EVERY_MS = 60 * 60 * 1000;
+const backfillAll = async () => {
+  const links = await backfillLinkPolylines(getDb());
+  const lastMile = await backfillLastMilePolylines(getDb());
+  return { stored: links.stored + lastMile.stored, missing: links.missing + lastMile.missing };
+};
+// An OSRM outage that outlasts the boot retries still gets filled on the hourly sweep.
+const backfillSweep = () =>
+  backfillAll().catch((err) => console.error("[tracking] polyline backfill failed:", (err as Error).message));
 const sweep = () =>
   sweepOldLocations()
     .then((n) => n > 0 && console.log(`[tracking] swept ${n} old GPS points`))
@@ -70,9 +78,12 @@ runMigrations()
     console.log(`Tracking service is running on http://localhost:${port}`);
     serve({ fetch: app.fetch.bind(app), port });
     void sweep();
-    sweepTimer = setInterval(() => void sweep(), SWEEP_EVERY_MS);
+    sweepTimer = setInterval(() => {
+      void sweep();
+      if (config.osrmUrl) void backfillSweep();
+    }, SWEEP_EVERY_MS);
     if (config.osrmUrl) {
-      stopBackfill = startBackfillRetry(() => backfillLinkPolylines(getDb()));
+      stopBackfill = startBackfillRetry(backfillAll);
     }
     const broker = process.env.KAFKA_BROKER;
     if (broker) {

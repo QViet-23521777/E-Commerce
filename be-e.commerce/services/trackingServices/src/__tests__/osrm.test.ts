@@ -4,7 +4,9 @@ import { sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { seedHubs } from "../db/seed";
 import { routePolyline, setOsrmFetch } from "../geo/osrm";
-import { backfillLinkPolylines, startBackfillRetry } from "../geo/backfill";
+import { backfillLastMilePolylines, backfillLinkPolylines, startBackfillRetry } from "../geo/backfill";
+import { OrderProcessing, createShipmentForOrder, setNow } from "../services/shipments";
+import { setSellerAddressLookup } from "../lookup/seller";
 import { setupTestDb, resetTables, teardownTestDb } from "./helpers/db";
 
 const A = { lat: 10.7329, lng: 106.7217 };
@@ -141,4 +143,47 @@ test("startBackfillRetry retries while rows are missing, stops when done, and ca
   stop3();
   await new Promise((r) => setTimeout(r, 60));
   assert.equal(n, 1);
+});
+
+test("backfillLastMilePolylines fills only open VN last-mile legs that have a pin and no polyline", async () => {
+  await resetTables("hub_links", "hubs");
+  await seedHubs(getDb());
+  await resetTables("shipments", "outbox");
+  setNow(null);
+  setSellerAddressLookup(async () => "Quận 7, TP. Hồ Chí Minh");
+  setOsrmFetch(reply(500, {}));
+  const order = (orderId: string, pin: boolean): OrderProcessing => ({
+    eventId: `ev-${orderId}`,
+    type: "order.processing",
+    orderId,
+    buyerId: "b",
+    sellerIds: ["s"],
+    shipping: { fullName: "A", phone: "0900000000", line1: "1 Cầu Giấy", city: "Hà Nội", ...(pin ? { lat: 21.04, lng: 105.81 } : {}) },
+    occurredAt: new Date().toISOString(),
+  });
+  for (const [id, pin] of [["target", true], ["haspoly", true], ["nopin", false], ["done", true], ["foreign", true]] as const) {
+    await createShipmentForOrder(order(id, pin));
+  }
+  const exec = (q: ReturnType<typeof sql>) => getDb().execute(q);
+  await exec(sql`UPDATE shipment_legs SET polyline = 'keep' WHERE mode = 'last_mile'
+    AND shipment_id = (SELECT id FROM shipments WHERE order_id = 'haspoly')`);
+  await exec(sql`UPDATE shipments SET status = 'delivered' WHERE order_id = 'done'`);
+  await exec(sql`UPDATE shipment_legs SET from_hub_id = (SELECT id FROM hubs WHERE code = 'CN-GZ') WHERE mode = 'last_mile'
+    AND shipment_id = (SELECT id FROM shipments WHERE order_id = 'foreign')`);
+  const polys = async () =>
+    Object.fromEntries(
+      ((await exec(sql`SELECT s.order_id, l.polyline FROM shipment_legs l JOIN shipments s ON s.id = l.shipment_id
+        WHERE l.mode = 'last_mile'`)).rows as any[]).map((r) => [r.order_id, r.polyline]),
+    );
+  const nulls = { target: null, haspoly: "keep", nopin: null, done: null, foreign: null };
+  assert.deepEqual(await polys(), nulls);
+
+  // OSRM down: the one eligible row is reported missing and nothing is stored.
+  assert.deepEqual(await backfillLastMilePolylines(getDb()), { stored: 0, missing: 1 });
+  assert.deepEqual(await polys(), nulls);
+
+  setOsrmFetch(reply(200, okBody));
+  assert.deepEqual(await backfillLastMilePolylines(getDb()), { stored: 1, missing: 0 });
+  assert.deepEqual(await polys(), { ...nulls, target: "abc~@?" });
+  assert.deepEqual(await backfillLastMilePolylines(getDb()), { stored: 0, missing: 0 });
 });

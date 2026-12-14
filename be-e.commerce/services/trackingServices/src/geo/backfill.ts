@@ -1,8 +1,8 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, notInArray, or, ne } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { NodePgDatabase } from "drizzle-orm/node-postgres";
 import * as schema from "../db/schema";
-import { hubLinks, hubs } from "../db/schema";
+import { hubLinks, hubs, shipmentLegs, shipments } from "../db/schema";
 import { routePolyline } from "./osrm";
 
 type Db = NodePgDatabase<typeof schema>;
@@ -43,6 +43,55 @@ export async function backfillLinkPolylines(db: Db): Promise<BackfillResult> {
       stored++;
     } catch (err) {
       console.error(`[tracking] could not store polyline for link ${row.id}:`, (err as Error).message);
+    }
+  }
+  return { stored, missing: rows.length - stored };
+}
+
+/**
+ * Store an OSRM road polyline on every open last-mile leg that has none: a VN delivery hub,
+ * a real buyer pin (the destination differs from the hub's own coordinates) and a shipment
+ * not yet delivered or cancelled. Orders created while OSRM was down are filled in here.
+ */
+export async function backfillLastMilePolylines(db: Db): Promise<BackfillResult> {
+  const rows = await db
+    .select({
+      id: shipmentLegs.id,
+      from: { lat: hubs.lat, lng: hubs.lng },
+      destLat: shipments.destLat,
+      destLng: shipments.destLng,
+    })
+    .from(shipmentLegs)
+    .innerJoin(shipments, eq(shipments.id, shipmentLegs.shipmentId))
+    .innerJoin(hubs, eq(hubs.id, shipmentLegs.fromHubId))
+    .where(
+      and(
+        eq(shipmentLegs.mode, "last_mile"),
+        isNull(shipmentLegs.polyline),
+        eq(hubs.country, "VN"),
+        notInArray(shipments.status, ["delivered", "cancelled"]),
+        isNotNull(shipments.destLat),
+        isNotNull(shipments.destLng),
+        or(ne(shipments.destLat, hubs.lat), ne(shipments.destLng, hubs.lng)),
+      ),
+    );
+
+  let stored = 0;
+  for (const row of rows) {
+    try {
+      const route = await routePolyline(row.from, { lat: row.destLat!, lng: row.destLng! });
+      if (!route) {
+        console.warn(`[tracking] no OSRM route for last-mile leg ${row.id}`);
+        continue;
+      }
+      // IS NULL: a concurrent create may have stored its own polyline meanwhile.
+      const res = await db
+        .update(shipmentLegs)
+        .set({ polyline: route.polyline })
+        .where(and(eq(shipmentLegs.id, row.id), isNull(shipmentLegs.polyline)));
+      if (res.rowCount) stored++;
+    } catch (err) {
+      console.error(`[tracking] could not store polyline for last-mile leg ${row.id}:`, (err as Error).message);
     }
   }
   return { stored, missing: rows.length - stored };
