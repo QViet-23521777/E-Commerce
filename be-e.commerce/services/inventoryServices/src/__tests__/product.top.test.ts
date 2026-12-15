@@ -85,11 +85,11 @@ test("odd cursors are ignored, not 500", async () => {
   assert.equal(c.items.length, 1);
 });
 
-test("top by type pages by id", async () => {
+test("top by type puts best sellers first and pages without gaps", async () => {
   // Real signature: getTopByType(limit, lastId, type).
-  const ids: string[] = [];
-  for (let i = 0; i < 5; i++) ids.push((await owned({ type: "Electronics" })).id);
-  await owned({ type: "Decor" });
+  const made: { id: string; sold: number }[] = [];
+  for (const sold of [1, 7, 7, 0, 9]) made.push({ id: (await owned({ type: "Electronics", numPurchases: sold })).id, sold });
+  await owned({ type: "Decor", numPurchases: 50 });
 
   const seen: string[] = [];
   let lastId = "";
@@ -99,7 +99,8 @@ test("top by type pages by id", async () => {
     if (!res.nextCusor) break;
     lastId = res.nextCusor.lastId;
   }
-  assert.deepEqual(seen, [...ids].sort());
+  const expected = [...made].sort((a, b) => b.sold - a.sold || (a.id < b.id ? -1 : 1)).map((m) => m.id);
+  assert.deepEqual(seen, expected);
 });
 
 test("list-type keeps the legacy loop", async () => {

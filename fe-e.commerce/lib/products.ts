@@ -138,7 +138,7 @@ export async function fetchTopByListType(
   limit = 4,
 ): Promise<UIProduct[]> {
   if (!types.length) return [];
-  // Gateway strips queries on /top/list-type — fan-out instead.
+  // /top/list-type does not filter by type — fan out instead.
   const settled = await Promise.allSettled(
     types.map((t) => fetchTopByType(t, limit)),
   );

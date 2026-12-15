@@ -193,7 +193,9 @@ export const getTopPoint = guardDb(async (limit: number = 10, lastPoint: number,
 });
 
 export const getTopByType = guardDb(async (limit: number = 10, lastId: string, type: string) => {
-  // was find({ type, status, _id: { $in: owned, $gt: lastId } }).sort({ _id: 1, … })
+  // Best sellers first. Callers page with lastId alone, so its place in the
+  // order is looked up here.
+  const lastSold = sql`(select p.num_purchases from ${products} p where p.id = ${lastId})`;
   const rows = await getDb()
     .select()
     .from(products)
@@ -201,10 +203,12 @@ export const getTopByType = guardDb(async (limit: number = 10, lastId: string, t
       and(
         approvedOwned(),
         textEq(products.type, type),
-        isUuid(lastId) ? gt(products.id, lastId) : undefined,
+        isUuid(lastId)
+          ? or(lt(products.numPurchases, lastSold), and(eq(products.numPurchases, lastSold), gt(products.id, lastId)))
+          : undefined,
       ),
     )
-    .orderBy(asc(products.id))
+    .orderBy(desc(products.numPurchases), asc(products.id))
     .limit(clampLimit(limit, 10));
   const items = await withReviews(rows);
   const lastItem = items[items.length - 1];

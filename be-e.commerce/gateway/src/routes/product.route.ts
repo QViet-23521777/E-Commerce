@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { Context, Hono } from "hono";
 import {
   authenticate,
   injectInternalSecret,
@@ -16,21 +16,24 @@ router.get("/search", injectInternalSecret, (c) => {
   return Request(c, `${BASE}/api/products/search${search}`, "GET");
 });
 
+// limit and cursor of the "top" lists.
+const query = (c: Context) => new URL(c.req.url).search;
+
 router.get("/top/purchases", injectInternalSecret, (c) =>
-  Request(c, `${BASE}/api/products/top/purchases`, "GET"),
+  Request(c, `${BASE}/api/products/top/purchases${query(c)}`, "GET"),
 );
 router.get("/top/sale", injectInternalSecret, (c) =>
-  Request(c, `${BASE}/api/products/top/sale`, "GET"),
+  Request(c, `${BASE}/api/products/top/sale${query(c)}`, "GET"),
 );
 router.get("/top/point", injectInternalSecret, (c) =>
-  Request(c, `${BASE}/api/products/top/point`, "GET"),
+  Request(c, `${BASE}/api/products/top/point${query(c)}`, "GET"),
 );
 router.get("/top/list-type", injectInternalSecret, (c) =>
-  Request(c, `${BASE}/api/products/top/list-type`, "GET"),
+  Request(c, `${BASE}/api/products/top/list-type${query(c)}`, "GET"),
 );
 router.get("/top/type/:type", injectInternalSecret, (c) => {
   const type = c.req.param("type");
-  return Request(c, `${BASE}/api/products/top/type/${type}`, "GET");
+  return Request(c, `${BASE}/api/products/top/type/${type}${query(c)}`, "GET");
 });
 
 router.post("/", authenticate, (c) =>

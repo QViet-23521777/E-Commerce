@@ -105,3 +105,11 @@ test("ordinary encoded characters in a path still work", async () => {
   assert.equal((await call("GET", "/api/products/top/type/Home%20%26%20%C4%90%E1%BB%93.v2")).status, 200);
   assert.equal(upstream.length, 1);
 });
+
+for (const path of ["purchases", "sale", "point", "type/Electronics", "list-type"]) {
+  test(`top/${path} passes the requested page on`, async () => {
+    const url = `/api/products/top/${path}?limit=12&lastId=x`;
+    assert.equal((await call("GET", url)).status, 200);
+    assert.deepEqual(upstream, [`GET http://inventory${url}`]);
+  });
+}
