@@ -93,6 +93,10 @@ for (const path of [
   "/api/inventory/product/..%2Fsearch",
   "/api/inventory/product/x%3Fa=1",
   "/api/inventory/product/x%23a",
+  // fetch() drops tabs and line breaks from a URL, which turns these into "..".
+  "/api/activities/also-bought/.%09.",
+  "/api/activities/also-bought/.%0A.",
+  "/api/activities/also-bought/.%0d.",
 ]) {
   test(`an encoded path trick never reaches a service: ${path}`, async () => {
     const res = await call("GET", path);
