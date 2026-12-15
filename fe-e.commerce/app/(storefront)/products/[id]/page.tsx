@@ -331,7 +331,7 @@ export default function ProductDetailPage({
                 </div>
                 {product.point ? (
                   <p className="text-xs font-semibold text-primary">
-                    Earn {product.point} reward points
+                    Earn {product.point.toLocaleString("vi-VN")} reward points
                   </p>
                 ) : null}
               </div>
@@ -542,7 +542,7 @@ export default function ProductDetailPage({
                 {activeTab === "specs" ? (
                   <>
                     <DetailRow label="Category" value={product.type ?? "—"} />
-                    <DetailRow label="Reward Points" value={String(product.point ?? 0)} />
+                    <DetailRow label="Reward Points" value={(product.point ?? 0).toLocaleString("vi-VN")} />
                     <DetailRow label="Sold" value={`${product.numPurchases ?? 0} units`} />
                     {product.salePercent && product.salePercent > 0 ? (
                       <DetailRow label="Discount" value={`${product.salePercent}% off`} />

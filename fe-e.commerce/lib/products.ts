@@ -117,13 +117,6 @@ export async function fetchTopSale(limit = 10): Promise<UIProduct[]> {
   return (res.items ?? []).map(toUIProduct);
 }
 
-export async function fetchTopPoint(limit = 10): Promise<UIProduct[]> {
-  const res = await apiRequest<PaginatedResponse>(
-    `/api/products/top/point?limit=${limit}`,
-  );
-  return (res.items ?? []).map(toUIProduct);
-}
-
 export async function fetchTopByType(
   type: string,
   limit = 10,

@@ -12,7 +12,6 @@ import { BROWSE_CATEGORIES, toCategoryChips, type CategoryChipData } from "@/lib
 import { fetchCategories } from "@/lib/support";
 import {
   fetchTopByType,
-  fetchTopPoint,
   fetchTopPurchases,
   fetchTopSale,
   type UIProduct,
@@ -89,11 +88,10 @@ export default function Home() {
     let cancelled = false;
     (async () => {
       try {
-        const [typeResults, purchases, sale, point] = await Promise.all([
+        const [typeResults, purchases, sale] = await Promise.all([
           Promise.all(FEATURED_TYPES.map((t) => fetchTopByType(t, 4))),
-          fetchTopPurchases(8),
-          fetchTopSale(8),
-          fetchTopPoint(8),
+          fetchTopPurchases(10),
+          fetchTopSale(10),
         ]);
         if (cancelled) return;
 
@@ -101,10 +99,10 @@ export default function Home() {
         FEATURED_TYPES.forEach((t, i) => (map[t] = typeResults[i]));
         setByType(map);
 
-        // Mix purchases, sale and point for "Just for You", dedupe.
+        // Mix best sellers and biggest discounts for "Just for You", dedupe.
         const seen = new Set<string>();
         const mix: UIProduct[] = [];
-        for (const list of [purchases, point, sale]) {
+        for (const list of [purchases, sale]) {
           for (const p of list) {
             if (!seen.has(p.id)) {
               seen.add(p.id);
@@ -112,7 +110,7 @@ export default function Home() {
             }
           }
         }
-        setJustForYou(mix.slice(0, 20));
+        setJustForYou(mix);
       } finally {
         if (!cancelled) setLoading(false);
       }
