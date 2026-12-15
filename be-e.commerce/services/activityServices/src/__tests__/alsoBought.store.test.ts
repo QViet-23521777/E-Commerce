@@ -47,10 +47,11 @@ test("ties are ordered by product id", async () => {
   assert.deepEqual(await getAlsoBought("p1"), ["pa", "pb"]);
 });
 
-test("repeat purchases count", async () => {
-  await buys("u1", "p1", "p3", "p3");
+test("one buyer's repeat purchases count once", async () => {
+  await buys("u1", "p1", "p3", "p3", "p3");
   await buys("u2", "p1", "p2");
-  assert.deepEqual(await getAlsoBought("p1"), ["p3", "p2"]);
+  await buys("u3", "p1", "p2");
+  assert.deepEqual(await getAlsoBought("p1"), ["p2", "p3"]);
 });
 
 test("limit is clamped to 1..20", async () => {

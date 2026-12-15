@@ -1,6 +1,6 @@
 // Postgres access for activity history. DB only: no Redis/Kafka imports, so
 // tests can load it without those services running.
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { userActivities } from "../db/schema";
 import type { UserActivity } from "./redis.service";
@@ -89,7 +89,7 @@ export const getActivityHistory = guardDb(async (
  * "Customers who bought this also bought …" — a co-purchase recommendation.
  * Find everyone who bought `productId`, then rank the OTHER products those same
  * buyers purchased. Returns a list of catalog product ids (most co-purchased
- * first, ties by product id); the caller hydrates them against the product service.
+ * first, each buyer counted once, ties by product id); the caller hydrates them against the product service.
  * Was distinct("userId") + aggregate($match/$group/$sort/$limit).
  */
 export const getAlsoBought = guardDb(async (productId: string, limit: number = 8): Promise<string[]> => {
@@ -99,7 +99,7 @@ export const getAlsoBought = guardDb(async (productId: string, limit: number = 8
       select distinct user_id from user_activities
       where activity = 'buy' and product_id = ${productId}
     )
-    select product_id, count(*)::int as n
+    select product_id, count(distinct user_id)::int as n
     from user_activities
     where activity = 'buy'
       and user_id in (select user_id from buyers)
@@ -109,4 +109,55 @@ export const getAlsoBought = guardDb(async (productId: string, limit: number = 8
     limit ${clampLimit(limit, 8, 20)}
   `);
   return res.rows.map((r) => (r as { product_id: string }).product_id);
+});
+
+export type Signals = {
+  items: { activity: "view" | "click" | "buy"; productId: string; count: number; lastAt: string }[];
+  searches: { keyword: string; count: number; lastAt: string }[];
+  /** Every product ever bought, however long ago. */
+  purchased: string[];
+};
+
+const SIGNAL_LIMIT = 200;
+
+/** What the recommendations need to know about a user: the last 90 days, newest first. */
+export const getSignals = guardDb(async (userId: string): Promise<Signals> => {
+  if (!isStorableText(userId)) return { items: [], searches: [], purchased: [] };
+  const t = userActivities;
+  const mine = eq(t.userId, userId);
+  const recent = gt(t.createdAt, sql`now() - interval '90 days'`);
+  const count = sql<number>`count(*)::int`;
+  const last = sql<Date>`max(${t.createdAt})`.mapWith(t.createdAt);
+  const keyword = sql<string>`lower(trim(${t.keyword}))`;
+
+  const [items, searches, bought] = await Promise.all([
+    getDb()
+      .select({ activity: t.activity, productId: t.productId, count, last })
+      .from(t)
+      .where(and(mine, recent, inArray(t.activity, ["view", "click", "buy"]), isNotNull(t.productId)))
+      .groupBy(t.activity, t.productId)
+      .orderBy(desc(last))
+      .limit(SIGNAL_LIMIT),
+    getDb()
+      .select({ keyword, count, last })
+      .from(t)
+      .where(and(mine, recent, eq(t.activity, "search"), sql`${keyword} <> ''`))
+      .groupBy(keyword)
+      .orderBy(desc(last))
+      .limit(SIGNAL_LIMIT),
+    getDb()
+      .selectDistinct({ productId: t.productId })
+      .from(t)
+      .where(and(mine, eq(t.activity, "buy"), isNotNull(t.productId))),
+  ]);
+  return {
+    items: items.map((i) => ({
+      activity: i.activity as "view" | "click" | "buy",
+      productId: i.productId!,
+      count: i.count,
+      lastAt: i.last.toISOString(),
+    })),
+    searches: searches.map((s) => ({ keyword: s.keyword, count: s.count, lastAt: s.last.toISOString() })),
+    purchased: bought.map((b) => b.productId!),
+  };
 });

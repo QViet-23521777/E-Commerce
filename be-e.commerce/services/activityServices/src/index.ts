@@ -3,6 +3,7 @@ import "dotenv/config";
 import { serve } from "@hono/node-server";
 import { runMigrations } from "./db/migrate";
 import activityRoutes from "./routes/activity.routes";
+import internalRoutes from "./routes/internal.routes";
 import {
   checkDatabaseHealth,
   checkRedisHealth,
@@ -18,6 +19,7 @@ app.use("*", async (c, next) => {
 });
 
 app.route("/api/activities", activityRoutes);
+app.route("/internal", internalRoutes);
 app.get("/openapi.json", (c) => c.json(openapiSpec));
 app.get("/docs", (c) =>
   c.html(swaggerHtml("Activity Service API Docs", "/openapi.json")),
