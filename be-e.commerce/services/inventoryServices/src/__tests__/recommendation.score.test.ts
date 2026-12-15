@@ -100,6 +100,19 @@ test("many small interests, none reaching 10%, still fill the list", () => {
   assert.equal(ids.length, 12);
 });
 
+test("one interest just over 10% does not push out many others just under it", () => {
+  const items = Array.from({ length: 11 }, (_, i) => group(`g${i}x`, `T${i}`, `topic${i}`)).flat();
+  const ids = run(Array.from({ length: 11 }, (_, i) => seen(`g${i}x0`, { count: i === 0 ? 2 : 1 })), { items });
+  assert.equal(ids.length, 12);
+  assert.equal(new Set(ids.map((id) => id.split("x")[0])).size, 11, ids.join(" "));
+});
+
+test("a stray view among several interests still gets no place", () => {
+  const items = Array.from({ length: 8 }, (_, i) => group(`g${i}x`, `T${i}`, `topic${i}`)).flat();
+  const signals = Array.from({ length: 8 }, (_, i) => seen(`g${i}x0`, i === 7 ? { activity: "click", lastAt: ago(28) } : {}));
+  assert.equal(of(run(signals, { items }), "g7x"), 0);
+});
+
 test("free places go to other types when the liked one runs out", () => {
   const sellable = ["phone1", "phone2", ...[...shirts, ...chairs].map((p) => p.id)];
   const ids = run([seen("phone0")], { sellable });

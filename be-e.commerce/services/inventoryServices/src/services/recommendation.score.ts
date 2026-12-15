@@ -18,7 +18,11 @@ export type CatalogIndex = { entries: Entry[]; byId: Map<string, Entry>; idf: Ma
 
 const ACTIVITY_WEIGHT = { view: 1, click: 0.5, search: 2, buy: 3 } as const;
 const HALF_LIFE_DAYS = 14;
-/** An interest below this share of the history gets no places of its own. */
+/**
+ * An interest below this share of the history gets no places of its own. With
+ * more than five interests the bar drops to half the average share: a fixed 10%
+ * would let one interest at 11% push out nine others at 9.9%.
+ */
 const MIN_SHARE = 0.1;
 const SAME_TYPE_BONUS = 0.1;
 const POPULARITY_BONUS = 0.1;
@@ -93,8 +97,9 @@ type Interest = { type: string; weight: number; query: Vector };
 /** Places per interest, proportional to its weight (largest remainder). */
 const shareOut = (interests: Interest[], limit: number): { interest: Interest; places: number }[] => {
   const total = interests.reduce((s, i) => s + i.weight, 0);
-  const big = interests.filter((i) => i.weight / total >= MIN_SHARE);
-  const kept = big.length > 0 ? big : interests;
+  const minShare = Math.min(MIN_SHARE, 0.5 / interests.length);
+  // Never empty: the largest interest is at least average.
+  const kept = interests.filter((i) => i.weight / total >= minShare);
   const keptTotal = kept.reduce((s, i) => s + i.weight, 0);
   const shares = kept.map((interest) => {
     const exact = (limit * interest.weight) / keptTotal;
