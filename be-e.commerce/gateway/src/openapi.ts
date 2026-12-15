@@ -810,7 +810,8 @@ export const openapiSpec = {
     "/api/activities/queue/{userId}": {
       get: {
         tags: ["Activities"],
-        summary: "Queue status (proxied)",
+        summary: "Queue status (own account only)",
+        security: [{ BearerAuth: [] }],
         parameters: [
           {
             name: "userId",
@@ -861,7 +862,8 @@ export const openapiSpec = {
     "/api/activities/recent/{userId}": {
       get: {
         tags: ["Activities"],
-        summary: "Recent activities (proxied)",
+        summary: "Recent activities (own account only)",
+        security: [{ BearerAuth: [] }],
         parameters: [
           {
             name: "userId",
@@ -1169,7 +1171,8 @@ export const openapiSpec = {
     "/api/redis/recommendations/{userId}": {
       get: {
         tags: ["Redis"],
-        summary: "Get recommendations for user (internal)",
+        summary: "Get recommendations (own account only)",
+        security: [{ BearerAuth: [] }],
         parameters: [
           {
             name: "userId",
@@ -1182,7 +1185,8 @@ export const openapiSpec = {
       },
       post: {
         tags: ["Redis"],
-        summary: "Add recommendation for user (internal)",
+        summary: "Add recommendation (own account only)",
+        security: [{ BearerAuth: [] }],
         parameters: [
           {
             name: "userId",
@@ -1211,7 +1215,8 @@ export const openapiSpec = {
     "/api/redis/recommendations-recent/{userId}": {
       get: {
         tags: ["Redis"],
-        summary: "Get recent recommendations for user (internal)",
+        summary: "Get recent recommendations (own account only)",
+        security: [{ BearerAuth: [] }],
         parameters: [
           {
             name: "userId",

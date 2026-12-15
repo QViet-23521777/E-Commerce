@@ -2,32 +2,34 @@ import { Hono } from "hono";
 import {
   authenticate,
   injectInternalSecret,
+  requireSelf,
+  requireSelfInBody,
 } from "../middleware/authMiddleware";
 import { Request } from "../utils/proxy";
 
 const router = new Hono();
 const BASE = process.env.ACTIVITY_SERVICE_URL;
 
-router.post("/", authenticate, (c) =>
+router.post("/", authenticate, requireSelfInBody, (c) =>
   Request(c, `${BASE}/api/activities`, "POST"),
 );
 
-router.post("/flush/:userId", authenticate, (c) => {
+router.post("/flush/:userId", authenticate, requireSelf, (c) => {
   const userId = c.req.param("userId");
   return Request(c, `${BASE}/api/activities/flush/${userId}`, "POST");
 });
 
-router.get("/queue/:userId", injectInternalSecret, (c) => {
+router.get("/queue/:userId", authenticate, requireSelf, (c) => {
   const userId = c.req.param("userId");
   return Request(c, `${BASE}/api/activities/queue/${userId}`, "GET");
 });
 
-router.get("/history/:userId", authenticate, (c) => {
+router.get("/history/:userId", authenticate, requireSelf, (c) => {
   const userId = c.req.param("userId");
   return Request(c, `${BASE}/api/activities/history/${userId}`, "GET");
 });
 
-router.get("/recent/:userId", injectInternalSecret, (c) => {
+router.get("/recent/:userId", authenticate, requireSelf, (c) => {
   const userId = c.req.param("userId");
   return Request(c, `${BASE}/api/activities/recent/${userId}`, "GET");
 });
@@ -43,7 +45,7 @@ router.get("/also-bought/:productId", injectInternalSecret, (c) => {
   );
 });
 
-router.delete("/queue/:userId", authenticate, (c) => {
+router.delete("/queue/:userId", authenticate, requireSelf, (c) => {
   const userId = c.req.param("userId");
   return Request(c, `${BASE}/api/activities/queue/${userId}`, "DELETE");
 });

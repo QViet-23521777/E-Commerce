@@ -39,6 +39,29 @@ export const authenticate = async (c: Context, next: Next) => {
   }
 };
 
+const forbidden = (c: Context) =>
+  c.json({ success: false, message: "Forbidden: not your account" }, 403);
+
+/** After `authenticate`: the `:userId` in the path must be the caller. */
+export const requireSelf = async (c: Context, next: Next) => {
+  if (c.req.param("userId") !== c.get("userId")) return forbidden(c);
+  await next();
+};
+
+/** After `authenticate`: the JSON body's `userId` must be the caller. */
+export const requireSelfInBody = async (c: Context, next: Next) => {
+  // Read a clone: the proxy still has to forward the original body.
+  const text = await c.req.raw.clone().text();
+  let userId: unknown;
+  try {
+    userId = JSON.parse(text)?.userId;
+  } catch {
+    return c.json({ success: false, message: "Invalid JSON body" }, 400);
+  }
+  if (userId !== c.get("userId")) return forbidden(c);
+  await next();
+};
+
 export const authorize = (...roles: string[]) => {
   return async (c: Context, next: Next) => {
     const userId = c.req.header("x-user-id");

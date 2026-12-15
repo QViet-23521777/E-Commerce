@@ -3,11 +3,26 @@ import { clientIp } from "./clientIp";
 
 type Methods = "GET" | "POST" | "PUT" | "DELETE" | "PATCH";
 
+/**
+ * Routes paste decoded path params into the upstream URL, and every upstream
+ * call carries the internal secret. An encoded separator (%2F, %5C, %3F, %23)
+ * or a "." / ".." segment could therefore turn a public route into a protected
+ * or internal one (also-bought/..%2Frecent%2F<user>). No real id needs them.
+ */
+const escapesRoute = (publicUrl: string, upstreamUrl: string): boolean => {
+  if (/%(?:2f|5c|3f|23)/i.test(publicUrl.split("?")[0])) return true;
+  const path = upstreamUrl.replace(/^[a-z]+:\/\/[^/]*/i, "").split(/[?#]/)[0];
+  return path.split("/").some((segment) => /^(?:\.|%2e){1,2}$/i.test(segment));
+};
+
 export const Request = async (
   c: Context,
   url: string,
   method: Methods = "POST",
 ) => {
+  if (escapesRoute(c.req.url, url)) {
+    return c.json({ success: false, message: "Invalid path" }, 400);
+  }
   try {
     const isBodyMethod = ["POST", "PUT", "PATCH"].includes(method);
     const reqContentType = c.req.header("content-type") || "";
