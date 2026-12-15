@@ -32,6 +32,7 @@ export async function trackActivity(
   try {
     await apiRequest(`/api/activities`, {
       method: "POST",
+      redirectOn401: false,
       body: {
         userId: user.userId,
         activity,
@@ -50,6 +51,7 @@ export async function flushActivities(userId: string): Promise<void> {
   try {
     await apiRequest(`/api/activities/flush/${encodeURIComponent(userId)}`, {
       method: "POST",
+      redirectOn401: false,
     });
   } catch {
     /* non-critical */

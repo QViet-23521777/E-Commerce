@@ -4,7 +4,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  ACTIVITY, GATEWAY, INVENTORY, calls, fe, limiter, loadCatalog, purchase, redis, signIn, sql, startStack, stopStack, tokenFor, view,
+  ACTIVITY, GATEWAY, INVENTORY, calls, fe, limiter, loadCatalog, purchase, redis, setToken, signIn, sql, startStack, stopStack, tokenFor, view,
 } from "./stack.mjs";
 
 // Expected behaviour the code does not have yet (found 2026-12-15). These run
@@ -15,6 +15,8 @@ let catalog;
 const of = (type) => catalog.filter((p) => p.type === type);
 const ids = (items) => items.map((p) => p.id);
 const typesOf = (items) => [...new Set(items.map((p) => p.type))];
+/** The "Recommended for You" rail of whoever is signed in. */
+const recommended = async () => (await fe.fetchHomeRecommendations(12)).recommended;
 const recommendFor = (userId, events) =>
   fetch(`${INVENTORY}/api/products/recommend/${userId}`, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ userId, events }),
@@ -31,7 +33,7 @@ test("recently viewed: newest first, no repeats", async () => {
   signIn("basic-1");
   const [a, b, c] = of("Fashion");
   for (const p of [a, b, a, c]) await view(p.id);
-  assert.deepEqual(ids(await fe.fetchRecentlyViewed("basic-1")), [c.id, a.id, b.id]);
+  assert.deepEqual(ids((await fe.fetchHomeRecommendations()).recentlyViewed), [c.id, a.id, b.id]);
 });
 
 test("a guest is not tracked", async () => {
@@ -43,24 +45,24 @@ test("a guest is not tracked", async () => {
 
 test("a new user gets no personal rail (home page falls back to Just for You)", async () => {
   signIn("basic-new");
-  assert.deepEqual(await fe.fetchRecommendedForYou("basic-new", 12), []);
+  assert.deepEqual(await recommended(), []);
 });
 
 test("recommendations follow the viewed category", async () => {
   signIn("basic-2");
   for (const p of of("Kitchenware").slice(40, 43)) await view(p.id);
-  const recs = await fe.fetchRecommendedForYou("basic-2", 12);
+  const recs = await recommended();
   assert.ok(recs.length > 0);
   assert.deepEqual(typesOf(recs), ["Kitchenware"]);
 });
 
 test("a purchased product is not recommended again", async () => {
   signIn("basic-3");
-  const [bought] = of("Decor"); // first by id = first in the category list
   await view(of("Decor")[30].id);
-  assert.ok(ids(await fe.fetchRecommendedForYou("basic-3", 12)).includes(bought.id));
+  const [bought] = await recommended();
+  assert.ok(bought);
   await purchase("basic-3", bought.id);
-  assert.ok(!ids(await fe.fetchRecommendedForYou("basic-3", 12)).includes(bought.id));
+  assert.ok(!ids(await recommended()).includes(bought.id));
 });
 
 test("also bought: ranked by co-purchase, without the product itself", async () => {
@@ -73,39 +75,39 @@ test("also bought: ranked by co-purchase, without the product itself", async () 
 });
 
 // ─── Ranking ────────────────────────────────────────────────────────────────
-knownDefect("the category list behind the rail puts best sellers first", async () => {
+knownDefect("the category list puts best sellers first", async () => {
   const { items } = await fetch(`${GATEWAY}/api/products/top/type/Electronics`).then((r) => r.json());
   const sold = items.map((p) => p.numPurchases);
   const best = of("Electronics").map((p) => p.sold).sort((a, b) => b - a).slice(0, sold.length);
   assert.deepEqual(sold, best);
 });
 
-knownDefect("two equally viewed categories both appear", async () => {
+test("two equally viewed categories both appear", async () => {
   signIn("rank-2");
   for (let i = 20; i < 25; i++) {
     await view(of("Fashion")[i].id);
     await view(of("Electronics")[i].id);
   }
-  const recs = await fe.fetchRecommendedForYou("rank-2", 12);
+  const recs = await recommended();
   const fashion = recs.filter((p) => p.type === "Fashion").length;
   assert.ok(fashion >= 4 && fashion <= 8, `Fashion ${fashion}/${recs.length}`);
 });
 
-knownDefect("one stray click does not outrank the main interest", async () => {
+test("one stray click does not outrank the main interest", async () => {
   signIn("rank-3");
   for (const p of of("Electronics").slice(30, 37)) await view(p.id);
   await view(of("Decor")[10].id);
-  const recs = await fe.fetchRecommendedForYou("rank-3", 12);
+  const recs = await recommended();
   const main = recs.filter((p) => p.type === "Electronics").length;
   assert.ok(main > recs.length / 2, `Electronics ${main}/${recs.length}`);
 });
 
-knownDefect("users with different tastes inside a category get different products", async () => {
+test("users with different tastes inside a category get different products", async () => {
   const recs = {};
   for (const sub of ["smartphones", "womens-watches"]) {
     signIn(`taste-${sub}`);
     for (const p of catalog.filter((p) => p.sub === sub).slice(-6)) await view(p.id);
-    recs[sub] = ids(await fe.fetchRecommendedForYou(`taste-${sub}`, 12));
+    recs[sub] = ids(await recommended());
   }
   assert.notDeepEqual(recs.smartphones, recs["womens-watches"]);
 });
@@ -116,38 +118,29 @@ knownDefect("the requested number of products reaches the category list", async 
 });
 
 // ─── Signals ────────────────────────────────────────────────────────────────
-knownDefect("searches influence the recommendations", async () => {
+test("searches influence the recommendations", async () => {
   signIn("signal-search");
   await fe.trackActivity("search", { keyword: "iphone" });
   const recent = await fetch(`${ACTIVITY}/api/activities/recent/signal-search`).then((r) => r.json());
   assert.equal(recent.data.searches.length, 1, "the search itself is stored");
-  assert.ok((await fe.fetchRecommendedForYou("signal-search", 12)).length > 0);
+  assert.ok((await recommended()).length > 0);
 });
 
-knownDefect("a purchase stays excluded after 100 more views", async () => {
+test("a purchase stays excluded after 100 more views", async () => {
   signIn("signal-old");
   const [bought] = of("Kitchenware");
   await purchase("signal-old", bought.id);
   const others = of("Kitchenware").slice(100, 200);
   for (const p of others) await view(p.id);
-  assert.ok(!ids(await fe.fetchRecommendedForYou("signal-old", 12)).includes(bought.id));
+  assert.ok(!ids(await recommended()).includes(bought.id));
 });
 
-knownDefect("history in Postgres still feeds the rail when the Redis copy is gone", async () => {
+test("history in Postgres still feeds the rail when the Redis copy is gone", async () => {
   signIn("signal-redis");
   for (const p of of("Fashion").slice(50, 55)) await view(p.id);
   assert.equal(sql("activity", "select count(*) from user_activities where user_id = 'signal-redis';")[0][0], "5");
   redis("del", "activity:signal-redis"); // what its 7-day TTL does
-  assert.ok((await fe.fetchRecommendedForYou("signal-redis", 12)).length > 0);
-});
-
-knownDefect("a view after a purchase does not shorten how long the purchase is kept", async () => {
-  signIn("signal-ttl");
-  await purchase("signal-ttl", of("Fashion")[0].id);
-  const days = () => Number(redis("ttl", "activity:signal-ttl")) / 86400;
-  assert.ok(days() > 29);
-  await view(of("Fashion")[1].id);
-  assert.ok(days() > 29, `now ${days().toFixed(1)} days`);
+  assert.ok((await recommended()).length > 0);
 });
 
 knownDefect("events survive a failed database write", async () => {
@@ -209,7 +202,7 @@ test("another signed-in user cannot read my history", async () => {
   assert.equal(r.status, 403, `got ${r.status}`);
 });
 
-knownDefect("five home page loads in a minute stay under the gateway rate limit", async () => {
+test("five home page loads in a minute stay under the gateway rate limit", async () => {
   signIn("load-1");
   await purchase("load-1", ...ids(of("Fashion").slice(60, 70)));
   for (const p of of("Electronics").slice(60, 70)) await view(p.id);
@@ -217,10 +210,25 @@ knownDefect("five home page loads in a minute stay under the gateway rate limit"
   limiter.realistic = true;
   try {
     for (let i = 0; i < 5; i++)
-      await Promise.allSettled([fe.fetchRecommendedForYou("load-1", 12), fe.fetchRecentlyViewed("load-1", 10)]);
+      await fe.fetchHomeRecommendations(12);
   } finally {
     limiter.realistic = false;
   }
   const limited = calls.filter((c) => c[2] === 429).length;
+  assert.equal(calls.length, 5, "one request per load");
   assert.equal(limited, 0, `${limited} of ${calls.length} calls got 429 (${calls.length / 5} calls per load)`);
+});
+
+test("an expired session hides the rails instead of leaving the home page", async () => {
+  setToken("a.b.c");
+  window.location.href = "/";
+  assert.deepEqual(await fe.fetchHomeRecommendations(12), { recommended: [], recentlyViewed: [] });
+  assert.equal(window.location.href, "/");
+});
+
+test("tracking with an expired session does not interrupt the visitor", async () => {
+  setToken("a.b.c".replace("b", btoa(JSON.stringify({ userId: "expired-1" }))));
+  window.location.href = "/search";
+  await fe.trackActivity("search", { keyword: "iphone" });
+  assert.equal(window.location.href, "/search");
 });

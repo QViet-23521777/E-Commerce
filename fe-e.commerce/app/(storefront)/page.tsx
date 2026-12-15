@@ -17,7 +17,8 @@ import {
   fetchTopSale,
   type UIProduct,
 } from "@/lib/products";
-import { fetchRecommendedForYou, fetchRecentlyViewed } from "@/lib/recommendations";
+import { fetchHomeRecommendations } from "@/lib/recommendations";
+import { trackActivity } from "@/lib/activity";
 import { getUser } from "@/lib/auth";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
@@ -62,13 +63,10 @@ export default function Home() {
     if (!user?.userId) return;
     let cancelled = false;
     (async () => {
-      const [recs, recent] = await Promise.all([
-        fetchRecommendedForYou(user.userId, 12),
-        fetchRecentlyViewed(user.userId, 10),
-      ]);
+      const rails = await fetchHomeRecommendations(12);
       if (cancelled) return;
-      setRecommended(recs);
-      setRecentlyViewed(recent);
+      setRecommended(rails.recommended);
+      setRecentlyViewed(rails.recentlyViewed);
     })();
     return () => {
       cancelled = true;
@@ -159,6 +157,7 @@ export default function Home() {
           title="Recommended for You"
           subtitle="Based on your activity"
           products={recommended}
+          onProductClick={(id) => trackActivity("click", { productId: id })}
         />
 
         <ProductRail

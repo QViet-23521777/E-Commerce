@@ -12,10 +12,13 @@ export default function ProductRail({
   title,
   subtitle,
   products,
+  onProductClick,
 }: {
   title: string;
   subtitle?: string;
   products: UIProduct[];
+  /** A product was opened from this rail (not "Add to Cart"). */
+  onProductClick?: (id: string) => void;
 }) {
   if (!products || products.length === 0) return null;
 
@@ -39,7 +42,13 @@ export default function ProductRail({
         style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
       >
         {products.map((product) => (
-          <div key={product.id} className="w-44 shrink-0">
+          <div
+            key={product.id}
+            className="w-44 shrink-0"
+            onClickCapture={(e) => {
+              if ((e.target as Element).closest("a")) onProductClick?.(product.id);
+            }}
+          >
             <ProductCard {...product} />
           </div>
         ))}

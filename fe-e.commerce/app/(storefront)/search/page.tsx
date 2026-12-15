@@ -4,9 +4,10 @@ import { SlidersHorizontal, Grid3X3, List, X, Heart, ChevronDown, Search, Star }
 import { motion, AnimatePresence } from "motion/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { searchProductsAdvanced, formatVND, fetchShopByProduct, type UIProduct } from "@/lib/products";
 import { addToCart } from "@/lib/cart";
+import { trackActivity } from "@/lib/activity";
 import { BROWSE_CATEGORIES } from "@/lib/homepage-data";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
@@ -106,6 +107,16 @@ function SearchInner() {
     const t = setTimeout(() => load(1, false), 300);
     return () => clearTimeout(t);
   }, [load]);
+
+  // Remember what was searched for: it feeds "Recommended for You". Once per
+  // submitted query; filters and paging do not count as a new search.
+  const trackedQuery = useRef("");
+  useEffect(() => {
+    const keyword = query.trim().slice(0, 256);
+    if (keyword.length < 2 || keyword === trackedQuery.current) return;
+    trackedQuery.current = keyword;
+    trackActivity("search", { keyword });
+  }, [query]);
 
   const loadMore = () => {
     if (page >= totalPages || loadMoreBusy) return;

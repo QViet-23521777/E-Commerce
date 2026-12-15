@@ -12,7 +12,11 @@ const BASE = _envUrl && _envUrl.startsWith("http") ? _envUrl : "http://localhost
 /** Gateway origin; lib/socket.ts connects to the same place. */
 export const API_BASE = BASE;
 
-type RequestOptions = Omit<RequestInit, "body"> & { body?: unknown };
+type RequestOptions = Omit<RequestInit, "body"> & {
+  body?: unknown;
+  /** false: on an expired session just throw, without signing out or leaving the page. */
+  redirectOn401?: boolean;
+};
 
 /**
  * Trade the stored refresh token for a new access token and save it. Returns
@@ -57,22 +61,24 @@ export async function apiRequest<T = unknown>(
   options: RequestOptions = {},
   _retry = true,
 ): Promise<T> {
+  const { redirectOn401 = true, ...init } = options;
   const token = getAccessToken();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
-    ...(options.headers as Record<string, string>),
+    ...(init.headers as Record<string, string>),
   };
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
   const res = await fetch(`${BASE}${path}`, {
-    ...options,
+    ...init,
     headers,
-    body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
   });
 
   if (res.status === 401 && _retry && !isCredentialRequest(path)) {
     const newToken = await refreshAccessToken();
     if (newToken) return apiRequest<T>(path, options, false);
+    if (!redirectOn401) throw new Error("Session expired");
     clearTokens();
     if (typeof window !== "undefined") {
       window.location.href = LOGIN_BY_KIND[currentKind()];

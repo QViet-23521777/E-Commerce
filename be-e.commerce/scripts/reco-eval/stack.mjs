@@ -77,7 +77,7 @@ export const startStack = async () => {
   const pgUrl = (db) => `postgres://ecommerce:ecommerce@localhost:${PORT.pg}/${db}`;
   const REDIS_URL = `redis://localhost:${PORT.redis}`;
   const urls = { ACTIVITY_SERVICE_URL: ACTIVITY, PRODUCT_SERVICE_URL: INVENTORY, INVENTORY_SERVICE_URL: INVENTORY };
-  runService("services/inventoryServices", { PORT: String(PORT.inventory), DATABASE_URL: pgUrl("inventory"), REDIS_URL });
+  runService("services/inventoryServices", { PORT: String(PORT.inventory), DATABASE_URL: pgUrl("inventory"), REDIS_URL, ...urls });
   runService("services/activityServices", { PORT: String(PORT.activity), DATABASE_URL: pgUrl("activity"), REDIS_URL, ...urls },
     ["-r", path.join(HERE, "stub-kafka.cjs")]);
   runService("gateway", {
@@ -127,6 +127,7 @@ globalThis.fetch = async (url, init = {}) => {
 const jwt = createRequire(path.join(BE, "gateway/package.json"))("jsonwebtoken");
 export const tokenFor = (userId) => jwt.sign({ userId, email: `${userId}@example.test`, role: "user" }, JWT_SECRET);
 /** Sign the simulated browser in as `userId` (null = guest). */
+export const setToken = (token) => store.set("access_token_user", token);
 export const signIn = (userId) => (userId ? store.set("access_token_user", tokenFor(userId)) : store.clear());
 
 export const fe = {
@@ -154,7 +155,7 @@ export const loadCatalog = () => {
   const raw = JSON.parse(readFileSync(path.join(BE, "datasets/dummyjson-products.json"), "utf8"));
   const label = new Map((raw.products ?? raw).map((p) => [p.title.toLowerCase().trim(), p.category]));
   return sql("inventory", `select id, type, price, num_purchases, translate(name, E'\\t\\n', '  '), translate(description, E'\\t\\n', '  ')
-    from products p where status = 'approved' and exists (select 1 from inventories i where i.product_id = p.id) order by id;`)
+    from products p where status = 'approved' and exists (select 1 from inventories i where i.product_id = p.id and i.quantity > 0) order by id;`)
     .map(([id, type, price, sold, name, description]) => ({
       id, type, price: Number(price), sold: Number(sold), name, description, sub: label.get(name.toLowerCase().trim()),
     }));

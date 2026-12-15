@@ -20,59 +20,17 @@ const pick = (a) => a[Math.floor(rnd() * a.length)];
 const sample = (a, n) => a.map((x) => [rnd(), x]).sort((x, y) => x[0] - y[0]).slice(0, n).map((x) => x[1]);
 const mean = (a) => a.reduce((s, x) => s + x, 0) / (a.length || 1);
 
-const words = (p) => new Set(`${p.name} ${p.description}`.toLowerCase().match(/[a-z]{4,}/g) ?? []);
-
-/** Yardstick, not production code: what the same history allows when products
- *  are compared by their own text and price instead of by broad type only. */
-const contentBased = (catalog, history, all = catalog) => {
-  const df = new Map();
-  for (const p of all) for (const w of p.words) df.set(w, (df.get(w) ?? 0) + 1);
-  const idf = (w) => Math.log(all.length / df.get(w));
-  const norm = (p) => (p.norm ??= Math.sqrt([...p.words].reduce((s, w) => s + idf(w) ** 2, 0)) || 1);
-  const sim = (a, b) => {
-    let dot = 0;
-    for (const w of a.words) if (b.words.has(w)) dot += idf(w) ** 2;
-    return dot / (norm(a) * norm(b)) + (a.type === b.type ? 0.1 : 0);
-  };
-  const seen = new Set(history.map((e) => e.p.id));
-  const scored = catalog.filter((p) => !seen.has(p.id))
-    .map((p) => ({ p, s: history.reduce((s, e) => s + e.weight * sim(p, e.p), 0) * (1 + p.sold / 50000) }))
-    .sort((a, b) => b.s - a.s);
-  const names = new Set(), out = []; // the catalogue repeats names; show each once
-  for (const { p } of scored) {
-    if (names.has(p.name)) continue;
-    names.add(p.name);
-    if (out.push(p) === K) break;
-  }
-  return out;
-};
-
-/** Prototype of docs/superpowers/specs/2026-12-15-recommendation-api-design.md:
- *  content similarity, but each broad type gets places in proportion to how
- *  much of the history it has, so one interest cannot take the whole rail. */
-const withQuota = (catalog, history) => {
-  const total = history.reduce((s, e) => s + e.weight, 0);
-  const share = new Map();
-  for (const e of history) share.set(e.p.type, (share.get(e.p.type) ?? 0) + e.weight / total);
-  const kept = [...share].filter(([, x]) => x >= 0.1).sort((a, b) => b[1] - a[1]);
-  const sum = kept.reduce((s, [, x]) => s + x, 0);
-  const slots = kept.map(([type, x]) => ({ type, n: Math.floor((K * x) / sum), rest: ((K * x) / sum) % 1 }));
-  for (const q of [...slots].sort((a, b) => b.rest - a.rest).slice(0, K - slots.reduce((s, q) => s + q.n, 0))) q.n++;
-  return slots.flatMap((q) => contentBased(catalog.filter((p) => p.type === q.type), history.filter((e) => e.p.type === q.type), catalog).slice(0, q.n));
-};
-
 const main = async () => {
   await startStack();
   const catalog = loadCatalog();
   const unlabeled = catalog.filter((p) => !p.sub).length;
   if (unlabeled) throw new Error(`${unlabeled} products have no ground-truth label`);
-  for (const p of catalog) p.words = words(p);
   const byId = new Map(catalog.map((p) => [p.id, p]));
   const subs = [...new Set(catalog.map((p) => p.sub))];
   const bestSellers = [...catalog].sort((a, b) => b.sold - a.sold).slice(0, K);
 
-  const systems = { "Trang chủ (Recommended for You)": [], "Engine inventory-service": [], "Bán chạy toàn sàn": [], "Ngẫu nhiên": [], "Mốc so sánh: theo nội dung": [], "Bản thiết kế: nội dung + chia chỗ": [] };
-  let ms = 0;
+  const systems = { "Trang chủ (Recommended for You)": [], "Engine inventory-service": [], "Bán chạy toàn sàn": [], "Ngẫu nhiên": [] };
+  const ms = [];
   for (let u = 0; u < USERS; u++) {
     const userId = `sim-${u}`;
     const taste = sample(subs, 1 + (u % 2));
@@ -83,19 +41,20 @@ const main = async () => {
     signIn(userId);
     for (const p of views) await view(p.id);
     await purchase(userId, ...buys.map((p) => p.id));
-    const history = [...views.map((p) => ({ p, weight: 1 })), ...buys.map((p) => ({ p, weight: 3 }))];
 
-    const home = (await fe.fetchRecommendedForYou(userId, K)).map((r) => byId.get(r.id));
+    let home;
+    for (let i = 0; i < 3; i++) {
+      const t0 = performance.now();
+      home = (await fe.fetchHomeRecommendations(K)).recommended.map((r) => byId.get(r.id));
+      ms.push(performance.now() - t0);
+    }
     // Best case for this engine: the whole history in one batch (live it only
     // ever sees the events of the latest flush).
     const engine = await fetch(`${INVENTORY}/api/products/recommend/${userId}`, {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ userId, events: [...views.map((p) => ({ activity: "view", productId: p.id })), ...buys.map((p) => ({ activity: "buy", productId: p.id }))] }),
     }).then((r) => r.json());
-    const lists = [home, engine.items.slice(0, K).map((r) => byId.get(r._id)), bestSellers, sample(catalog, K), contentBased(catalog, history)];
-    const t0 = performance.now();
-    lists.push(withQuota(catalog, history));
-    ms += performance.now() - t0;
+    const lists = [home, engine.items.slice(0, K).map((r) => byId.get(r._id)), bestSellers, sample(catalog, K)];
     const types = new Set(liked.map((p) => p.type));
     const viewed = new Set(views.map((p) => p.id)), bought = new Set(buys.map((p) => p.id));
     Object.values(systems).forEach((rows, i) => {
@@ -111,7 +70,8 @@ const main = async () => {
     });
   }
 
-  console.log(`Bản thiết kế: ${(ms / USERS).toFixed(1)} ms tính toán mỗi người dùng`);
+  ms.sort((a, b) => a - b);
+  console.log(`API trang chủ: p50 ${ms[ms.length >> 1].toFixed(0)} ms, p95 ${ms[Math.floor(ms.length * 0.95)].toFixed(0)} ms`);
   const pct = (x) => `${(100 * x).toFixed(0)}%`;
   console.log(`\n${USERS} người dùng giả lập, ${catalog.length} sản phẩm, ${subs.length} nhóm con, top ${K}\n`);
   console.table(Object.fromEntries(Object.entries(systems).map(([name, rows]) => {
