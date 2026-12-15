@@ -14,7 +14,10 @@ export const API_BASE = BASE;
 
 type RequestOptions = Omit<RequestInit, "body"> & {
   body?: unknown;
-  /** false: on an expired session just throw, without signing out or leaving the page. */
+  /**
+   * false: on an expired session just throw instead of going to the login page.
+   * A refresh token the server rejects still signs the user out (see doRefresh).
+   */
   redirectOn401?: boolean;
 };
 
