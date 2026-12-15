@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { getDb } from "../db/client";
-import { inventories } from "../db/schema";
+import { inventories, products } from "../db/schema";
 import { redisService } from "../services/redis.service";
 import {
   buyProduct,
@@ -166,4 +166,70 @@ test("findInventoryById exposes the product sale so payment can charge the sale 
   const plain = await makeProduct({ price: 500 });
   const inv2 = await makeInventory(plain.id, "s1", 5);
   assert.equal(((await findInventoryById(inv2.id)) as any).productId.sale, 0);
+});
+
+const sold = async (id: string) =>
+  (await getDb().select({ n: products.numPurchases }).from(products).where(eq(products.id, id)))[0].n;
+
+test("buying counts units sold, across shops and for a single listing", async () => {
+  const p = await makeProduct({ numPurchases: 0 });
+  const a = await makeInventory(p.id, "s1", 10);
+  const b = await makeInventory(p.id, "s2", 10);
+  await buyProductByList([
+    { inventoryId: a.id, quantity: 2 },
+    { inventoryId: b.id, quantity: 3 },
+  ]);
+  assert.equal(await sold(p.id), 5);
+  await buyProduct(a.id, 1);
+  assert.equal(await sold(p.id), 6);
+});
+
+test("a batch that fails counts nothing", async () => {
+  const p = await makeProduct({ numPurchases: 4 });
+  const q = await makeProduct({ numPurchases: 4 });
+  const a = await makeInventory(p.id, "s1", 10);
+  const b = await makeInventory(q.id, "s1", 0);
+  await assert.rejects(
+    buyProductByList([
+      { inventoryId: a.id, quantity: 2 },
+      { inventoryId: b.id, quantity: 1 },
+    ]),
+  );
+  await assert.rejects(buyProduct(b.id, 1));
+  assert.equal(await qty(a.id), 10);
+  assert.equal(await sold(p.id), 4);
+  assert.equal(await sold(q.id), 4);
+});
+
+test("restoring stock takes the units back, never below zero", async () => {
+  const p = await makeProduct({ numPurchases: 5 });
+  const a = await makeInventory(p.id, "s1", 10);
+  await restoreInventoryByList([{ inventoryId: a.id, quantity: 2 }]);
+  assert.equal(await sold(p.id), 3);
+  await restoreInventory(a.id, 1);
+  assert.equal(await sold(p.id), 2);
+  await restoreInventory(a.id, 9);
+  assert.equal(await sold(p.id), 0);
+});
+
+test("a counter at the integer limit does not block a purchase", async () => {
+  const p = await makeProduct({ numPurchases: 2147483646 });
+  const a = await makeInventory(p.id, "s1", 10);
+  await buyProduct(a.id, 5);
+  assert.equal(await sold(p.id), 2147483647);
+  assert.equal(await qty(a.id), 5);
+});
+
+test("orders for the same products through different listings do not deadlock", async () => {
+  const p1 = await makeProduct({ numPurchases: 0 });
+  const p2 = await makeProduct({ numPurchases: 0 });
+  // Listing ids are time-ordered, so shop B's listings lock in the opposite product order.
+  const a1 = await makeInventory(p1.id, "A", 1000);
+  const a2 = await makeInventory(p2.id, "A", 1000);
+  const b2 = await makeInventory(p2.id, "B", 1000);
+  const b1 = await makeInventory(p1.id, "B", 1000);
+  const order = (...ids: string[]) => buyProductByList(ids.map((inventoryId) => ({ inventoryId, quantity: 1 })));
+  for (let i = 0; i < 20; i++) await Promise.all([order(a1.id, a2.id), order(b2.id, b1.id)]);
+  assert.equal(await sold(p1.id), 40);
+  assert.equal(await sold(p2.id), 40);
 });

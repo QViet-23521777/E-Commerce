@@ -139,10 +139,39 @@ const increment = async (db: Conn, inventoryId: string, qty: number) => {
   return null;
 };
 
+/** Units per product for these stock rows; `sign` is 1 for a sale, -1 for a return. */
+const unitsByProduct = (rows: { productId: string; quantity: number }[], sign: 1 | -1) => {
+  const deltas = new Map<string, number>();
+  for (const r of rows) deltas.set(r.productId, (deltas.get(r.productId) ?? 0) + sign * r.quantity);
+  return deltas;
+};
+
+/**
+ * Adds to products.numPurchases. Call it after every stock row of the
+ * transaction: with stock rows first and products in id order, all
+ * transactions lock in the same order. Clamped, so the counter can never be
+ * the reason a purchase or a return fails.
+ */
+const addSold = async (tx: Conn, deltas: Map<string, number>) => {
+  const ordered = [...deltas].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  for (const [productId, units] of ordered) {
+    await tx
+      .update(products)
+      .set({
+        numPurchases: sql`least(greatest(${products.numPurchases}::bigint + ${units}::bigint, 0), ${INT4_MAX}::bigint)::int`,
+      })
+      .where(eq(products.id, productId));
+  }
+};
+
 export const buyProduct = guardDb(async (inventoryId: string, quantity: number) => {
-  const row = await decrement(getDb(), inventoryId, assertQty(quantity));
-  if (!row) throw new Error("Insufficient inventory or Inventory not found");
-  return toInventoryView(row);
+  const qty = assertQty(quantity);
+  return getDb().transaction(async (tx) => {
+    const row = await decrement(tx, inventoryId, qty);
+    if (!row) throw new Error("Insufficient inventory or Inventory not found");
+    await addSold(tx, unitsByProduct([{ productId: row.productId, quantity: qty }], 1));
+    return toInventoryView(row);
+  });
 });
 
 /**
@@ -170,11 +199,14 @@ export const buyProductByList = guardDb(async (items: Item[]) => {
   const list = lockOrder(items);
   return getDb().transaction(async (tx) => {
     const results = [];
+    const moved = [];
     for (const item of list) {
       const row = await decrement(tx, item.inventoryId, item.quantity);
       if (!row) throw new Error(`Insufficient inventory or not found for ${item.inventoryId}`);
       results.push(toInventoryView(row));
+      moved.push({ productId: row.productId, quantity: item.quantity });
     }
+    await addSold(tx, unitsByProduct(moved, 1));
     return results;
   });
 });
@@ -184,19 +216,26 @@ export const restoreInventoryByList = guardDb(async (items: Item[]) => {
   // Atomic too: a missing listing leaves every other one untouched.
   return getDb().transaction(async (tx) => {
     const results = [];
+    const moved = [];
     for (const item of list) {
       const row = await increment(tx, item.inventoryId, item.quantity);
       if (!row) throw new Error(`Inventory not found for ${item.inventoryId}`);
       results.push(toInventoryView(row));
+      moved.push({ productId: row.productId, quantity: item.quantity });
     }
+    await addSold(tx, unitsByProduct(moved, -1));
     return results;
   });
 });
 
 export const restoreInventory = guardDb(async (inventoryId: string, quantity: number) => {
-  const row = await increment(getDb(), inventoryId, assertQty(quantity));
-  if (!row) throw new Error("Inventory not found");
-  return toInventoryView(row);
+  const qty = assertQty(quantity);
+  return getDb().transaction(async (tx) => {
+    const row = await increment(tx, inventoryId, qty);
+    if (!row) throw new Error("Inventory not found");
+    await addSold(tx, unitsByProduct([{ productId: row.productId, quantity: qty }], -1));
+    return toInventoryView(row);
+  });
 });
 
 export const findInventoryById = guardDb(async (inventoryId: string) => {
