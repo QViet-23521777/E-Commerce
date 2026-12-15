@@ -3,7 +3,9 @@ import { kafkaService } from "../services/kafka.service";
 import { flushActivity } from "../services/activity.services";
 import { getActivityHistory } from "../services/activity.store";
 import assert from "node:assert/strict";
+import { sql } from "drizzle-orm";
 import { Hono } from "hono";
+import { getDb } from "../db/client";
 import { resetTables, setupTestDb, teardownTestDb } from "./helpers/db";
 import activityRoutes from "../routes/activity.routes";
 import { redisService } from "../services/redis.service";
@@ -106,5 +108,61 @@ test("POST activity then flush stores it in history", async () => {
   } finally {
     pub.mock.restore();
     f.mock.restore();
+  }
+});
+
+const rename = (from: string, to: string) => getDb().execute(sql.raw(`alter table ${from} rename to ${to}`));
+const viewEvent = (userId: string, productId: string) =>
+  app.request("/api/activities", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ userId, activity: "view", productId }),
+  });
+const storedIds = async (userId: string) => (await getActivityHistory(userId)).map((r) => r.productId).sort();
+
+test("events wait in the queue while the database cannot take them", async () => {
+  const pub = mock.method(kafkaService, "publishActivity", async () => {});
+  await rename("user_activities", "user_activities_off");
+  try {
+    await viewEvent("u-down", "p1");
+    await viewEvent("u-down", "p2");
+    const failed = await app.request("/api/activities/flush/u-down", { method: "POST" });
+    assert.equal(failed.status, 500);
+    assert.deepEqual(redisService.getQueue("u-down").map((e) => e.productId), ["p1", "p2"]);
+  } finally {
+    await rename("user_activities_off", "user_activities");
+  }
+  try {
+    await flushActivity("u-down");
+    assert.deepEqual(await storedIds("u-down"), ["p1", "p2"]);
+    assert.equal(redisService.getQueue("u-down").length, 0);
+  } finally {
+    redisService.clearQueue("u-down");
+    pub.mock.restore();
+  }
+});
+
+test("an event that triggers a failing flush is still accepted, and a full queue drains by itself", async () => {
+  const pub = mock.method(kafkaService, "publishActivity", async () => {});
+  const all = Array.from({ length: 20 }, (_, i) => `p${String(i).padStart(2, "0")}`);
+  await rename("user_activities", "user_activities_off");
+  try {
+    for (const id of all) {
+      const res = await viewEvent("u-full", id);
+      assert.equal(res.status, 200);
+      assert.equal((await res.json()).queued, true, id);
+    }
+    assert.equal((await (await viewEvent("u-full", "too-many")).json()).queued, false);
+  } finally {
+    await rename("user_activities_off", "user_activities");
+  }
+  try {
+    // Nobody calls flush here, as with the events payment-service sends.
+    assert.equal((await (await viewEvent("u-full", "p20")).json()).queued, true);
+    await flushActivity("u-full");
+    assert.equal((await getActivityHistory("u-full", 50)).length, 21);
+  } finally {
+    redisService.clearQueue("u-full");
+    pub.mock.restore();
   }
 });

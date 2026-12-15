@@ -7,10 +7,6 @@ import {
   ACTIVITY, GATEWAY, calls, fe, limiter, loadCatalog, purchase, redis, setToken, signIn, sql, startStack, stopStack, tokenFor, view,
 } from "./stack.mjs";
 
-// Expected behaviour the code does not have yet (found 2026-12-15). These run
-// and report their failure without failing the suite; once fixed, use test().
-const knownDefect = (name, fn) => test(name, { todo: "known defect" }, fn);
-
 let catalog;
 const of = (type) => catalog.filter((p) => p.type === type);
 const ids = (items) => items.map((p) => p.id);
@@ -71,7 +67,7 @@ test("also bought: ranked by co-purchase, without the product itself", async () 
 });
 
 // ─── Ranking ────────────────────────────────────────────────────────────────
-knownDefect("the category list puts best sellers first", async () => {
+test("the category list puts best sellers first", async () => {
   const { items } = await fetch(`${GATEWAY}/api/products/top/type/Electronics`).then((r) => r.json());
   const sold = items.map((p) => p.numPurchases);
   const best = of("Electronics").map((p) => p.sold).sort((a, b) => b - a).slice(0, sold.length);
@@ -108,7 +104,7 @@ test("users with different tastes inside a category get different products", asy
   assert.notDeepEqual(recs.smartphones, recs["womens-watches"]);
 });
 
-knownDefect("the requested number of products reaches the category list", async () => {
+test("the requested number of products reaches the category list", async () => {
   const { items } = await fetch(`${GATEWAY}/api/products/top/type/Electronics?limit=12`).then((r) => r.json());
   assert.equal(items.length, 12);
 });
@@ -139,7 +135,7 @@ test("history in Postgres still feeds the rail when the Redis copy is gone", asy
   assert.ok((await recommended()).length > 0);
 });
 
-knownDefect("events survive a failed database write", async () => {
+test("events survive a failed database write", async () => {
   signIn("signal-dbfail");
   sql("activity", "alter table user_activities rename to user_activities_off;");
   await view(of("Fashion")[0].id);

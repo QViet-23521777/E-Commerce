@@ -8,9 +8,15 @@ const flushBatch = async (userId: string) => {
   if (queue.length === 0) return { flushed: 0 };
 
   const flushedCount = queue.length;
+  // Emptied before the write so events arriving meanwhile are not stored twice.
   redisService.clearQueue(userId);
 
-  await saveEvents(userId, queue);
+  try {
+    await saveEvents(userId, queue);
+  } catch (error) {
+    redisService.requeue(userId, queue);
+    throw error;
+  }
   for (const event of queue) {
     switch (event.activity) {
       case "view":
@@ -49,6 +55,16 @@ const flushBatch = async (userId: string) => {
   return { flushed: flushedCount };
 };
 
+/** For flushes nobody asked for: the events stay queued, so a failure can wait. */
+const tryFlush = async (userId: string) => {
+  try {
+    return (await flushBatch(userId)).flushed;
+  } catch (error) {
+    console.error("[activity] flush failed:", error instanceof Error ? error.message : error);
+    return 0;
+  }
+};
+
 export const addActivity = async (data: {
   userId: string;
   activity: ActivityType;
@@ -65,13 +81,14 @@ export const addActivity = async (data: {
     };
   }
 
-  const queue = redisService.getQueue(data.userId);
-
-  if (queue.length >= 20) {
+  // Full means earlier flushes failed: try again before refusing the event.
+  if (redisService.getQueue(data.userId).length >= 20) await tryFlush(data.userId);
+  const queueSize = redisService.getQueue(data.userId).length;
+  if (queueSize >= 20) {
     return {
       queued: false,
       message: "Queue đã đầy 20 events, vui lòng flush trước",
-      queueSize: queue.length,
+      queueSize,
     };
   }
 
@@ -86,11 +103,11 @@ export const addActivity = async (data: {
   const shouldFlush = redisService.addToQueue(data.userId, event);
 
   if (shouldFlush) {
-    const result = await flushBatch(data.userId);
+    const flushed = await tryFlush(data.userId);
     return {
       queued: true,
-      message: "Đủ 10 events → đã flush",
-      flushed: result.flushed,
+      message: flushed ? "Đủ 10 events → đã flush" : "Đã thêm vào queue, sẽ flush lại sau",
+      flushed,
       queueSize: redisService.getQueue(data.userId).length,
     };
   }

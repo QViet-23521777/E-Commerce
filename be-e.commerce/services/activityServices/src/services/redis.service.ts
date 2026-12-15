@@ -55,6 +55,11 @@ class RedisServices {
     this.eventQueue.delete(userId);
   }
 
+  /** Puts events a flush could not store back, ahead of any that came since. */
+  requeue(userId: string, events: UserActivity[]): void {
+    this.eventQueue.set(userId, [...events, ...this.getQueue(userId)]);
+  }
+
   private async pushActivity(
     userId: string,
     activity: Omit<UserActivity, "timestamp" | "count">,
