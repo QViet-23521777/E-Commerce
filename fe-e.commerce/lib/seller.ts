@@ -102,7 +102,6 @@ export interface CreateProductInput {
   price: number;
   type: string;
   quantity: number; // initial stock; must be >= 1 (backend rejects 0 on create)
-  point?: number;
   sale?: number;
   // Image is optional: supply an uploaded file OR a direct image URL. When
   // neither is given, the backend stores a placeholder.
@@ -129,7 +128,6 @@ export async function createListing(
   form.append("description", input.description);
   form.append("price", String(input.price));
   form.append("type", input.type);
-  if (input.point !== undefined) form.append("point", String(input.point));
   if (input.sale !== undefined) form.append("sale", String(input.sale));
   if (input.image) form.append("image", input.image);
   if (input.imageUrl?.trim()) form.append("imageUrl", input.imageUrl.trim());

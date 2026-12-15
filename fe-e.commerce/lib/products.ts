@@ -1,4 +1,5 @@
 import { apiRequest } from "./api";
+import { pointsForPrice } from "./points";
 
 export interface BackendProduct {
   _id: string;
@@ -67,7 +68,7 @@ export function toUIProduct(p: BackendProduct): UIProduct {
     category: p.type,
     description: p.description,
     type: p.type,
-    point: p.point,
+    point: pointsForPrice(discounted),
     numPurchases: p.numPurchases,
     salePercent: salePct,
     rating: p.rating,
