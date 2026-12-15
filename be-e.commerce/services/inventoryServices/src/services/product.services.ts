@@ -60,6 +60,8 @@ const uploadToCloudinary = (fileBuffer: Buffer) =>
     stream.end(fileBuffer);
   });
 
+// numPurchases is not a parameter: it starts at 0 and only orders change it
+// (addSold in inventory.services), or a seller could fake a best-seller rank.
 export const createProduct = async (
   name: string,
   description: string,
@@ -70,7 +72,6 @@ export const createProduct = async (
   type: string,
   point: number = 0,
   sale?: number,
-  numPurchases?: number,
 ) => {
   let imageUrl: string;
   if (image.fileBuffer) {
@@ -108,7 +109,6 @@ export const createProduct = async (
         type,
         point: int4(point),
         ...(sale !== undefined && { sale: Number(sale) || 0 }),
-        ...(numPurchases !== undefined && { numPurchases: int4(numPurchases) }),
       })
       .returning();
     return toProductView(row, []);

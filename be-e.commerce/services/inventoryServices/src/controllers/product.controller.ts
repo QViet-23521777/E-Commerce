@@ -24,7 +24,7 @@ import {
 export const handleCreateProduct = async (c: Context) => {
   try {
     const body = await c.req.parseBody();
-    const { name, description, price, type, point, sale, numPurchases } = body;
+    const { name, description, price, type, point, sale } = body;
     // Image is optional: either an uploaded file or a pasted image URL.
     const file = body["image"] as File | undefined;
     const imageUrl = body["imageUrl"];
@@ -52,7 +52,6 @@ export const handleCreateProduct = async (c: Context) => {
       type as string,
       point ? Number(point) : 0,
       sale ? Number(sale) : undefined,
-      numPurchases ? Number(numPurchases) : undefined,
     );
 
     return c.json({ success: true, data: product }, 201);

@@ -34,6 +34,17 @@ test("GET /api/products/:id keeps the shape and review ids", async () => {
   assert.equal(body.data.reviews[0].id, r.id);
 });
 
+test("a new product starts with no sales, whatever the seller sends", async () => {
+  const form = new FormData();
+  const fields = { name: "Cup", description: "d", price: "1000", type: "Decor", sale: "5", numPurchases: "99999" };
+  for (const [k, v] of Object.entries(fields)) form.append(k, v);
+  const res = await app.request("/api/products", { method: "POST", body: form });
+  assert.equal(res.status, 201);
+  const { data } = await json(res);
+  assert.equal(data.sale, 5);
+  assert.equal(data.numPurchases, 0);
+});
+
 test("review report addresses reviews by id", async () => {
   const p = await makeProduct();
   const r = await makeReview(p.id);
