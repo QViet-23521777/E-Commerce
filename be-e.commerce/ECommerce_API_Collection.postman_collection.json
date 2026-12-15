@@ -872,47 +872,6 @@
                                                                            ]
                                                               }
                                                   }
-                                  },
-                                  {
-                                      "name":  "Get Recommended Products",
-                                      "request":  {
-                                                      "method":  "GET",
-                                                      "header":  [
-
-                                                                 ],
-                                                      "url":  {
-                                                                  "raw":  "{{base_url}}/api/products/recommend",
-                                                                  "host":  [
-                                                                               "{{base_url}}"
-                                                                           ],
-                                                                  "path":  [
-                                                                               "api",
-                                                                               "products",
-                                                                               "recommend"
-                                                                           ]
-                                                              }
-                                                  }
-                                  },
-                                  {
-                                      "name":  "Get Recommended Products for User",
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-
-                                                                 ],
-                                                      "url":  {
-                                                                  "raw":  "{{base_url}}/api/products/recommend/{{user_id}}",
-                                                                  "host":  [
-                                                                               "{{base_url}}"
-                                                                           ],
-                                                                  "path":  [
-                                                                               "api",
-                                                                               "products",
-                                                                               "recommend",
-                                                                               "{{user_id}}"
-                                                                           ]
-                                                              }
-                                                  }
                                   }
                               ]
                  },
@@ -1355,76 +1314,26 @@
                               ]
                  },
                  {
-                     "name":  "Redis (Recommendations)",
+                     "name":  "Recommendations",
                      "item":  [
                                   {
-                                      "name":  "Get Recommendations",
+                                      "name":  "Home Recommendations",
                                       "request":  {
                                                       "method":  "GET",
                                                       "header":  [
 
                                                                  ],
                                                       "url":  {
-                                                                  "raw":  "{{base_url}}/api/redis/recommendations/{{user_id}}",
+                                                                  "raw":  "{{base_url}}/api/recommendations/home",
                                                                   "host":  [
                                                                                "{{base_url}}"
                                                                            ],
                                                                   "path":  [
                                                                                "api",
-                                                                               "redis",
                                                                                "recommendations",
-                                                                               "{{user_id}}"
+                                                                               "home"
                                                                            ]
                                                               }
-                                                  }
-                                  },
-                                  {
-                                      "name":  "Get Recent Recommendations",
-                                      "request":  {
-                                                      "method":  "GET",
-                                                      "header":  [
-
-                                                                 ],
-                                                      "url":  {
-                                                                  "raw":  "{{base_url}}/api/redis/recommendations-recent/{{user_id}}",
-                                                                  "host":  [
-                                                                               "{{base_url}}"
-                                                                           ],
-                                                                  "path":  [
-                                                                               "api",
-                                                                               "redis",
-                                                                               "recommendations-recent",
-                                                                               "{{user_id}}"
-                                                                           ]
-                                                              }
-                                                  }
-                                  },
-                                  {
-                                      "name":  "Add Recommendation",
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Content-Type",
-                                                                         "value":  "application/json"
-                                                                     }
-                                                                 ],
-                                                      "url":  {
-                                                                  "raw":  "{{base_url}}/api/redis/recommendations/{{user_id}}",
-                                                                  "host":  [
-                                                                               "{{base_url}}"
-                                                                           ],
-                                                                  "path":  [
-                                                                               "api",
-                                                                               "redis",
-                                                                               "recommendations",
-                                                                               "{{user_id}}"
-                                                                           ]
-                                                              },
-                                                      "body":  {
-                                                                   "mode":  "raw",
-                                                                   "raw":  "{\n  \"productId\": \"{{product_id}}\"\n}"
-                                                               }
                                                   }
                                   }
                               ]

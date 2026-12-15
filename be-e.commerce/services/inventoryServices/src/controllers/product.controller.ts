@@ -9,8 +9,6 @@ import {
   getTopByListType,
   findProduct,
   searchProductsAdvanced,
-  trackRecommendation,
-  trackingWithoutData,
   listProductsByStatus,
   setProductStatus,
   addReview,
@@ -217,86 +215,6 @@ export const handleSearchProducts = async (c: Context) => {
     return c.json({ success: true, ...result });
   } catch (error) {
     console.error("[handleSearchProducts]", error);
-    return c.json({ success: false, message: "Internal server error" }, 500);
-  }
-};
-
-export const handleTracking = async (c: Context) => {
-  try {
-    const body = await c.req.json();
-    const { events } = body;
-    const userId = c.req.param("userId") || "";
-    if (!userId) {
-      return c.json({ success: false, message: "userId là bắt buộc" }, 400);
-    }
-    console.log(
-      "Received tracking events for userId:",
-      userId,
-      "events:",
-      events,
-    );
-    if (!Array.isArray(events) || events.length === 0) {
-      const result = await trackingWithoutData();
-      return c.json({ success: true, ...result });
-    }
-    const validActivities = ["view", "search", "click", "buy"];
-    for (const event of events) {
-      if (!validActivities.includes(event.activity)) {
-        return c.json(
-          {
-            success: false,
-            message: `activity không hợp lệ: ${event.activity}`,
-          },
-          400,
-        );
-      }
-      if (event.activity === "search" && !event.keyword) {
-        return c.json(
-          {
-            success: false,
-            message: "keyword là bắt buộc khi activity là search",
-          },
-          400,
-        );
-      }
-    }
-    const result = await trackRecommendation({ userId, events });
-    return c.json({ success: true, ...result });
-  } catch (error) {
-    return c.json({ success: false, message: "Internal server error" }, 500);
-  }
-};
-
-export const handleTrackingWithoutData = async (c: Context) => {
-  try {
-    let body: Record<string, unknown> = {};
-    try {
-      const text = await c.req.text();
-      if (text?.trim()) body = JSON.parse(text);
-    } catch {
-      body = {};
-    }
-
-    const {
-      lastPurchasesId = "",
-      lastPurchasesNum = 0,
-      lastSaleId = "",
-      lastSaleNum = 0,
-      lastPointId = "",
-      lastPointNum = 0,
-    } = body;
-
-    const result = await trackingWithoutData(
-      lastPurchasesId as string,
-      Number(lastPurchasesNum),
-      lastSaleId as string,
-      Number(lastSaleNum),
-      lastPointId as string,
-      Number(lastPointNum),
-    );
-
-    return c.json({ success: true, data: result }, 200);
-  } catch (error) {
     return c.json({ success: false, message: "Internal server error" }, 500);
   }
 };

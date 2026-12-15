@@ -12,8 +12,6 @@ import {
   handleGetTopByType,
   handleGetTopByListType,
   handleSearchProducts,
-  handleTracking,
-  handleTrackingWithoutData,
   handleListModeration,
   handleSetProductStatus,
   handleAddReview,
@@ -38,8 +36,6 @@ router.get("/top/sale", validatePagination, handleGetTopSale);
 router.get("/top/point", validatePagination, handleGetTopPoint);
 router.get("/top/list-type", validatePagination, handleGetTopByListType);
 router.get("/top/type/:type", validatePagination, handleGetTopByType);
-router.post("/recommend", handleTrackingWithoutData);
-router.post("/recommend/:userId", validatePagination, handleTracking);
 
 router.get("/moderation", handleListModeration);
 router.get("/stats", handleProductStats);

@@ -4,7 +4,6 @@ import { serve } from "@hono/node-server";
 import { runMigrations } from "./db/migrate";
 import productRoutes from "./routes/product.route";
 import inventoryRoutes from "./routes/inventory.route";
-import redisRoutes from "./routes/redis.route";
 import recommendationRoutes from "./routes/recommendation.route";
 import { config } from "./config";
 import { kafkaConsumerService } from "./services/kafkaConsumer.service";
@@ -23,7 +22,6 @@ app.use("*", async (c, next) => {
 });
 app.route("/api/products", productRoutes);
 app.route("/api/inventory", inventoryRoutes);
-app.route("/api/redis", redisRoutes);
 app.route("/api/recommendations", recommendationRoutes);
 app.get("/openapi.json", (c) => c.json(openapiSpec));
 app.get("/docs", (c) =>

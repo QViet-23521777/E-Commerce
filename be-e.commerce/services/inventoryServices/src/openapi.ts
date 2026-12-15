@@ -116,17 +116,6 @@ export const openapiSpec = {
         responses: { "200": { description: "OK" } },
       },
     },
-    "/api/products/recommend": {
-      post: { tags: ["Products"], summary: "Recommend (tracking without data)", responses: { "200": { description: "OK" } } },
-    },
-    "/api/products/recommend/{userId}": {
-      post: {
-        tags: ["Products"],
-        summary: "Recommend (tracking by user)",
-        parameters: [{ name: "userId", in: "path", required: true, schema: { type: "string" } }],
-        responses: { "200": { description: "OK" } },
-      },
-    },
     "/api/products/{productId}": {
       get: {
         tags: ["Products"],

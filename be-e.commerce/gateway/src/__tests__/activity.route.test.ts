@@ -43,10 +43,6 @@ const OWN: [string, string, string][] = [
   ["GET", "/api/activities/queue/u1", "http://activity/api/activities/queue/u1"],
   ["DELETE", "/api/activities/queue/u1", "http://activity/api/activities/queue/u1"],
   ["POST", "/api/activities/flush/u1", "http://activity/api/activities/flush/u1"],
-  ["GET", "/api/redis/recommendations/u1", "http://inventory/api/redis/recommendations/u1"],
-  ["GET", "/api/redis/recommendations-recent/u1", "http://inventory/api/redis/recommendations-recent/u1"],
-  ["POST", "/api/redis/recommendations/u1", "http://inventory/api/redis/recommendations/u1"],
-  ["POST", "/api/products/recommend/u1", "http://inventory/api/products/recommend/u1"],
 ];
 
 for (const [method, path, target] of OWN) {
@@ -68,6 +64,20 @@ test("POST /api/activities records only for the signed-in user", async () => {
   assert.equal((await post("u2")).status, 200);
   assert.deepEqual(upstream, ["POST http://activity/api/activities"]);
 });
+
+// Replaced by /api/recommendations; nothing may still reach them.
+for (const [method, path] of [
+  ["GET", "/api/redis/recommendations/u1"],
+  ["GET", "/api/redis/recommendations-recent/u1"],
+  ["POST", "/api/redis/recommendations/u1"],
+  ["POST", "/api/products/recommend/u1"],
+  ["POST", "/api/products/recommend"],
+]) {
+  test(`${method} ${path} is gone`, async () => {
+    assert.equal((await call(method, path, "u1")).status, 404);
+    assert.deepEqual(upstream, []);
+  });
+}
 
 test("also-bought stays public", async () => {
   assert.equal((await call("GET", "/api/activities/also-bought/p1")).status, 200);

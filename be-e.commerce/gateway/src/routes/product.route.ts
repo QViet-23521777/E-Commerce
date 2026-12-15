@@ -2,7 +2,6 @@ import { Hono } from "hono";
 import {
   authenticate,
   injectInternalSecret,
-  requireSelf,
   checkAdminAuthorization,
 } from "../middleware/authMiddleware";
 import { Request } from "../utils/proxy";
@@ -32,15 +31,6 @@ router.get("/top/list-type", injectInternalSecret, (c) =>
 router.get("/top/type/:type", injectInternalSecret, (c) => {
   const type = c.req.param("type");
   return Request(c, `${BASE}/api/products/top/type/${type}`, "GET");
-});
-
-router.post("/recommend", injectInternalSecret, (c) =>
-  Request(c, `${BASE}/api/products/recommend`, "POST"),
-);
-
-router.post("/recommend/:userId", authenticate, requireSelf, (c) => {
-  const userId = c.req.param("userId");
-  return Request(c, `${BASE}/api/products/recommend/${userId}`, "POST");
 });
 
 router.post("/", authenticate, (c) =>

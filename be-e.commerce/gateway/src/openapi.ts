@@ -15,7 +15,6 @@ export const openapiSpec = {
     { name: "Payments" },
     { name: "Activities" },
     { name: "Inventory" },
-    { name: "Redis" },
     { name: "Sellers" },
     { name: "Permissions" },
   ],
@@ -470,17 +469,6 @@ export const openapiSpec = {
         responses: { "200": { description: "OK" } },
       },
     },
-    "/api/products/recommend": {
-      post: {
-        tags: ["Products"],
-        summary: "Recommend (proxied)",
-        requestBody: {
-          required: false,
-          content: { "application/json": { schema: { type: "object" } } },
-        },
-        responses: { "200": { description: "OK" } },
-      },
-    },
     "/api/admin/login": {
       post: {
         tags: ["Admin"],
@@ -556,25 +544,6 @@ export const openapiSpec = {
           "200": { description: "OK" },
           "401": { description: "Unauthorized" },
           "403": { description: "Forbidden" },
-        },
-      },
-    },
-    "/api/products/recommend/{userId}": {
-      post: {
-        tags: ["Products"],
-        summary: "Recommend by user (requires Bearer token)",
-        security: [{ BearerAuth: [] }],
-        parameters: [
-          {
-            name: "userId",
-            in: "path",
-            required: true,
-            schema: { type: "string" },
-          },
-        ],
-        responses: {
-          "200": { description: "OK" },
-          "401": { description: "Unauthorized" },
         },
       },
     },
@@ -1190,66 +1159,6 @@ export const openapiSpec = {
             },
           },
         },
-        responses: { "200": { description: "OK" } },
-      },
-    },
-    "/api/redis/recommendations/{userId}": {
-      get: {
-        tags: ["Redis"],
-        summary: "Get recommendations (own account only)",
-        security: [{ BearerAuth: [] }],
-        parameters: [
-          {
-            name: "userId",
-            in: "path",
-            required: true,
-            schema: { type: "string" },
-          },
-        ],
-        responses: { "200": { description: "OK" } },
-      },
-      post: {
-        tags: ["Redis"],
-        summary: "Add recommendation (own account only)",
-        security: [{ BearerAuth: [] }],
-        parameters: [
-          {
-            name: "userId",
-            in: "path",
-            required: true,
-            schema: { type: "string" },
-          },
-        ],
-        requestBody: {
-          required: true,
-          content: {
-            "application/json": {
-              schema: {
-                type: "object",
-                required: ["productId"],
-                properties: {
-                  productId: { type: "string" },
-                },
-              },
-            },
-          },
-        },
-        responses: { "200": { description: "OK" } },
-      },
-    },
-    "/api/redis/recommendations-recent/{userId}": {
-      get: {
-        tags: ["Redis"],
-        summary: "Get recent recommendations (own account only)",
-        security: [{ BearerAuth: [] }],
-        parameters: [
-          {
-            name: "userId",
-            in: "path",
-            required: true,
-            schema: { type: "string" },
-          },
-        ],
         responses: { "200": { description: "OK" } },
       },
     },

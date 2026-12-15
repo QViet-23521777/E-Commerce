@@ -4,7 +4,7 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  ACTIVITY, GATEWAY, INVENTORY, calls, fe, limiter, loadCatalog, purchase, redis, setToken, signIn, sql, startStack, stopStack, tokenFor, view,
+  ACTIVITY, GATEWAY, calls, fe, limiter, loadCatalog, purchase, redis, setToken, signIn, sql, startStack, stopStack, tokenFor, view,
 } from "./stack.mjs";
 
 // Expected behaviour the code does not have yet (found 2026-12-15). These run
@@ -17,10 +17,6 @@ const ids = (items) => items.map((p) => p.id);
 const typesOf = (items) => [...new Set(items.map((p) => p.type))];
 /** The "Recommended for You" rail of whoever is signed in. */
 const recommended = async () => (await fe.fetchHomeRecommendations(12)).recommended;
-const recommendFor = (userId, events) =>
-  fetch(`${INVENTORY}/api/products/recommend/${userId}`, {
-    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ userId, events }),
-  }).then((r) => r.json());
 
 before(async () => {
   await startStack();
@@ -150,41 +146,6 @@ knownDefect("events survive a failed database write", async () => {
   sql("activity", "alter table user_activities_off rename to user_activities;");
   await fe.flushActivities("signal-dbfail");
   assert.equal((await fe.fetchActivityHistory("signal-dbfail")).length, 1);
-});
-
-// ─── inventory-service's own engine (POST /recommend/:userId) ───────────────
-knownDefect("backend engine: every viewed category contributes", async () => {
-  // Electronics ids lie after some Kitchenware ids; view the late one first.
-  const late = of("Electronics").at(-1);
-  const early = of("Decor").find((p) => p.id < late.id);
-  const ev = (p) => ({ activity: "view", productId: p.id });
-  const alone = await recommendFor("be-1", [ev(early)]);
-  const after = await recommendFor("be-1", [ev(late), ev(early)]);
-  const decor = (r) => r.items.filter((p) => p.type === "Decor").map((p) => p._id).sort();
-  assert.ok(decor(alone).length > 0);
-  assert.deepEqual(decor(after), decor(alone));
-});
-
-knownDefect("backend engine: ranking is not just the price", async () => {
-  const pick = ["Electronics", "Kitchenware", "Fashion", "Decor", "Other"].map((t) => of(t)[5]);
-  const { items } = await recommendFor("be-2", pick.map((p) => ({ activity: "view", productId: p.id })));
-  const prices = items.map((p) => p.price);
-  assert.notDeepEqual(prices, [...prices].sort((a, b) => b - a));
-});
-
-knownDefect("backend engine: a purchase leads to products related to it", async () => {
-  const bought = of("Decor")[3];
-  const { items } = await recommendFor("be-3", [{ activity: "buy", productId: bought.id }]);
-  const same = items.filter((p) => p.type === "Decor").length;
-  assert.ok(same >= items.length / 2, `Decor ${same}/${items.length}`);
-});
-
-knownDefect("backend engine: a new batch adds to the stored result, not replaces it", async () => {
-  const ev = (type) => [{ activity: "view", productId: of(type)[5].id }];
-  await recommendFor("be-4", ev("Fashion"));
-  await recommendFor("be-4", ev("Decor"));
-  const { data } = await fetch(`${INVENTORY}/api/redis/recommendations/be-4`).then((r) => r.json());
-  assert.deepEqual([...data.types].sort(), ["Decor", "Fashion"]);
 });
 
 // ─── Privacy and load ───────────────────────────────────────────────────────

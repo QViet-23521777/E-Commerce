@@ -2,14 +2,11 @@ import { INVENTORY_TABLES, resetTables, setupTestDb, teardownTestDb } from "./he
 
 import { after, before, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { redisService } from "../services/redis.service";
 import {
   findProduct,
   normalizeQuery,
   searchProductsAdvanced,
-  trackRecommendation,
-  trackingWithoutData,
 } from "../services/product.services";
 import { makeInventory, makeProduct } from "./helpers/fixtures";
 
@@ -87,32 +84,4 @@ test("findProduct pages by track then id", async () => {
   assert.equal(typeof seen[0].track, "number");
   const junk: any = await findProduct("same score", 2, 100, "garbage");
   assert.equal(junk.items.length, 2);
-});
-
-test("trackRecommendation fills the user recommend list", async (t) => {
-  try {
-    await redisService.ping();
-  } catch {
-    t.skip("redis is not running");
-    return;
-  }
-  await owned("Phone A", { type: "Electronics", numPurchases: 9 });
-  await owned("Phone B", { type: "Electronics", numPurchases: 3 });
-  const userId = `test-${randomUUID()}`;
-  const res: any = await trackRecommendation({ userId, events: [{ activity: "buy" }] });
-  assert.ok(res.items.length > 0);
-  assert.ok(res.items.every((i: any) => typeof i.track === "number"));
-  const stored: any = await redisService.getRecommendation(userId);
-  assert.deepEqual(stored.productId, res.items.map((i: any) => i._id));
-});
-
-test("trackingWithoutData returns the merged list", async () => {
-  await owned("A", { numPurchases: 5, point: 1, sale: 1 });
-  await owned("B", { numPurchases: 1, point: 5, sale: 2 });
-  await owned("C", { numPurchases: 2, point: 2, sale: 9 });
-  const res: any = await trackingWithoutData();
-  assert.equal(res.total, res.items.length);
-  assert.equal(Object.keys(res.cursors).length, 6);
-  assert.equal(new Set(res.items.map((i: any) => i._id)).size, res.items.length);
-  for (let i = 1; i < res.items.length; i++) assert.ok(res.items[i - 1].track >= res.items[i].track);
 });

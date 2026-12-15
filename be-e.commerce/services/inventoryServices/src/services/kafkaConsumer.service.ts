@@ -1,15 +1,7 @@
 import { Kafka, Consumer, logLevel } from "kafkajs";
 import { config } from "../config";
-import { redisService } from "./redis.service";
 
 const PING_TIMEOUT_MS = 3000;
-
-const ACTIVITY_WEIGHT = {
-  view: 1,
-  search: 2,
-  click: 3,
-  buy: 5,
-};
 
 class KafkaConsumerService {
   private kafka: Kafka;

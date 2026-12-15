@@ -5,7 +5,7 @@
 // Taste = 1-2 DummyJSON sub-categories (smartphones, womens-shoes, ...). The
 // services only know the 5 broad types, so the sub-category is an independent
 // answer key: a recommendation is RELEVANT when it is in the buyer's taste.
-import { INVENTORY, fe, loadCatalog, purchase, signIn, startStack, stopStack, view } from "./stack.mjs";
+import { fe, loadCatalog, purchase, signIn, startStack, stopStack, view } from "./stack.mjs";
 
 const USERS = Number(process.argv[2] ?? 60);
 const K = 12; // what the home page asks for
@@ -29,7 +29,7 @@ const main = async () => {
   const subs = [...new Set(catalog.map((p) => p.sub))];
   const bestSellers = [...catalog].sort((a, b) => b.sold - a.sold).slice(0, K);
 
-  const systems = { "Trang chủ (Recommended for You)": [], "Engine inventory-service": [], "Bán chạy toàn sàn": [], "Ngẫu nhiên": [] };
+  const systems = { "Trang chủ (Recommended for You)": [], "Bán chạy toàn sàn": [], "Ngẫu nhiên": [] };
   const ms = [];
   for (let u = 0; u < USERS; u++) {
     const userId = `sim-${u}`;
@@ -48,13 +48,7 @@ const main = async () => {
       home = (await fe.fetchHomeRecommendations(K)).recommended.map((r) => byId.get(r.id));
       ms.push(performance.now() - t0);
     }
-    // Best case for this engine: the whole history in one batch (live it only
-    // ever sees the events of the latest flush).
-    const engine = await fetch(`${INVENTORY}/api/products/recommend/${userId}`, {
-      method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ userId, events: [...views.map((p) => ({ activity: "view", productId: p.id })), ...buys.map((p) => ({ activity: "buy", productId: p.id }))] }),
-    }).then((r) => r.json());
-    const lists = [home, engine.items.slice(0, K).map((r) => byId.get(r._id)), bestSellers, sample(catalog, K)];
+    const lists = [home, bestSellers, sample(catalog, K)];
     const types = new Set(liked.map((p) => p.type));
     const viewed = new Set(views.map((p) => p.id)), bought = new Set(buys.map((p) => p.id));
     Object.values(systems).forEach((rows, i) => {
