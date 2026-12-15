@@ -13,6 +13,7 @@ import permissionRoutes from "./routes/permission.route";
 import productRoutes from "./routes/product.route";
 import inventoryRoutes from "./routes/inventory.route";
 import redisRoutes from "./routes/redis.route";
+import recommendationRoutes from "./routes/recommendation.route";
 import userRoutes from "./routes/user.routes";
 import walletRoutes from "./routes/wallet.route";
 import sellerRoutes from "./routes/seller.route";
@@ -79,6 +80,7 @@ export const createApp = () => {
   app.route("/api/products", productRoutes);
   app.route("/api/inventory", inventoryRoutes);
   app.route("/api/redis", redisRoutes);
+  app.route("/api/recommendations", recommendationRoutes);
   app.route("/api/payments", paymentRoutes);
   app.route("/api/promotions", promotionRoutes);
   app.route("/api/wallets", walletRoutes);

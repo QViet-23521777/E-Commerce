@@ -10,6 +10,9 @@ export const config = {
     apiKey: process.env.CLOUDINARY_API_KEY || "",
     apiSecret: process.env.CLOUDINARY_API_SECRET || "",
   },
+  // Source of user signals for the recommendations.
+  activityServiceUrl: process.env.ACTIVITY_SERVICE_URL || "http://localhost:3004",
+
   redisUrl: process.env.REDIS_URL || "redis://localhost:6379",
 
   kafkaBroker: process.env.KAFKA_BROKER || "localhost:9092",

@@ -769,6 +769,31 @@ export const openapiSpec = {
         },
       },
     },
+    "/api/recommendations/home": {
+      get: {
+        tags: ["Recommendations"],
+        summary: "Personal recommendations and recently viewed products (own account)",
+        security: [{ BearerAuth: [] }],
+        parameters: [
+          { name: "limit", in: "query", schema: { type: "integer", minimum: 1 } },
+        ],
+        responses: {
+          "200": { description: "OK" },
+          "401": { description: "Unauthorized" },
+        },
+      },
+    },
+    "/api/recommendations/also-bought/{productId}": {
+      get: {
+        tags: ["Recommendations"],
+        summary: "Products bought by the buyers of this one",
+        parameters: [
+          { name: "productId", in: "path", required: true, schema: { type: "string" } },
+          { name: "limit", in: "query", schema: { type: "integer", minimum: 1 } },
+        ],
+        responses: { "200": { description: "OK" } },
+      },
+    },
     "/api/activities": {
       post: {
         tags: ["Activities"],
