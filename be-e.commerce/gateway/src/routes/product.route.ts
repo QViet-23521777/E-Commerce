@@ -87,8 +87,13 @@ router.post("/:productId/reviews/:reviewId/report", authenticate, (c) => {
   );
 });
 
+// Only a real id goes through: inventory-service has admin lists right next to
+// this route (/moderation, /stats) that any other word would reach.
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
 router.get("/:productId", injectInternalSecret, (c) => {
   const productId = c.req.param("productId");
+  if (!UUID.test(productId)) return c.json({ success: false, message: "Product does not exists" }, 404);
   return Request(c, `${BASE}/api/products/${productId}`, "GET");
 });
 

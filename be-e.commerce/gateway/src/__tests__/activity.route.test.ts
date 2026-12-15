@@ -90,9 +90,9 @@ for (const path of [
   "/api/activities/also-bought/..%2f..%2f..%2Finternal%2Fsignals%2Fvictim",
   "/api/activities/also-bought/..%5Crecent%5Cvictim",
   "/api/activities/also-bought/%252e%252e",
-  "/api/products/reviews%2Freported",
-  "/api/products/x%3Fa=1",
-  "/api/products/x%23a",
+  "/api/inventory/product/..%2Fsearch",
+  "/api/inventory/product/x%3Fa=1",
+  "/api/inventory/product/x%23a",
 ]) {
   test(`an encoded path trick never reaches a service: ${path}`, async () => {
     const res = await call("GET", path);
@@ -122,3 +122,28 @@ for (const path of ["i1/buy", "buy/batch", "i1/restore", "restore/batch"]) {
     assert.deepEqual(upstream, []);
   });
 }
+
+// inventory-service has sibling routes next to /:productId that only admins may
+// reach, through /api/admin/products/*.
+for (const word of ["moderation", "moderation?status=pending", "stats", "%6doderation", "st%61ts"]) {
+  test(`GET /api/products/${word} is not a product`, async () => {
+    assert.equal((await call("GET", `/api/products/${word}`)).status, 404);
+    assert.equal((await call("GET", `/api/products/${word}`, "u1")).status, 404);
+    assert.deepEqual(upstream, []);
+  });
+}
+
+test("a product page is still public", async () => {
+  const id = "01a21885-1964-7424-8ac3-0b03e71fe166";
+  assert.equal((await call("GET", `/api/products/${id}`)).status, 200);
+  assert.deepEqual(upstream, [`GET http://inventory/api/products/${id}`]);
+});
+
+test("the admin lists refuse a visitor and an ordinary user", async () => {
+  for (const path of ["/api/admin/products/moderation", "/api/admin/products/stats"]) {
+    assert.equal((await call("GET", path)).status, 401);
+    const res = await call("GET", path, "u1");
+    assert.ok([401, 403].includes(res.status), `${path}: ${res.status}`);
+    assert.ok(!upstream.some((u) => u.includes("/api/products/")), "must not reach inventory-service");
+  }
+});
