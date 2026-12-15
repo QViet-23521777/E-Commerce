@@ -134,13 +134,10 @@ export const fe = {
   ...(await import(pathToFileURL(path.join(FE, "lib/recommendations.ts")).href)),
 };
 
-/** What payment-service sends after a paid order, then what checkout does.
- *  Takes catalogue product ids; payment sends the LISTING id (inventories.id),
- *  because that is what its order items call `productId`. */
+/** What payment-service sends after a paid order (catalogue product ids),
+ *  then what checkout does. */
 export const purchase = async (userId, ...productIds) => {
-  const listing = new Map(sql("inventory", `select distinct on (product_id) product_id, id from inventories
-    where product_id in (${productIds.map((p) => `'${p}'`).join(",")}) order by product_id, id;`));
-  for (const productId of productIds.map((p) => listing.get(p))) {
+  for (const productId of productIds) {
     const r = await realFetch(`${ACTIVITY}/api/activities`, {
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ userId, activity: "buy", productId }),

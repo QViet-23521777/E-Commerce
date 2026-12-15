@@ -82,27 +82,30 @@ const ACTIVITY_SERVICE_URL =
 const createOrderId = (): string => crypto.randomUUID();
 const createRequestId = (): string => crypto.randomUUID();
 
+// Order items call the LISTING id `productId`; browsing history and the
+// recommendations speak catalogue ids, so that is what gets recorded.
 const recordBuyActivities = async (
   userId: string,
-  items: { productId: string; quantity: number }[],
+  items: { catalogProductId?: string | null }[],
 ) => {
+  const productIds = items.flatMap((item) => item.catalogProductId || []);
   try {
     await Promise.all(
-      items.map((item) =>
+      productIds.map((productId) =>
         fetch(`${ACTIVITY_SERVICE_URL}/api/activities`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             userId,
             activity: "buy",
-            productId: item.productId,
+            productId,
           }),
         }),
       ),
     );
     console.log("[recordBuyActivities] recorded", {
       userId,
-      count: items.length,
+      count: productIds.length,
     });
   } catch (err) {
     // Không throw — activity là non-critical

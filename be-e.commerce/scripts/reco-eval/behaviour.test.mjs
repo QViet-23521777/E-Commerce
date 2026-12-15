@@ -54,7 +54,7 @@ test("recommendations follow the viewed category", async () => {
   assert.deepEqual(typesOf(recs), ["Kitchenware"]);
 });
 
-knownDefect("a purchased product is not recommended again", async () => {
+test("a purchased product is not recommended again", async () => {
   signIn("basic-3");
   const [bought] = of("Decor"); // first by id = first in the category list
   await view(of("Decor")[30].id);
@@ -63,7 +63,7 @@ knownDefect("a purchased product is not recommended again", async () => {
   assert.ok(!ids(await fe.fetchRecommendedForYou("basic-3", 12)).includes(bought.id));
 });
 
-knownDefect("also bought: ranked by co-purchase, without the product itself", async () => {
+test("also bought: ranked by co-purchase, without the product itself", async () => {
   const [x, y, z] = of("Electronics").slice(60);
   for (const [user, ...bag] of [["co-1", x, y, z], ["co-2", x, y]]) {
     signIn(user);

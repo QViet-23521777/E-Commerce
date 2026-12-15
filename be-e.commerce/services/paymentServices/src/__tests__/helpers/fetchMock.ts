@@ -35,6 +35,8 @@ export const mockInventory = (opts: MockInventoryOptions) => {
   const stock: Record<string, number> = {};
   for (const [id, inv] of Object.entries(opts.inventories)) stock[id] = inv.quantity;
   const calls = { buy: 0, restore: 0, activity: 0 };
+  // Bodies of POST /api/activities, in arrival order.
+  const activities: unknown[] = [];
   const inits: { buy: RequestInit[]; restore: RequestInit[] } = { buy: [], restore: [] };
 
   // Barrier: queue of release callbacks per kind, plus a serial chain.
@@ -80,6 +82,7 @@ export const mockInventory = (opts: MockInventoryOptions) => {
 
     if (path === "/api/activities" && method === "POST") {
       calls.activity++;
+      activities.push(body);
       return reply(200, { success: true });
     }
     if (path === "/api/inventory/buy/batch" && method === "POST") {
@@ -123,5 +126,5 @@ export const mockInventory = (opts: MockInventoryOptions) => {
   };
 
   const handle = mock.method(globalThis, "fetch", fake as typeof fetch);
-  return { calls, stock, inits, restore: () => handle.mock.restore() };
+  return { calls, stock, inits, activities, restore: () => handle.mock.restore() };
 };

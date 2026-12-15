@@ -128,3 +128,18 @@ test("order lines carry the sale price the storefront charged", async () => {
   assert.equal(res.items[0].totalPrice, 107775770);
   assert.equal(res.amount, 107775770, "without a client amount the charge is the sale subtotal");
 });
+
+test("a purchase is recorded with the catalogue product id, not the listing id", async () => {
+  inv = mockInventory({ inventories: { inv1: { price: 50000, name: "Cup", sellerId: "s1", quantity: 10, catalogId: "prod1" } } });
+  await creditWallet("u1", 200000);
+  await checkoutWithWallet("u1", twoCups);
+  assert.deepEqual(inv.activities, [{ userId: "u1", activity: "buy", productId: "prod1" }]);
+});
+
+test("an item without a catalogue id is sold but not recorded as activity", async () => {
+  inv = mockInventory({ inventories: { inv1: { price: 50000, name: "Cup", sellerId: "s1", quantity: 10, catalogId: "" } } });
+  await creditWallet("u1", 200000);
+  const res: any = await checkoutWithWallet("u1", twoCups);
+  assert.equal(res.status, "paid");
+  assert.deepEqual(inv.activities, []);
+});
