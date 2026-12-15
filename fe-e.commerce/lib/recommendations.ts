@@ -42,7 +42,7 @@ export async function fetchAlsoBought(productId: string, limit = 8): Promise<UIP
   try {
     const res = await apiRequest<{ data?: BackendProduct[] }>(
       `/api/recommendations/also-bought/${encodeURIComponent(productId)}?limit=${limit}`,
-      { method: "GET" },
+      { method: "GET", redirectOn401: false },
     );
     return (res.data ?? []).map(toUIProduct);
   } catch {

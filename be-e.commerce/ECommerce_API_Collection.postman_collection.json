@@ -1153,34 +1153,6 @@
                                                   }
                                   },
                                   {
-                                      "name":  "Buy Product (Single)",
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Content-Type",
-                                                                         "value":  "application/json"
-                                                                     }
-                                                                 ],
-                                                      "url":  {
-                                                                  "raw":  "{{base_url}}/api/inventory/{{inventory_id}}/buy",
-                                                                  "host":  [
-                                                                               "{{base_url}}"
-                                                                           ],
-                                                                  "path":  [
-                                                                               "api",
-                                                                               "inventory",
-                                                                               "{{inventory_id}}",
-                                                                               "buy"
-                                                                           ]
-                                                              },
-                                                      "body":  {
-                                                                   "mode":  "raw",
-                                                                   "raw":  "{\n  \"quantity\": 1\n}"
-                                                               }
-                                                  }
-                                  },
-                                  {
                                       "name":  "Check Inventory (Batch)",
                                       "request":  {
                                                       "method":  "POST",
@@ -1199,90 +1171,6 @@
                                                                                "api",
                                                                                "inventory",
                                                                                "check"
-                                                                           ]
-                                                              },
-                                                      "body":  {
-                                                                   "mode":  "raw",
-                                                                   "raw":  "{\n  \"items\": [\n    { \"inventoryId\": \"{{inventory_id}}\", \"quantity\": 1 }\n  ]\n}"
-                                                               }
-                                                  }
-                                  },
-                                  {
-                                      "name":  "Buy Product (Batch)",
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Content-Type",
-                                                                         "value":  "application/json"
-                                                                     }
-                                                                 ],
-                                                      "url":  {
-                                                                  "raw":  "{{base_url}}/api/inventory/buy/batch",
-                                                                  "host":  [
-                                                                               "{{base_url}}"
-                                                                           ],
-                                                                  "path":  [
-                                                                               "api",
-                                                                               "inventory",
-                                                                               "buy",
-                                                                               "batch"
-                                                                           ]
-                                                              },
-                                                      "body":  {
-                                                                   "mode":  "raw",
-                                                                   "raw":  "{\n  \"items\": [\n    { \"inventoryId\": \"{{inventory_id}}\", \"quantity\": 1 }\n  ]\n}"
-                                                               }
-                                                  }
-                                  },
-                                  {
-                                      "name":  "Restore Inventory (Single)",
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Content-Type",
-                                                                         "value":  "application/json"
-                                                                     }
-                                                                 ],
-                                                      "url":  {
-                                                                  "raw":  "{{base_url}}/api/inventory/{{inventory_id}}/restore",
-                                                                  "host":  [
-                                                                               "{{base_url}}"
-                                                                           ],
-                                                                  "path":  [
-                                                                               "api",
-                                                                               "inventory",
-                                                                               "{{inventory_id}}",
-                                                                               "restore"
-                                                                           ]
-                                                              },
-                                                      "body":  {
-                                                                   "mode":  "raw",
-                                                                   "raw":  "{\n  \"quantity\": 1\n}"
-                                                               }
-                                                  }
-                                  },
-                                  {
-                                      "name":  "Restore Inventory (Batch)",
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Content-Type",
-                                                                         "value":  "application/json"
-                                                                     }
-                                                                 ],
-                                                      "url":  {
-                                                                  "raw":  "{{base_url}}/api/inventory/restore/batch",
-                                                                  "host":  [
-                                                                               "{{base_url}}"
-                                                                           ],
-                                                                  "path":  [
-                                                                               "api",
-                                                                               "inventory",
-                                                                               "restore",
-                                                                               "batch"
                                                                            ]
                                                               },
                                                       "body":  {

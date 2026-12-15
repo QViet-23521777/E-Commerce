@@ -189,3 +189,16 @@ test("tracking with an expired session does not interrupt the visitor", async ()
   await fe.trackActivity("search", { keyword: "iphone" });
   assert.equal(window.location.href, "/search");
 });
+
+test("a refused also-bought rail does not send a guest to the login page", async () => {
+  setToken(null);
+  window.location.href = "/products/p1";
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ success: false }, { status: 401 }); // secrets that do not match
+  try {
+    assert.deepEqual(await fe.fetchAlsoBought("p1"), []);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.equal(window.location.href, "/products/p1");
+});

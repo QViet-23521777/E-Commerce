@@ -113,3 +113,12 @@ for (const path of ["purchases", "sale", "point", "type/Electronics", "list-type
     assert.deepEqual(upstream, [`GET http://inventory${url}`]);
   });
 }
+
+// Stock and units sold change only through an order: payment-service calls
+// inventory-service directly.
+for (const path of ["i1/buy", "buy/batch", "i1/restore", "restore/batch"]) {
+  test(`POST /api/inventory/${path} is not reachable from outside`, async () => {
+    assert.equal((await call("POST", `/api/inventory/${path}`, "u1", { quantity: 1 })).status, 404);
+    assert.deepEqual(upstream, []);
+  });
+}

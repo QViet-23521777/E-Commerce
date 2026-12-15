@@ -37,26 +37,10 @@ router.put("/:inventoryId/quantity", authenticate, (c) => {
   return Request(c, `${BASE}/api/inventory/${inventoryId}/quantity`, "PUT");
 });
 
-router.post("/:inventoryId/buy", authenticate, (c) => {
-  const inventoryId = c.req.param("inventoryId");
-  return Request(c, `${BASE}/api/inventory/${inventoryId}/buy`, "POST");
-});
-
-router.post("/buy/batch", injectInternalSecret, (c) =>
-  Request(c, `${BASE}/api/inventory/buy/batch`, "POST"),
-);
-
+// No buy or restore routes: only payment-service may move stock, and it calls
+// inventory-service directly.
 router.post("/check", injectInternalSecret, (c) =>
   Request(c, `${BASE}/api/inventory/check`, "POST"),
-);
-
-router.post("/:inventoryId/restore", injectInternalSecret, (c) => {
-  const inventoryId = c.req.param("inventoryId");
-  return Request(c, `${BASE}/api/inventory/${inventoryId}/restore`, "POST");
-});
-
-router.post("/restore/batch", injectInternalSecret, (c) =>
-  Request(c, `${BASE}/api/inventory/restore/batch`, "POST"),
 );
 
 router.delete("/:inventoryId", authenticate, (c) => {
