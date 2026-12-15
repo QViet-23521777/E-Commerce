@@ -18,8 +18,6 @@ const INT4_MAX = 2147483647;
 const INT4_MIN = -2147483648;
 /** VND amount for a bigint column (B7): whole, 0 … MAX_SAFE_INTEGER. */
 const money = (v: unknown) => Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Math.round(Number(v) || 0)));
-/** A whole number that fits an integer column. */
-const int4 = (v: unknown) => Math.min(INT4_MAX, Math.max(INT4_MIN, Math.trunc(Number(v) || 0)));
 /** NUL bytes can't be stored in text: drop them from free text the user wrote. */
 const stripNul = (v: unknown) => String(v ?? "").replace(/\u0000/g, "");
 /** Equality on a text column; a NUL-containing value can't match any row. */
@@ -60,8 +58,9 @@ const uploadToCloudinary = (fileBuffer: Buffer) =>
     stream.end(fileBuffer);
   });
 
-// numPurchases is not a parameter: it starts at 0 and only orders change it
-// (addSold in inventory.services), or a seller could fake a best-seller rank.
+// numPurchases and point are not parameters, or a seller could fake a rank:
+// both start at 0, and only orders change numPurchases (addSold in
+// inventory.services). Points a buyer earns come from the amount paid.
 export const createProduct = async (
   name: string,
   description: string,
@@ -70,7 +69,6 @@ export const createProduct = async (
   // URL (→ stored verbatim). When neither is usable, a placeholder is used.
   image: { fileBuffer?: Buffer; imageUrl?: string },
   type: string,
-  point: number = 0,
   sale?: number,
 ) => {
   let imageUrl: string;
@@ -107,7 +105,6 @@ export const createProduct = async (
         price: money(price),
         imageUrl,
         type,
-        point: int4(point),
         ...(sale !== undefined && { sale: Number(sale) || 0 }),
       })
       .returning();

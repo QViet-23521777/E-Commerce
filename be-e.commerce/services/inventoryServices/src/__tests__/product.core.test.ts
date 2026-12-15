@@ -25,11 +25,11 @@ after(() => redisService.disconnect());
 const OLD_ID = "65f0a1b2c3d4e5f6a7b8c9d0";
 
 test("createProduct normalizes and rounds", async () => {
-  const p: any = await createProduct("Điện Thoại", "d", 1000.6, { imageUrl: " https://x/a.png " }, "Electronics", 2.7, 5);
+  const p: any = await createProduct("Điện Thoại", "d", 1000.6, { imageUrl: " https://x/a.png " }, "Electronics", 5);
   // NFD does not split "Đ" — kept exactly as the Mongo version did.
   assert.equal(p.normalize, "đien thoai");
   assert.equal(p.price, 1001);
-  assert.equal(p.point, 2);
+  assert.equal(p.point, 0);
   assert.equal(p.sale, 5);
   assert.equal(p.numPurchases, 0);
   assert.equal(p.imageUrl, "https://x/a.png");

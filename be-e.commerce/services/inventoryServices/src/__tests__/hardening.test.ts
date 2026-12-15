@@ -78,9 +78,8 @@ test("out-of-range numbers are clamped or ignored, not 500", async () => {
   assert.equal(((await getTopProductPurchases(5, 1e20, p.id)) as any).items.length, 1);
   assert.equal(((await getTopPoint(5, 1e12, p.id)) as any).items.length, 1);
 
-  const big: any = await createProduct("Big", "d", 1e20, { imageUrl: "https://x/a.png" }, "Decor", 1e12);
+  const big: any = await createProduct("Big", "d", 1e20, { imageUrl: "https://x/a.png" }, "Decor");
   assert.equal(big.price, Number.MAX_SAFE_INTEGER);
-  assert.equal(big.point, 2147483647);
 });
 
 test("NUL bytes in lookups match nothing instead of failing", async () => {
