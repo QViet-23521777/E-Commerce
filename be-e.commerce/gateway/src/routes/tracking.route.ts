@@ -7,7 +7,8 @@ import {
 import { ipWhitelist } from "../middleware/ip.whitelist";
 import { Request } from "../utils/proxy";
 
-// Exactly the browser-facing tracking routes, each declared explicitly.
+// Exactly the buyer and admin tracking routes, each declared explicitly. What
+// hub workers and shippers use is in staff.route.ts.
 // tracking-service also serves /internal/* (shipment cancel); there is
 // deliberately no catch-all here so that surface is never reachable.
 const router = new Hono();
@@ -17,9 +18,9 @@ const base = () => `${process.env.TRACKING_SERVICE_URL}/api/tracking`;
 // Path params are decoded by Hono; re-encode so a value like "..%2Finternal"
 // cannot change the upstream path.
 const SAFE_ID = /^[A-Za-z0-9_-]{1,128}$/;
-const param = (c: { req: { param: (k: string) => string } }, k: string) =>
+export const param = (c: { req: { param: (k: string) => string } }, k: string) =>
   encodeURIComponent(c.req.param(k));
-const validId = (k: string) => async (c: any, next: any) =>
+export const validId = (k: string) => async (c: any, next: any) =>
   SAFE_ID.test(c.req.param(k))
     ? next()
     : c.json({ success: false, message: "Not found" }, 404);
@@ -33,14 +34,6 @@ const adminChain = [
 
 router.get("/orders/:orderId", authenticate, validId("orderId"), (c) =>
   Request(c, `${base()}/orders/${param(c, "orderId")}`, "GET"),
-);
-
-router.get("/hub/me", authenticate, (c) =>
-  Request(c, `${base()}/hub/me`, "GET"),
-);
-
-router.post("/hub/scan", authenticate, (c) =>
-  Request(c, `${base()}/hub/scan`, "POST"),
 );
 
 router.get("/admin/hubs", ...adminChain, (c) =>
@@ -57,24 +50,6 @@ router.put("/admin/hub-staff/:userId", ...adminChain, validId("userId"), (c) =>
 
 router.delete("/admin/hub-staff/:userId", ...adminChain, validId("userId"), (c) =>
   Request(c, `${base()}/admin/hub-staff/${param(c, "userId")}`, "DELETE"),
-);
-
-router.get("/shipper/me", authenticate, (c) =>
-  Request(c, `${base()}/shipper/me`, "GET"),
-);
-
-router.post(
-  "/shipper/orders/:orderId/location",
-  authenticate,
-  validId("orderId"),
-  (c) => Request(c, `${base()}/shipper/orders/${param(c, "orderId")}/location`, "POST"),
-);
-
-router.post(
-  "/shipper/orders/:orderId/complete",
-  authenticate,
-  validId("orderId"),
-  (c) => Request(c, `${base()}/shipper/orders/${param(c, "orderId")}/complete`, "POST"),
 );
 
 router.put("/admin/shippers/:userId", ...adminChain, validId("userId"), (c) =>

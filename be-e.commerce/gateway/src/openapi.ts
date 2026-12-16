@@ -17,6 +17,8 @@ export const openapiSpec = {
     { name: "Inventory" },
     { name: "Sellers" },
     { name: "Permissions" },
+    { name: "Hub", description: "Hub workers only (role hub_staff)" },
+    { name: "Shipper", description: "Shippers only (role shipper)" },
   ],
   components: {
     securitySchemes: {
@@ -98,6 +100,45 @@ export const openapiSpec = {
         required: ["refreshToken"],
         properties: {
           refreshToken: { type: "string" },
+        },
+      },
+      StaffChangePasswordRequest: {
+        type: "object",
+        required: ["oldPassword", "newPassword"],
+        properties: {
+          oldPassword: { type: "string", example: "Staff123!" },
+          newPassword: { type: "string", minLength: 8, example: "Moi12345!" },
+        },
+      },
+      HubScanRequest: {
+        type: "object",
+        required: ["orderId", "type"],
+        properties: {
+          orderId: { type: "string" },
+          type: {
+            type: "string",
+            enum: ["picked_up", "arrived_hub", "departed_hub", "customs_cleared", "out_for_delivery", "delivered", "failed_attempt"],
+            example: "picked_up",
+          },
+          shipperId: { type: "string", description: "Who delivers it; used with out_for_delivery" },
+          note: { type: "string" },
+        },
+      },
+      ShipperLocationRequest: {
+        type: "object",
+        required: ["lat", "lng"],
+        properties: {
+          lat: { type: "number", example: 10.7336 },
+          lng: { type: "number", example: 106.7218 },
+          accuracy: { type: "number", description: "Metres", example: 12 },
+        },
+      },
+      ShipperCompleteRequest: {
+        type: "object",
+        required: ["result"],
+        properties: {
+          result: { type: "string", enum: ["delivered", "failed"], example: "delivered" },
+          note: { type: "string" },
         },
       },
       SendResetPasswordEmailRequest: {
@@ -1153,6 +1194,203 @@ export const openapiSpec = {
         responses: {
           "200": { description: "OK" },
           "401": { description: "Unauthorized" },
+        },
+      },
+    },
+    "/api/hub/login": {
+      post: {
+        tags: ["Hub"],
+        summary: "Sign in as a hub worker (no OTP); returns data and tokens",
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/LoginRequest" } } },
+        },
+        responses: {
+          "200": { description: "OK" },
+          "401": { description: "INVALID_CREDENTIALS" },
+          "403": { description: "WRONG_PORTAL or ACCOUNT_DISABLED" },
+          "429": { description: "Too many failed attempts" },
+        },
+      },
+    },
+    "/api/hub/refresh-token": {
+      post: {
+        tags: ["Hub"],
+        summary: "New access token",
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/RefreshTokenRequest" } } },
+        },
+        responses: {
+          "200": { description: "OK" },
+          "401": { description: "INVALID_TOKEN or TOKEN_EXPIRED" },
+          "403": { description: "WRONG_PORTAL or ACCOUNT_DISABLED" },
+        },
+      },
+    },
+    "/api/hub/logout": {
+      post: {
+        tags: ["Hub"],
+        summary: "Cancel the refresh token",
+        security: [{ BearerAuth: [] }],
+        responses: {
+          "200": { description: "OK" },
+          "401": { description: "Unauthorized" },
+          "403": { description: "Token of another role" },
+        },
+      },
+    },
+    "/api/hub/change-password": {
+      post: {
+        tags: ["Hub"],
+        summary: "Change own password",
+        security: [{ BearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/StaffChangePasswordRequest" } } },
+        },
+        responses: {
+          "200": { description: "OK" },
+          "400": { description: "OLD_PASSWORD_INCORRECT, PASSWORD_SAME_AS_OLD or too short" },
+          "401": { description: "Unauthorized" },
+          "403": { description: "Token of another role" },
+        },
+      },
+    },
+    "/api/hub/me": {
+      get: {
+        tags: ["Hub"],
+        summary: "My hub and the orders it can scan",
+        security: [{ BearerAuth: [] }],
+        responses: {
+          "200": { description: "OK" },
+          "401": { description: "Unauthorized" },
+          "403": { description: "Token of another role" },
+        },
+      },
+    },
+    "/api/hub/scan": {
+      post: {
+        tags: ["Hub"],
+        summary: "Scan an order at my hub",
+        security: [{ BearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/HubScanRequest" } } },
+        },
+        responses: {
+          "200": { description: "OK" },
+          "400": { description: "Invalid scan data" },
+          "401": { description: "Unauthorized" },
+          "403": { description: "Token of another role" },
+        },
+      },
+    },
+    "/api/shipper/login": {
+      post: {
+        tags: ["Shipper"],
+        summary: "Sign in as a shipper (no OTP); returns data and tokens",
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/LoginRequest" } } },
+        },
+        responses: {
+          "200": { description: "OK" },
+          "401": { description: "INVALID_CREDENTIALS" },
+          "403": { description: "WRONG_PORTAL or ACCOUNT_DISABLED" },
+          "429": { description: "Too many failed attempts" },
+        },
+      },
+    },
+    "/api/shipper/refresh-token": {
+      post: {
+        tags: ["Shipper"],
+        summary: "New access token",
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/RefreshTokenRequest" } } },
+        },
+        responses: {
+          "200": { description: "OK" },
+          "401": { description: "INVALID_TOKEN or TOKEN_EXPIRED" },
+          "403": { description: "WRONG_PORTAL or ACCOUNT_DISABLED" },
+        },
+      },
+    },
+    "/api/shipper/logout": {
+      post: {
+        tags: ["Shipper"],
+        summary: "Cancel the refresh token",
+        security: [{ BearerAuth: [] }],
+        responses: {
+          "200": { description: "OK" },
+          "401": { description: "Unauthorized" },
+          "403": { description: "Token of another role" },
+        },
+      },
+    },
+    "/api/shipper/change-password": {
+      post: {
+        tags: ["Shipper"],
+        summary: "Change own password",
+        security: [{ BearerAuth: [] }],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/StaffChangePasswordRequest" } } },
+        },
+        responses: {
+          "200": { description: "OK" },
+          "400": { description: "OLD_PASSWORD_INCORRECT, PASSWORD_SAME_AS_OLD or too short" },
+          "401": { description: "Unauthorized" },
+          "403": { description: "Token of another role" },
+        },
+      },
+    },
+    "/api/shipper/me": {
+      get: {
+        tags: ["Shipper"],
+        summary: "My hub and the orders I am delivering",
+        security: [{ BearerAuth: [] }],
+        responses: {
+          "200": { description: "OK" },
+          "401": { description: "Unauthorized" },
+          "403": { description: "Token of another role" },
+        },
+      },
+    },
+    "/api/shipper/orders/{orderId}/location": {
+      post: {
+        tags: ["Shipper"],
+        summary: "Send my GPS position for an order",
+        security: [{ BearerAuth: [] }],
+        parameters: [{ name: "orderId", in: "path", required: true, schema: { type: "string" } }],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/ShipperLocationRequest" } } },
+        },
+        responses: {
+          "200": { description: "OK" },
+          "400": { description: "Invalid position" },
+          "401": { description: "Unauthorized" },
+          "403": { description: "Token of another role" },
+        },
+      },
+    },
+    "/api/shipper/orders/{orderId}/complete": {
+      post: {
+        tags: ["Shipper"],
+        summary: "Finish a delivery",
+        security: [{ BearerAuth: [] }],
+        parameters: [{ name: "orderId", in: "path", required: true, schema: { type: "string" } }],
+        requestBody: {
+          required: true,
+          content: { "application/json": { schema: { $ref: "#/components/schemas/ShipperCompleteRequest" } } },
+        },
+        responses: {
+          "200": { description: "OK" },
+          "400": { description: "Invalid result" },
+          "401": { description: "Unauthorized" },
+          "403": { description: "Token of another role" },
         },
       },
     },

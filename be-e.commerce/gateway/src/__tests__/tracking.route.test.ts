@@ -39,8 +39,6 @@ test("no bearer -> 401 on every tracking route, service untouched", async () => 
   try {
     for (const [m, p] of [
       ["GET", "/api/tracking/orders/x"],
-      ["GET", "/api/tracking/hub/me"],
-      ["POST", "/api/tracking/hub/scan"],
       ["GET", "/api/tracking/admin/hubs"],
       ["PUT", "/api/tracking/admin/hub-staff/u1"],
       ["DELETE", "/api/tracking/admin/hub-staff/u1"],
@@ -67,43 +65,6 @@ test("user token on GET /orders/:id reaches service with x-user-* headers", asyn
     assert.equal(s.calls[0].headers["x-user-id"], "user_1");
     assert.equal(s.calls[0].headers["x-user-role"], "user");
     assert.equal(s.calls[0].headers["x-internal-secret"], "internal_secret");
-  } finally {
-    s.restore();
-  }
-});
-
-test("forged x-user-* headers are replaced by the token's identity", async () => {
-  const s = setup("user");
-  try {
-    const res = await req("/api/tracking/hub/me", {
-      headers: {
-        Authorization: `Bearer ${s.token}`,
-        "x-user-id": "victim",
-        "x-user-role": "admin",
-      },
-    });
-    assert.equal(res.status, 200);
-    assert.equal(s.calls[0].url, "http://tracking-service/api/tracking/hub/me");
-    assert.equal(s.calls[0].headers["x-user-id"], "user_1");
-    assert.equal(s.calls[0].headers["x-user-role"], "user");
-  } finally {
-    s.restore();
-  }
-});
-
-test("POST /hub/scan forwards body", async () => {
-  const s = setup("user");
-  try {
-    const payload = JSON.stringify({ orderId: "o1", type: "arrived" });
-    const res = await req("/api/tracking/hub/scan", {
-      method: "POST",
-      headers: { Authorization: `Bearer ${s.token}`, "content-type": "application/json" },
-      body: payload,
-    });
-    assert.equal(res.status, 200);
-    assert.equal(s.calls[0].url, "http://tracking-service/api/tracking/hub/scan");
-    assert.equal(s.calls[0].method, "POST");
-    assert.equal(s.calls[0].body, payload);
   } finally {
     s.restore();
   }
@@ -187,13 +148,10 @@ test("internal and unlisted tracking paths never reach the service", async () =>
   }
 });
 
-test("no bearer -> 401 on the shipper, GPS and simulation routes", async () => {
+test("no bearer -> 401 on the admin shipper and simulation routes", async () => {
   const s = setup();
   try {
     for (const [m, p] of [
-      ["GET", "/api/tracking/shipper/me"],
-      ["POST", "/api/tracking/shipper/orders/o1/location"],
-      ["POST", "/api/tracking/shipper/orders/o1/complete"],
       ["PUT", "/api/tracking/admin/shippers/u1"],
       ["DELETE", "/api/tracking/admin/shippers/u1"],
       ["POST", "/api/tracking/admin/shipments/o1/simulate"],
@@ -238,35 +196,6 @@ test("admin token reaches the shipper and simulate routes", async () => {
         "POST http://tracking-service/api/tracking/admin/shipments/o1/simulate",
       ],
     );
-  } finally {
-    s.restore();
-  }
-});
-
-test("user token reaches shipper routes with x-user-id; traversal ids are 404", async () => {
-  const s = setup("user");
-  try {
-    const h = { Authorization: `Bearer ${s.token}`, "content-type": "application/json" };
-    assert.equal((await req("/api/tracking/shipper/me", { headers: h })).status, 200);
-    const body = JSON.stringify({ lat: 10.7, lng: 106.7 });
-    assert.equal((await req("/api/tracking/shipper/orders/o1/location", { method: "POST", headers: h, body })).status, 200);
-    assert.equal((await req("/api/tracking/shipper/orders/o1/complete", { method: "POST", headers: h, body: "{}" })).status, 200);
-    assert.deepEqual(
-      s.calls.map((c) => `${c.method} ${c.url}`),
-      [
-        "GET http://tracking-service/api/tracking/shipper/me",
-        "POST http://tracking-service/api/tracking/shipper/orders/o1/location",
-        "POST http://tracking-service/api/tracking/shipper/orders/o1/complete",
-      ],
-    );
-    assert.equal(s.calls[1].headers["x-user-id"], "user_1");
-    assert.equal(s.calls[1].body, body);
-    const n = s.calls.length;
-    for (const sub of ["location", "complete"]) {
-      const res = await req(`/api/tracking/shipper/orders/..%2Finternal/${sub}`, { method: "POST", headers: h, body: "{}" });
-      assert.equal(res.status, 404);
-    }
-    assert.equal(s.calls.length, n);
   } finally {
     s.restore();
   }

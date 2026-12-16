@@ -20,6 +20,7 @@ import chatRoutes from "./routes/chat.route";
 import cartRoutes from "./routes/cart.route";
 import supportRoutes from "./routes/support.route";
 import trackingRoutes from "./routes/tracking.route";
+import { hubRoutes, shipperRoutes } from "./routes/staff.route";
 import mediaRoutes from "./routes/media.route";
 import { openapiSpec } from "./openapi";
 import { swaggerHtml } from "./utils/swaggerHtml";
@@ -62,6 +63,8 @@ export const createApp = () => {
 
   app.use("/api/users/login", loginLimiter);
   app.use("/api/admin/login", loginLimiter);
+  app.use("/api/hub/login", loginLimiter);
+  app.use("/api/shipper/login", loginLimiter);
   app.use("/api/users/second-factor-auth", otpLimiter);
   app.use("/api/admin/second-factor-auth", otpLimiter);
   app.use("/api/users/verify-resetpassword", otpLimiter);
@@ -90,6 +93,8 @@ export const createApp = () => {
   app.route("/api/cart", cartRoutes);
   app.route("/api/support", supportRoutes);
   app.route("/api/tracking", trackingRoutes);
+  app.route("/api/hub", hubRoutes);
+  app.route("/api/shipper", shipperRoutes);
   app.route("/api/media", mediaRoutes);
 
   app.get("/openapi.json", (c) => c.json(openapiSpec));

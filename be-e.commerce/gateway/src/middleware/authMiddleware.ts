@@ -3,41 +3,66 @@ import { except } from "hono/combine";
 import { timingSafeEqual } from "crypto";
 import { JwtUtils } from "../utils/jwtUtils";
 
-export const authenticate = async (c: Context, next: Next) => {
-  try {
-    const authHeader = c.req.header("Authorization");
+/** Roles that may only use their own portal's API (see routes/staff.route.ts). */
+export type StaffRole = "hub_staff" | "shipper";
+const isStaff = (role: string) => role === "hub_staff" || role === "shipper";
 
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
-      return c.json(
-        {
-          success: false,
-          message: "Authorization header missing or malformed",
-        },
-        401,
+/**
+ * Accept a Bearer token whose role passes `allows`, and stamp the caller's
+ * identity on the request for the service behind.
+ */
+const authenticateAs =
+  (allows: (role: string) => boolean, refusal: string) =>
+  async (c: Context, next: Next) => {
+    try {
+      const authHeader = c.req.header("Authorization");
+
+      if (!authHeader || !authHeader.startsWith("Bearer ")) {
+        return c.json(
+          {
+            success: false,
+            message: "Authorization header missing or malformed",
+          },
+          401,
+        );
+      }
+
+      const token = authHeader.substring(7);
+      const decoded = JwtUtils.verifyToken(token, process.env.JWT_SECRET!);
+      const role = decoded.role ?? "user";
+
+      if (!allows(role)) {
+        return c.json({ success: false, message: refusal }, 403);
+      }
+
+      c.set("userId", decoded.userId);
+      c.set("userEmail", decoded.email);
+      c.set("userRole", role);
+
+      c.req.raw.headers.set("x-user-id", decoded.userId);
+      c.req.raw.headers.set("x-user-email", decoded.email);
+      c.req.raw.headers.set("x-user-role", role);
+      c.req.raw.headers.set("x-internal-secret", process.env.INTERNAL_SECRET!);
+
+      await next();
+    } catch (error) {
+      console.error(
+        "[auth] token verification failed:",
+        error instanceof Error ? error.message : "unknown error",
       );
+      return c.json({ success: false, message: "Authentication failed" }, 401);
     }
+  };
 
-    const token = authHeader.substring(7);
-    const decoded = JwtUtils.verifyToken(token, process.env.JWT_SECRET!);
+/** Buyers, sellers and admins. Staff tokens are refused on every such route. */
+export const authenticate = authenticateAs(
+  (role) => !isStaff(role),
+  "Staff accounts cannot use this API",
+);
 
-    c.set("userId", decoded.userId);
-    c.set("userEmail", decoded.email);
-    c.set("userRole", decoded.role ?? "user");
-
-    c.req.raw.headers.set("x-user-id", decoded.userId);
-    c.req.raw.headers.set("x-user-email", decoded.email);
-    c.req.raw.headers.set("x-user-role", decoded.role ?? "user");
-    c.req.raw.headers.set("x-internal-secret", process.env.INTERNAL_SECRET!);
-
-    await next();
-  } catch (error) {
-    console.error(
-      "[auth] token verification failed:",
-      error instanceof Error ? error.message : "unknown error",
-    );
-    return c.json({ success: false, message: "Authentication failed" }, 401);
-  }
-};
+/** One staff portal: only tokens carrying exactly `role`. */
+export const authenticateStaff = (role: StaffRole) =>
+  authenticateAs((r) => r === role, "Forbidden: this account does not belong to this portal");
 
 const forbidden = (c: Context) =>
   c.json({ success: false, message: "Forbidden: not your account" }, 403);
