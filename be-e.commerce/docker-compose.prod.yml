@@ -8,7 +8,7 @@
 #   - publishes only the gateway, on 127.0.0.1 so a reverse proxy (Caddy/Nginx)
 #     on the host fronts it; Postgres, Redis, Kafka and the services stay on
 #     the internal network
-#   - reads the Postgres password from .env (see .env.example)
+#   - reads the Postgres password and the LiveKit secret from .env (see .env.example)
 #   - restarts containers unless stopped, health-checks every service, caps log size
 #
 # Postgres reads POSTGRES_PASSWORD only when it initialises an empty pg-data volume.
@@ -152,6 +152,19 @@ services:
     healthcheck:
       <<: *health
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3012/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+    environment:
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET in be-e.commerce/.env}
+
+  # Only this machine: LiveKit announces 127.0.0.1 anyway, so no other device can use these ports.
+  livekit:
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      LIVEKIT_KEYS: "devkey: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET in be-e.commerce/.env}"
+    ports: !override
+      - "127.0.0.1:7880:7880"
+      - "127.0.0.1:7881:7881"
+      - "127.0.0.1:7882:7882/udp"
 
   realtime-service:
     <<: *app

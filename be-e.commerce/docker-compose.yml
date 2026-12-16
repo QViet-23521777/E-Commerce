@@ -148,6 +148,8 @@ services:
       PROMOTION_SERVICE_URL: http://promotion-service:3006
       LIVEKIT_URL: ${LIVEKIT_URL:-ws://localhost:7880}
       LIVEKIT_API_URL: ${LIVEKIT_API_URL:-http://livekit:7880}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-devkey}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-secret}
     depends_on:
       postgres:
         condition: service_healthy
@@ -168,6 +170,9 @@ services:
     image: livekit/livekit-server:v1.13.11
     container_name: ecommerce-livekit
     command: --config /etc/livekit.yaml --dev --bind 0.0.0.0 --node-ip 127.0.0.1
+    environment:
+      # "devkey" is only a name (livekit.yaml signs its webhook with it); the secret is what matters.
+      LIVEKIT_KEYS: "devkey: ${LIVEKIT_API_SECRET:-secret}"
     ports:
       - "7880:7880"
       - "7881:7881"

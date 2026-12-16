@@ -6,6 +6,7 @@ import {
   LayoutDashboard,
   Users,
   FolderTree,
+  KeyRound,
   MessageSquare,
   Package,
   ShieldCheck,
@@ -32,6 +33,7 @@ const NAV = [
   { href: "/admin/products", label: "Product Moderation", icon: Package },
   { href: "/admin/tracking", label: "Tracking", icon: Truck },
   { href: "/admin/reviews", label: "Review Moderation", icon: Star },
+  { href: "/admin/password", label: "Change Password", icon: KeyRound },
 ];
 
 /** Live counts shown next to a nav item; a missing or zero count shows nothing. */

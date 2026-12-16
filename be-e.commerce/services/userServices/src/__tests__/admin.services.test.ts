@@ -20,6 +20,7 @@ import {
   verifyAdmin,
 } from "../services/admin.services";
 import { staffLogin } from "../services/staff.services";
+import { changeShopperPassword, loginUser, setRessetPasswordToken } from "../services/userServices";
 
 before(setupTestDb);
 beforeEach(async () => {
@@ -144,6 +145,40 @@ test("adminSecondFactorAuth locks the OTP after five wrong guesses until the nex
   const again = await adminLogin("guess@x.com", "Adm1n!pass");
   const ok = await adminSecondFactorAuth(admin.id, again.otp!);
   assert.ok(ok.tokens.accessToken);
+});
+
+// Admin passwords were stored with bcrypt, changed ones with argon2: both must open the admin sign-in.
+test("an admin changes their password and signs in with the new one", async () => {
+  const admin = await makeUser("admin", "change@x.com");
+  await assert.rejects(changeShopperPassword(admin.id, "wrong", "N3wAdm1n!"), {
+    message: "OLD_PASSWORD_INCORRECT",
+  });
+  await assert.rejects(changeShopperPassword(admin.id, "Adm1n!pass", "Adm1n!pass"), {
+    message: "PASSWORD_SAME_AS_OLD",
+  });
+
+  await changeShopperPassword(admin.id, "Adm1n!pass", "N3wAdm1n!");
+  await assert.rejects(adminLogin("change@x.com", "Adm1n!pass"), { message: "INVALID_CREDENTIALS" });
+  const { otp, tokens } = await adminLogin("change@x.com", "N3wAdm1n!");
+  assert.match(otp!, /^\d{6}$/);
+  assert.equal(tokens, null);
+
+  // And once more, now from an argon2 password.
+  await changeShopperPassword(admin.id, "N3wAdm1n!", "Th1rd!pass");
+  assert.ok((await adminLogin("change@x.com", "Th1rd!pass")).otp);
+});
+
+test("the buyer sign-in and password reset stay closed to admins", async () => {
+  await makeUser("admin", "shop@x.com", { twoFactorEnabled: false });
+  await assert.rejects(loginUser({ email: "shop@x.com", password: "Adm1n!pass" }), { message: "ADMIN_ACCOUNT" });
+  await assert.rejects(loginUser({ email: "shop@x.com", password: "wrong" }), { message: "INVALID_CREDENTIALS" });
+  await assert.rejects(setRessetPasswordToken("shop@x.com"), { message: "ADMIN_ACCOUNT" });
+});
+
+test("an account with a disabled password cannot sign in anywhere", async () => {
+  await makeUser("admin", "off@x.com", { password: "!disabled" });
+  await assert.rejects(adminLogin("off@x.com", "!disabled"), { message: "INVALID_CREDENTIALS" });
+  await assert.rejects(loginUser({ email: "off@x.com", password: "!disabled" }), { message: "INVALID_CREDENTIALS" });
 });
 
 test("ban and unban", async () => {
