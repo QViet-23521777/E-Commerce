@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { Eye, EyeOff } from "lucide-react";
-import { PORTAL_NAME } from "@/components/StaffHeader";
+import { PORTAL_ACCENT, PORTAL_NAME, PortalEyebrow } from "@/components/StaffHeader";
 import { apiRequest } from "@/lib/api";
 import { saveTokens, type StaffPortal } from "@/lib/auth";
 
@@ -52,9 +52,9 @@ export default function StaffLogin({ portal }: { portal: StaffPortal }) {
   return (
     <main className="min-h-[calc(100vh-4rem)] bg-background flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-[440px] bg-surface-container-lowest border-2 border-deep-navy rounded-2xl overflow-hidden">
-        <div className="h-1 bg-primary-container w-full" />
+        <div className={`h-1 w-full ${PORTAL_ACCENT[portal].bar}`} />
         <div className="px-8 py-10">
-          <p className="text-label-caps text-primary mb-2">{PORTAL_NAME[portal]}</p>
+          <PortalEyebrow portal={portal}>{PORTAL_NAME[portal]}</PortalEyebrow>
           <h1 className="text-[2rem] font-bold leading-tight tracking-tight text-deep-navy mb-2">Đăng nhập</h1>
           <p className="text-sm text-on-surface-variant mb-8">Dùng tài khoản nhân sự do admin cấp.</p>
 
@@ -80,7 +80,7 @@ export default function StaffLogin({ portal }: { portal: StaffPortal }) {
                 </label>
                 <Link
                   href={`/forgot-password?portal=${portal}`}
-                  className="text-xs font-semibold text-primary hover:underline underline-offset-2 mb-2"
+                  className={`text-xs font-semibold hover:underline underline-offset-2 mb-2 ${PORTAL_ACCENT[portal].text}`}
                 >
                   Quên mật khẩu?
                 </Link>

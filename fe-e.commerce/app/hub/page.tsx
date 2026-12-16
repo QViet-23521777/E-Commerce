@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Warehouse, AlertCircle, Search, CheckCircle2, User, Truck } from "lucide-react";
+import { PortalEyebrow } from "@/components/StaffHeader";
 import { isLoggedIn } from "@/lib/auth";
 import { shipperLabel, type ShipperProfile } from "@/lib/staff";
 import { commonActions, filterHubShipments, shortOrderId, statusCounts } from "@/lib/hubList";
@@ -222,7 +223,7 @@ export default function HubPage() {
   return (
     <div className="min-h-screen bg-background">
       <div className="max-w-[960px] mx-auto px-4 sm:px-10 py-12 pb-32">
-        <p className="text-label-caps text-primary mb-1">Nhân viên kho</p>
+        <PortalEyebrow portal="hub">Nhân viên kho</PortalEyebrow>
         <div className="flex flex-wrap items-end justify-between gap-3 mb-8">
           <h1 className="text-display-lg-mobile text-on-surface">{data.hub.name}</h1>
           <p className="text-sm text-on-surface-variant">

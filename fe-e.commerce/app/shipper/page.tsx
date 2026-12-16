@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Bike, AlertCircle, WifiOff, MapPin } from "lucide-react";
+import { PortalEyebrow } from "@/components/StaffHeader";
 import { isLoggedIn } from "@/lib/auth";
 import {
   completeJob,
@@ -234,7 +235,7 @@ export default function ShipperPage() {
   return (
     <div className="min-h-screen bg-background">
       <div className="max-w-[1200px] mx-auto px-4 sm:px-10 py-10">
-        <p className="text-label-caps text-primary mb-1">Shipper</p>
+        <PortalEyebrow portal="shipper">Shipper</PortalEyebrow>
         <h1 className="text-display-lg-mobile text-on-surface mb-6">Giao hàng</h1>
 
         {gpsLost && (
