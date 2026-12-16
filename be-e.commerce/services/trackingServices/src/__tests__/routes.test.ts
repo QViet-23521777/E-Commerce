@@ -5,8 +5,9 @@ import { getDb } from "../db/client";
 import { seedHubs } from "../db/seed";
 import { setupTestDb, resetTables, teardownTestDb } from "./helpers/db";
 import { setSellerAddressLookup } from "../lookup/seller";
+import { accountRole, setAccountRoleLookup } from "../lookup/role";
 import { setUserProfileLookup } from "../lookup/users";
-import { assignHubStaff, createShipmentForOrder } from "../services/shipments";
+import { ScanError, assignHubStaff, createShipmentForOrder } from "../services/shipments";
 import { assignShipper } from "../services/shippers";
 import { MemoryGpsStore, setGpsStore } from "../gps/store";
 import trackingRoutes from "../routes/tracking.routes";
@@ -21,6 +22,7 @@ before(async () => {
   await seedHubs(getDb());
 });
 after(async () => {
+  setAccountRoleLookup(null);
   setSellerAddressLookup(null);
   await teardownTestDb();
 });
@@ -100,6 +102,7 @@ test("POST /hub/scan maps ScanError to its status", async () => {
 });
 
 test("admin hub-staff routes: 403 for role user, 200 for admin", async () => {
+  setAccountRoleLookup(async () => "hub_staff");
   const put = (role: string, body: unknown = { hubCode: "HCM-Q7" }) =>
     app.request("/api/tracking/admin/hub-staff/u1", {
       method: "PUT",
@@ -137,6 +140,7 @@ test("GET /shipper/me: 403 for a non-shipper, 200 for a shipper", async () => {
 });
 
 test("admin shipper routes: 403 for role user, 200 for admin", async () => {
+  setAccountRoleLookup(async () => "shipper");
   const put = (role: string, body: unknown = { hubCode: "HN-CG" }) =>
     send("PUT", "/admin/shippers/u1", { "x-user-id": "boss", "x-user-role": role }, body);
   assert.equal((await put("user")).status, 403);
@@ -179,4 +183,90 @@ test("shipper location and complete: 403 for a stranger, 400 for a bad body", as
   const done = (body: unknown) => send("POST", "/shipper/orders/o1/complete", { "x-user-id": "stranger" }, body);
   assert.equal((await done({ result: "delivered" })).status, 403);
   assert.equal((await done({ result: "lost" })).status, 400);
+});
+
+const ADMIN = { "x-user-id": "boss", "x-user-role": "admin" };
+const staffRows = async () => (await (await get("/admin/staff", ADMIN)).json()).data;
+
+test("a hub only takes accounts with the matching role", async () => {
+  setAccountRoleLookup(async (id) => (id.startsWith("kho") ? "hub_staff" : id.startsWith("ship") ? "shipper" : "user"));
+  const put = (table: string, id: string, hubCode = "HCM-Q7") =>
+    send("PUT", `/admin/${table}/${id}`, ADMIN, { hubCode });
+  assert.equal((await put("hub-staff", "kho1")).status, 200);
+  assert.equal((await put("shippers", "ship1")).status, 200);
+  const before = await staffRows();
+  assert.equal(before.length, 2);
+
+  for (const [table, id] of [
+    ["hub-staff", "ship1"],
+    ["shippers", "kho1"],
+    ["hub-staff", "buyer1"],
+    ["shippers", "buyer1"],
+  ]) {
+    const res = await put(table, id, "HN-CG");
+    assert.equal(res.status, 409, `${table} ${id}`);
+    assert.equal((await res.json()).message, "Tài khoản không đúng vai trò để gán");
+  }
+  assert.deepEqual(await staffRows(), before);
+});
+
+test("assigning an unknown account is 404; no answer about the role is 503; neither writes", async () => {
+  for (const [lookup, status, message] of [
+    [async () => null, 404, "Không tìm thấy tài khoản"],
+    [
+      async () => {
+        throw new ScanError(503, "Chưa kiểm tra được tài khoản, hãy thử lại");
+      },
+      503,
+      "Chưa kiểm tra được tài khoản, hãy thử lại",
+    ],
+  ] as const) {
+    setAccountRoleLookup(lookup);
+    for (const table of ["hub-staff", "shippers"]) {
+      const res = await send("PUT", `/admin/${table}/u1`, ADMIN, { hubCode: "HCM-Q7" });
+      assert.equal(res.status, status);
+      assert.equal((await res.json()).message, message);
+    }
+  }
+  assert.deepEqual(await staffRows(), []);
+});
+
+test("an account whose role no longer matches can still be removed", async () => {
+  await assignHubStaff("u1", "HCM-Q7");
+  setAccountRoleLookup(async () => "user");
+  assert.equal((await send("DELETE", "/admin/hub-staff/u1", ADMIN)).status, 200);
+  assert.deepEqual(await staffRows(), []);
+});
+
+test("accountRole asks user-service and never guesses when it fails", async () => {
+  setAccountRoleLookup(null);
+  const realFetch = globalThis.fetch;
+  process.env.INTERNAL_SECRET = "test-secret";
+  process.env.USER_SERVICE_URL = "http://user-service";
+  const calls: string[] = [];
+  const answer = (fn: () => Response) => {
+    globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
+      calls.push(`${url} ${new Headers(init?.headers).get("x-internal-secret")}`);
+      return fn();
+    }) as typeof fetch;
+  };
+  try {
+    answer(() => Response.json({ success: true, data: { role: "shipper" } }));
+    assert.equal(await accountRole("a/b"), "shipper");
+    assert.deepEqual(calls, ["http://user-service/internal/users/a%2Fb/role test-secret"]);
+    answer(() => Response.json({ success: false }, { status: 404 }));
+    assert.equal(await accountRole("u1"), null);
+    for (const broken of [
+      () => Response.json({}, { status: 500 }),
+      () => Response.json({ success: true }),
+      () => {
+        throw new TypeError("fetch failed");
+      },
+    ]) {
+      answer(broken);
+      await assert.rejects(accountRole("u1"), { status: 503, message: "Chưa kiểm tra được tài khoản, hãy thử lại" });
+    }
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });

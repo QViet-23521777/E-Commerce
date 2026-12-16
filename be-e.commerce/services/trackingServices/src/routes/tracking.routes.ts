@@ -12,6 +12,7 @@ import {
   scan,
 } from "../services/shipments";
 import { assignShipper, completeDelivery, listShipperJobs, listStaff, removeShipper } from "../services/shippers";
+import { accountRole } from "../lookup/role";
 import { acceptLocation } from "../gps/location";
 import { startSimulation } from "../sim/runner";
 
@@ -36,6 +37,13 @@ const requireAdmin = async (c: Context, next: Next) => {
 };
 
 const userId = (c: Context) => c.req.header("x-user-id")!;
+
+/** Only an account made for the job may get it; throws before anything is written. */
+const requireAccountRole = async (id: string, expected: "hub_staff" | "shipper") => {
+  const role = await accountRole(id);
+  if (role === null) throw new ScanError(404, "Không tìm thấy tài khoản");
+  if (role !== expected) throw new ScanError(409, "Tài khoản không đúng vai trò để gán");
+};
 
 const trackingRoutes = new Hono();
 trackingRoutes.use("*", requireUser);
@@ -140,6 +148,7 @@ trackingRoutes.put("/admin/hub-staff/:userId", requireAdmin, async (c) => {
   try {
     const body = await c.req.json().catch(() => null);
     if (!body || typeof body.hubCode !== "string") return fail(c, 400, "Thiếu mã kho");
+    await requireAccountRole(c.req.param("userId")!, "hub_staff");
     await assignHubStaff(c.req.param("userId")!, body.hubCode);
     return c.json({ success: true, data: { userId: c.req.param("userId")!, hubCode: body.hubCode } });
   } catch (e) {
@@ -160,6 +169,7 @@ trackingRoutes.put("/admin/shippers/:userId", requireAdmin, async (c) => {
   try {
     const body = await c.req.json().catch(() => null);
     if (!body || typeof body.hubCode !== "string") return fail(c, 400, "Thiếu mã kho");
+    await requireAccountRole(c.req.param("userId")!, "shipper");
     await assignShipper(c.req.param("userId")!, body.hubCode);
     return c.json({ success: true, data: { userId: c.req.param("userId")!, hubCode: body.hubCode } });
   } catch (e) {
