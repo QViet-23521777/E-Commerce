@@ -1,26 +1,37 @@
-// Auth storage is partitioned per "kind" (buyer / shop / admin) so the three
-// portals can be signed in simultaneously in the same browser. The active kind
+// Auth storage is partitioned per "kind" (buyer / shop / admin / hub /
+// shipper) so the portals can be signed in simultaneously in the same browser. The active kind
 // is derived from the URL path, NOT from a stored value — logging into the shop
 // portal must never clobber a buyer session, and re-logging in on /login must
 // always write the buyer slot regardless of what was logged in before.
 
-export type AuthKind = "user" | "shop" | "admin";
+/** The portals for hub workers and shippers; also their path and API prefix. */
+export type StaffPortal = "hub" | "shipper";
+export type AuthKind = "user" | "shop" | "admin" | StaffPortal;
 
 const COOKIE_BY_KIND: Record<AuthKind, string> = {
   user: "auth_token",
   shop: "shop_token",
   admin: "admin_token",
+  hub: "hub_token",
+  shipper: "shipper_token",
 };
 
 const accessKey = (kind: AuthKind) => `access_token_${kind}`;
 const refreshKey = (kind: AuthKind) => `refresh_token_${kind}`;
 
-// Which portal a given path belongs to. Everything outside /shop and /admin is
-// the buyer storefront.
+// Which portal a given path belongs to. Everything outside /shop, /admin,
+// /hub and /shipper is the buyer storefront.
 export function kindFromPath(path: string): AuthKind {
   if (path === "/shop" || path.startsWith("/shop/")) return "shop";
   if (path === "/admin" || path.startsWith("/admin/")) return "admin";
+  if (path === "/hub" || path.startsWith("/hub/")) return "hub";
+  if (path === "/shipper" || path.startsWith("/shipper/")) return "shipper";
   return "user";
+}
+
+/** Hub and shipper portals: staff accounts have no chat, calls or live updates. */
+export function isStaffKind(kind: AuthKind): kind is StaffPortal {
+  return kind === "hub" || kind === "shipper";
 }
 
 /** The auth kind for the page currently being viewed. */

@@ -68,7 +68,7 @@ export default function ShipperPage() {
 
   useEffect(() => {
     if (!isLoggedIn()) {
-      router.replace("/login?redirect=/shipper");
+      router.replace("/shipper/login");
       return;
     }
     let cancelled = false;

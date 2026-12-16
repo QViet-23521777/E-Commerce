@@ -345,6 +345,8 @@ function translateAuthError(msg: string | undefined): string | null {
   switch (msg) {
     case "INVALID_CREDENTIALS":
       return "That email or password isn't right.";
+    case "WRONG_PORTAL":
+      return "Tài khoản nhân sự, hãy đăng nhập ở cổng kho hoặc shipper.";
     case "INVALID_OTP":
       return "That code doesn't match. Try again.";
     case "OTP_REQUIRED":

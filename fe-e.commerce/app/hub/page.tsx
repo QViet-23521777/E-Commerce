@@ -65,7 +65,7 @@ export default function HubPage() {
 
   useEffect(() => {
     if (!isLoggedIn()) {
-      router.replace("/login?redirect=/hub");
+      router.replace("/hub/login");
       return;
     }
     let cancelled = false;

@@ -171,7 +171,7 @@ export async function fetchTracking(orderId: string): Promise<TrackingView | nul
 /** null when the account is not assigned to a hub (403). */
 export async function fetchMyHub(): Promise<MyHub | null> {
   try {
-    const res = await apiRequest<DataResponse<MyHub>>("/api/tracking/hub/me", {
+    const res = await apiRequest<DataResponse<MyHub>>("/api/hub/me", {
       method: "GET",
     });
     return res.data ?? null;
@@ -188,7 +188,7 @@ export async function scanParcel(
   note?: string,
   shipperId?: string,
 ): Promise<TrackingView> {
-  const res = await apiRequest<DataResponse<TrackingView>>("/api/tracking/hub/scan", {
+  const res = await apiRequest<DataResponse<TrackingView>>("/api/hub/scan", {
     method: "POST",
     body: {
       orderId,
@@ -203,7 +203,7 @@ export async function scanParcel(
 /** null when the account is not a shipper (403). */
 export async function fetchShipperJobs(): Promise<ShipperMe | null> {
   try {
-    const res = await apiRequest<DataResponse<ShipperMe>>("/api/tracking/shipper/me", {
+    const res = await apiRequest<DataResponse<ShipperMe>>("/api/shipper/me", {
       method: "GET",
     });
     return res.data ?? null;
@@ -219,7 +219,7 @@ export async function sendLocation(
   p: { lat: number; lng: number; accuracy?: number },
 ): Promise<boolean> {
   const res = await apiRequest<DataResponse<{ accepted: boolean }>>(
-    `/api/tracking/shipper/orders/${encodeURIComponent(orderId)}/location`,
+    `/api/shipper/orders/${encodeURIComponent(orderId)}/location`,
     { method: "POST", body: p },
   );
   return !!res.data?.accepted;
@@ -231,7 +231,7 @@ export async function completeJob(
   note?: string,
 ): Promise<TrackingView> {
   const res = await apiRequest<DataResponse<TrackingView>>(
-    `/api/tracking/shipper/orders/${encodeURIComponent(orderId)}/complete`,
+    `/api/shipper/orders/${encodeURIComponent(orderId)}/complete`,
     { method: "POST", body: { result, ...(note ? { note } : {}) } },
   );
   return res.data;

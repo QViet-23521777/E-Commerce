@@ -34,6 +34,8 @@ const ROLE_META: Record<AccountRole, string> = {
   seller: "bg-primary/10 text-primary border-primary/20",
   admin: "bg-red-50 text-red-500 border-red-200",
   superadmin: "bg-red-50 text-red-500 border-red-200",
+  hub_staff: "bg-ice-blue text-deep-navy border-deep-navy/20",
+  shipper: "bg-ice-blue text-deep-navy border-deep-navy/20",
 };
 
 const ROLE_LABEL: Record<AccountRole, string> = {
@@ -41,10 +43,12 @@ const ROLE_LABEL: Record<AccountRole, string> = {
   seller: "seller",
   admin: "admin",
   superadmin: "superadmin",
+  hub_staff: "hub staff",
+  shipper: "shipper",
 };
 
-type FilterTab = "All" | "Buyers" | "Sellers" | "Admins";
-const TABS: FilterTab[] = ["All", "Buyers", "Sellers", "Admins"];
+type FilterTab = "All" | "Buyers" | "Sellers" | "Staff" | "Admins";
+const TABS: FilterTab[] = ["All", "Buyers", "Sellers", "Staff", "Admins"];
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -63,6 +67,7 @@ function formatJoined(iso: string): string {
   });
 }
 
+const isStaffRole = (r: AccountRole) => r === "hub_staff" || r === "shipper";
 const isAdminRole = (r: AccountRole) => r === "admin" || r === "superadmin";
 
 export default function AccountsPage() {
@@ -129,6 +134,7 @@ export default function AccountsPage() {
   const filtered = accounts.filter((a) => {
     if (activeTab === "Buyers" && a.role !== "user") return false;
     if (activeTab === "Sellers" && a.role !== "seller") return false;
+    if (activeTab === "Staff" && !isStaffRole(a.role)) return false;
     if (activeTab === "Admins" && !isAdminRole(a.role)) return false;
     const q = query.trim().toLowerCase();
     if (q && !a.name.toLowerCase().includes(q) && !a.email.toLowerCase().includes(q))
@@ -165,7 +171,7 @@ export default function AccountsPage() {
           <p className="text-label-caps text-red-500">Users</p>
         </div>
         <h1 className="text-2xl font-bold text-deep-navy tracking-tight">Account Management</h1>
-        <p className="text-sm text-on-surface-variant mt-0.5">Manage platform users — buyers, sellers, and admins.</p>
+        <p className="text-sm text-on-surface-variant mt-0.5">Manage platform users — buyers, sellers, staff, and admins.</p>
       </div>
 
       {/* Toolbar */}

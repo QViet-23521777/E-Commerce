@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildStaffRows, filterStaffRows, shipperLabel, type StaffAssignment, type StaffUser } from "../lib/staff.ts";
+import type { Account, AccountRole } from "../lib/accounts.ts";
+import { buildStaffRows, filterStaffRows, shipperLabel, unassignedStaff, type StaffAssignment, type StaffUser } from "../lib/staff.ts";
 
 const users: StaffUser[] = [
   { id: "u1", name: "test muab", email: "muab@test.local" },
@@ -42,4 +43,27 @@ test("shipperLabel shows name and email, and a short id when the account is unkn
     shipperLabel({ userId: "548ced27-a229-4720-b533-61b4008c8115", name: null, email: null }),
     "Tài khoản 548ced27…",
   );
+});
+
+test("unassignedStaff keeps hub staff and shipper accounts that have no job yet", () => {
+  const account = (id: string, role: AccountRole): Account => ({
+    id,
+    role,
+    name: id,
+    email: `${id}@test.local`,
+    isActive: true,
+    isVerified: true,
+    twoFactorEnabled: false,
+    createdAt: "2026-12-16T00:00:00Z",
+  });
+  const accounts = [
+    account("buyer", "user"),
+    account("seller", "seller"),
+    account("admin", "admin"),
+    account("kho", "hub_staff"),
+    account("ship", "shipper"),
+    account("u1", "hub_staff"),
+    account("u2", "shipper"),
+  ];
+  assert.deepEqual(unassignedStaff(accounts, assignments).map((a) => a.id), ["kho", "ship"]);
 });

@@ -15,6 +15,7 @@ import {
   STAFF_ROLE_LABEL,
   buildStaffRows,
   filterStaffRows,
+  unassignedStaff,
   type StaffAssignment,
   type StaffRole,
   type StaffRow,
@@ -31,6 +32,8 @@ const assign = (role: StaffRole, userId: string, hubCode: string) =>
   role === "hub_staff" ? assignHubStaff(userId, hubCode) : assignShipper(userId, hubCode);
 const unassign = (role: StaffRole, userId: string) =>
   role === "hub_staff" ? removeHubStaff(userId) : removeShipper(userId);
+
+const LOGIN_PAGE: Record<StaffRole, string> = { hub_staff: "/hub/login", shipper: "/shipper/login" };
 
 const errText = (e: unknown, fallback: string) => {
   const err = e as { message?: string; errors?: string[] };
@@ -89,11 +92,11 @@ function CreateStaffForm({ hubs, onDone }: { hubs: AdminHub[]; onDone: () => Pro
     setMsg(null);
     let created: { id: string; email: string } | null = null;
     try {
-      created = await createStaffAccount({ name: name.trim(), email: email.trim(), password });
+      created = await createStaffAccount({ name: name.trim(), email: email.trim(), password, role });
       await assign(role, created.id, hubCode);
       setMsg({
         ok: true,
-        text: `Đã tạo ${created.email} (${STAFF_ROLE_LABEL[role]}). Người này đăng nhập ở trang /login bằng mật khẩu vừa đặt.`,
+        text: `Đã tạo ${created.email} (${STAFF_ROLE_LABEL[role]}). Người này đăng nhập ở trang ${LOGIN_PAGE[role]} bằng mật khẩu vừa đặt.`,
       });
       setName("");
       setEmail("");
@@ -134,23 +137,20 @@ function CreateStaffForm({ hubs, onDone }: { hubs: AdminHub[]; onDone: () => Pro
   );
 }
 
-/** Give a job to an account that already exists, picked by email. */
+/** Give a hub to a staff account that has none, picked by email. Its role is the account's own. */
 function AssignExistingForm({
   hubs,
-  accounts,
+  candidates,
   onDone,
 }: {
   hubs: AdminHub[];
-  accounts: Account[];
+  candidates: Account[];
   onDone: () => Promise<void>;
 }) {
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<StaffRole>("hub_staff");
   const [hubCode, setHubCode] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  // Buyers only: sellers and admins keep their own portals.
-  const candidates = useMemo(() => accounts.filter((a) => a.role === "user"), [accounts]);
   const picked = candidates.find((a) => a.email === email.trim().toLowerCase());
 
   async function submit(e: React.FormEvent) {
@@ -159,6 +159,7 @@ function AssignExistingForm({
     if (!hubCode) return setMsg({ ok: false, text: "Chọn kho làm việc." });
     setBusy(true);
     setMsg(null);
+    const role = picked.role as StaffRole;
     try {
       await assign(role, picked.id, hubCode);
       setMsg({ ok: true, text: `Đã gán ${picked.email} làm ${STAFF_ROLE_LABEL[role]}.` });
@@ -192,11 +193,16 @@ function AssignExistingForm({
             </option>
           ))}
         </datalist>
-        {picked && <p className="text-xs text-on-surface-variant">Tài khoản: {picked.name}</p>}
-        <div className="grid sm:grid-cols-2 gap-2">
-          <RoleSelect value={role} onChange={setRole} />
-          <HubSelect hubs={hubs} value={hubCode} onChange={setHubCode} />
-        </div>
+        {picked ? (
+          <p className="text-xs text-on-surface-variant">
+            {picked.name} · {STAFF_ROLE_LABEL[picked.role as StaffRole]}
+          </p>
+        ) : (
+          candidates.length === 0 && (
+            <p className="text-xs text-on-surface-variant">Mọi tài khoản nhân sự đều đã có kho.</p>
+          )
+        )}
+        <HubSelect hubs={hubs} value={hubCode} onChange={setHubCode} />
       </div>
       <button type="submit" disabled={busy} className={`${BTN} mt-3`}>
         Gán
@@ -208,7 +214,6 @@ function AssignExistingForm({
 
 function StaffRowView({ row, hubs, onDone }: { row: StaffRow; hubs: AdminHub[]; onDone: () => Promise<void> }) {
   const [editing, setEditing] = useState(false);
-  const [role, setRole] = useState<StaffRole>(row.role);
   const [hubCode, setHubCode] = useState(row.hubCode);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -227,16 +232,11 @@ function StaffRowView({ row, hubs, onDone }: { row: StaffRow; hubs: AdminHub[]; 
     }
   }
 
-  const save = () =>
-    run(async () => {
-      // Assign first so a failure leaves the old job in place.
-      await assign(role, row.userId, hubCode);
-      if (role !== row.role) await unassign(row.role, row.userId);
-    });
+  const save = () => run(() => assign(row.role, row.userId, hubCode));
 
   const remove = () => {
     const who = row.email ?? row.userId;
-    if (!window.confirm(`Gỡ ${who} khỏi vai trò ${STAFF_ROLE_LABEL[row.role]}? Tài khoản vẫn còn, chỉ mất quyền.`)) return;
+    if (!window.confirm(`Gỡ ${who} (${STAFF_ROLE_LABEL[row.role]}) khỏi ${row.hubName}? Tài khoản vẫn còn và gán lại kho khác được.`)) return;
     void run(() => unassign(row.role, row.userId));
   };
 
@@ -255,11 +255,17 @@ function StaffRowView({ row, hubs, onDone }: { row: StaffRow; hubs: AdminHub[]; 
         )}
         {error && <div className="text-xs text-error mt-1">{error}</div>}
       </td>
+      <td className="p-3">
+        <span
+          className={`inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${
+            row.role === "hub_staff" ? "bg-ice-blue text-deep-navy" : "bg-primary-container text-deep-navy"
+          }`}
+        >
+          {STAFF_ROLE_LABEL[row.role]}
+        </span>
+      </td>
       {editing ? (
         <>
-          <td className="p-3">
-            <RoleSelect value={role} onChange={setRole} />
-          </td>
           <td className="p-3">
             <HubSelect hubs={hubs} value={hubCode} onChange={setHubCode} />
           </td>
@@ -270,7 +276,6 @@ function StaffRowView({ row, hubs, onDone }: { row: StaffRow; hubs: AdminHub[]; 
             <button
               onClick={() => {
                 setEditing(false);
-                setRole(row.role);
                 setHubCode(row.hubCode);
               }}
               disabled={busy}
@@ -284,22 +289,13 @@ function StaffRowView({ row, hubs, onDone }: { row: StaffRow; hubs: AdminHub[]; 
       ) : (
         <>
           <td className="p-3">
-            <span
-              className={`inline-block px-2 py-0.5 rounded-full text-xs font-semibold ${
-                row.role === "hub_staff" ? "bg-ice-blue text-deep-navy" : "bg-primary-container text-deep-navy"
-              }`}
-            >
-              {STAFF_ROLE_LABEL[row.role]}
-            </span>
-          </td>
-          <td className="p-3">
             {row.hubName} <span className="font-mono text-xs text-on-surface-variant">({row.hubCode})</span>
           </td>
           <td className="p-3 whitespace-nowrap">
-            <button onClick={() => setEditing(true)} disabled={busy} className={ICON_BTN} aria-label="Đổi vai trò hoặc kho" title="Đổi vai trò hoặc kho">
+            <button onClick={() => setEditing(true)} disabled={busy} className={ICON_BTN} aria-label="Đổi kho" title="Đổi kho">
               <Pencil className="w-4 h-4" />
             </button>
-            <button onClick={remove} disabled={busy} className={ICON_BTN} aria-label="Gỡ" title="Gỡ vai trò">
+            <button onClick={remove} disabled={busy} className={ICON_BTN} aria-label="Gỡ khỏi kho" title="Gỡ khỏi kho">
               <Trash2 className="w-4 h-4" />
             </button>
           </td>
@@ -346,6 +342,7 @@ export default function StaffPanel({ hubs, onChange }: { hubs: AdminHub[]; onCha
   }, [load, onChange]);
 
   const rows = useMemo(() => buildStaffRows(assignments, accounts), [assignments, accounts]);
+  const candidates = useMemo(() => unassignedStaff(accounts, assignments), [accounts, assignments]);
   const shown = useMemo(() => filterStaffRows(rows, query), [rows, query]);
 
   return (
@@ -355,7 +352,7 @@ export default function StaffPanel({ hubs, onChange }: { hubs: AdminHub[]; onCha
 
       <div className="grid lg:grid-cols-2 gap-6 mb-4">
         <CreateStaffForm hubs={hubs} onDone={refresh} />
-        <AssignExistingForm hubs={hubs} accounts={accounts} onDone={refresh} />
+        <AssignExistingForm hubs={hubs} candidates={candidates} onDone={refresh} />
       </div>
 
       <div className="border-2 border-deep-navy rounded-xl bg-surface-container-lowest overflow-x-auto">

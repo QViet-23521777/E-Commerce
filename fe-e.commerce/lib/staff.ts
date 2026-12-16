@@ -1,6 +1,8 @@
 // Pure helpers for the admin "Nhân sự vận chuyển" table: tracking-service
 // knows who works where (by user id), user-service knows names and emails.
 
+import type { Account } from "./accounts";
+
 export type StaffRole = "hub_staff" | "shipper";
 
 export interface StaffAssignment {
@@ -26,6 +28,12 @@ export const STAFF_ROLE_LABEL: Record<StaffRole, string> = {
   hub_staff: "Nhân viên kho",
   shipper: "Shipper",
 };
+
+/** Staff accounts that work nowhere yet, whatever role their old job had. */
+export function unassignedStaff(accounts: Account[], rows: StaffAssignment[]): Account[] {
+  const assigned = new Set(rows.map((r) => r.userId));
+  return accounts.filter((a) => (a.role === "hub_staff" || a.role === "shipper") && !assigned.has(a.id));
+}
 
 /** One row per assignment, hub staff first, then by hub code and name. */
 export function buildStaffRows(assignments: StaffAssignment[], users: StaffUser[]): StaffRow[] {

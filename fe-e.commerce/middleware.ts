@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-const PROTECTED = ["/profile", "/orders", "/checkout", "/chat", "/hub", "/shipper"];
+const PROTECTED = ["/profile", "/orders", "/checkout", "/chat"];
+const STAFF_PORTALS = [
+  { path: "/hub", cookie: "hub_token", role: "hub_staff" },
+  { path: "/shipper", cookie: "shipper_token", role: "shipper" },
+];
 const ADMIN_PUBLIC = ["/admin/login", "/admin/register", "/admin/verify"];
 
 function getJwtRole(token: string): string | null {
@@ -57,6 +61,20 @@ export function middleware(request: NextRequest) {
     if (getJwtRole(shopToken) !== "seller") {
       const res = NextResponse.redirect(new URL("/shop/login", request.url));
       res.cookies.delete("shop_token");
+      return res;
+    }
+  }
+
+  // Hub and shipper portals: the portal's own page (/hub) is protected too,
+  // only its login page is open.
+  const portal = STAFF_PORTALS.find(
+    (p) => pathname === p.path || pathname.startsWith(p.path + "/")
+  );
+  if (portal && pathname !== `${portal.path}/login`) {
+    const token = request.cookies.get(portal.cookie)?.value;
+    if (!token || getJwtRole(token) !== portal.role) {
+      const res = NextResponse.redirect(new URL(`${portal.path}/login`, request.url));
+      if (token) res.cookies.delete(portal.cookie);
       return res;
     }
   }

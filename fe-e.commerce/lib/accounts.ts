@@ -1,7 +1,8 @@
 import { apiRequest } from "./api";
+import type { StaffRole } from "./staff";
 
 // Roles as stored by the user service. "user" is a buyer in the UI.
-export type AccountRole = "user" | "seller" | "admin" | "superadmin";
+export type AccountRole = "user" | "seller" | "admin" | "superadmin" | "hub_staff" | "shipper";
 
 export interface Account {
   id: string;
@@ -35,13 +36,14 @@ export async function setAccountActive(
 
 /**
  * An account for a hub worker or shipper, made by an admin: verified and with
- * 2FA off, so the person signs in at /login straight away. The hub job is
+ * 2FA off, so the person signs in at /hub/login or /shipper/login straight away. The hub job is
  * granted separately (assignHubStaff / assignShipper in lib/tracking).
  */
 export async function createStaffAccount(input: {
   name: string;
   email: string;
   password: string;
+  role: StaffRole;
 }): Promise<{ id: string; name: string; email: string }> {
   const res = await apiRequest<{ success: boolean; data: { id: string; name: string; email: string } }>(
     `/api/admin/staff-accounts`,

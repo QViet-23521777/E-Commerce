@@ -1,10 +1,12 @@
 import { getAccessToken, getRefreshToken, saveTokens, clearTokens, currentKind } from "./auth";
-import { isCredentialRequest } from "./authPaths";
+import { isCredentialRequest, refreshPath } from "./authPaths";
 
 const LOGIN_BY_KIND = {
   user: "/login",
   shop: "/shop/login",
   admin: "/admin/login",
+  hub: "/hub/login",
+  shipper: "/shipper/login",
 } as const;
 
 const _envUrl = process.env.NEXT_PUBLIC_API_URL;
@@ -43,7 +45,7 @@ async function doRefresh(): Promise<string | null> {
   const refresh = getRefreshToken();
   if (!refresh) return null;
   try {
-    const res = await fetch(`${BASE}/api/users/refresh-token`, {
+    const res = await fetch(`${BASE}${refreshPath(currentKind())}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refreshToken: refresh }),
