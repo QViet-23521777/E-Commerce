@@ -2,10 +2,12 @@ import { randomUUID } from "crypto";
 import { and, asc, eq, inArray, isNotNull, notInArray } from "drizzle-orm";
 import { dispatchConfig } from "../dispatch/config";
 import { cleanTransport, releaseShipment } from "../dispatch/custody";
+import { DispatchView, dispatchViews } from "../dispatch/engine";
 import { LogType, addLog } from "../dispatch/log";
 import { getDb } from "../db/client";
 import {
   dispatchItems,
+  dispatches,
   ScanType,
   SCAN_TYPES,
   hubLinks,
@@ -617,7 +619,20 @@ export type HubShipmentItem = {
   address: string | null;
   shipperId: string | null;
   createdAt: string;
+  /** The leg under way, or the one it waits for at the hub. */
+  nextLeg: { from: string; to: string; mode: string } | null;
+  carrier: { userId: string; code: string | null; plate: string | null } | null;
+  /** Airline or shipping line and number, for a leg by air or sea. */
+  transport: { company: string | null; ref: string | null } | null;
+  /** This hub's dispatch the parcel is part of. */
+  dispatch: DispatchView | null;
+  /** Whether this hub may look for someone to carry it now. */
+  dispatchable: boolean;
 };
+
+/** The leg that matters now: the next one for a parcel resting at a hub, else the one under way. */
+export const currentSeq = (s: { status: string; currentLegSeq: number }): number =>
+  s.status === "at_hub" || s.status === "in_customs" ? s.currentLegSeq + 1 : s.currentLegSeq;
 
 export const listHubShipments = async (
   userId: string,
@@ -644,6 +659,17 @@ export const listHubShipments = async (
   const legs = open.length
     ? await db.select().from(shipmentLegs).where(inArray(shipmentLegs.shipmentId, open.map((s) => s.id)))
     : [];
+  const items = open.length
+    ? await db
+        .select({ shipmentId: dispatchItems.shipmentId, dispatchId: dispatchItems.dispatchId })
+        .from(dispatchItems)
+        .innerJoin(dispatches, eq(dispatches.id, dispatchItems.dispatchId))
+        .where(and(eq(dispatchItems.active, true), eq(dispatches.hubId, row.hubId)))
+    : [];
+  const views = await dispatchViews(db, [...new Set(items.map((i) => i.dispatchId))]);
+  const hubNames = new Map((await db.select({ id: hubs.id, name: hubs.name }).from(hubs)).map((h) => [h.id, h.name]));
+  const carrierIds = [...new Set(legs.flatMap((l) => (l.carrierId ? [l.carrierId] : [])))];
+  const carriers = carrierIds.length ? await db.select().from(shippers).where(inArray(shippers.userId, carrierIds)) : [];
 
   const out: HubShipmentItem[] = [];
   for (const s of open) {
@@ -654,6 +680,10 @@ export const listHubShipments = async (
         (l.fromHubId === row.hubId || l.toHubId === row.hubId),
     );
     if (touches) {
+      const leg = mine.find((l) => l.seq === currentSeq(s));
+      const carrier = leg?.carrierId ? carriers.find((c) => c.userId === leg.carrierId) : undefined;
+      const item = items.find((i) => i.shipmentId === s.id);
+      const here = s.status === "created" ? leg?.toHubId : s.status === "at_hub" ? leg?.fromHubId : null;
       out.push({
         orderId: s.orderId,
         status: s.status,
@@ -664,6 +694,20 @@ export const listHubShipments = async (
           : (s.destAddress ?? null),
         shipperId: s.shipperId ?? null,
         createdAt: s.createdAt.toISOString(),
+        nextLeg: leg
+          ? {
+              from: leg.fromHubId ? (hubNames.get(leg.fromHubId) ?? "") : SELLER,
+              to: leg.toHubId ? (hubNames.get(leg.toHubId) ?? "") : RECIPIENT,
+              mode: leg.mode,
+            }
+          : null,
+        carrier: leg?.carrierId
+          ? { userId: leg.carrierId, code: carrier?.code ?? null, plate: carrier?.plate ?? null }
+          : null,
+        transport: leg && (leg.mode === "air" || leg.mode === "sea") ? { company: leg.transportCompany, ref: leg.transportRef } : null,
+        dispatch: (item && views.get(item.dispatchId)) ?? null,
+        dispatchable:
+          here === row.hubId && !item && !leg?.carrierId && (leg?.mode === "road" || leg?.mode === "last_mile"),
       });
     }
   }

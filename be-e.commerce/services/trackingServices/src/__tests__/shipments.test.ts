@@ -288,6 +288,11 @@ test("listHubShipments shows next actions for the staff hub", async () => {
       address: "Hà Nội",
       shipperId: null,
       createdAt: r.shipments[0].createdAt,
+      nextLeg: { from: "Người bán", to: "Kho Quận 7", mode: "road" },
+      carrier: null,
+      transport: null,
+      dispatch: null,
+      dispatchable: true,
     },
   ]);
   assert.ok(!Number.isNaN(Date.parse(r.shipments[0].createdAt)));
