@@ -16,21 +16,23 @@ import { isLoggedIn } from "@/lib/auth";
 import {
   cancelDispatch,
   errorText,
+  failureText,
   fetchHubDrivers,
   handOver,
+  inParts,
   noteTransport,
   retryDispatch,
+  scanMany,
+  type BulkResult,
   type DriverCard,
   type Incoming,
 } from "@/lib/dispatch";
-import { canDispatchTogether, chunk, clock, parcelActions, remainingMs } from "@/lib/dispatchView";
-import { commonActions, filterHubShipments, shortOrderId, statusCounts } from "@/lib/hubList";
-import { fetchMyHub, scanParcel, SCAN_LABEL, type HubShipment, type MyHub, type ScanType } from "@/lib/tracking";
+import { canDispatchTogether, clock, parcelActions, remainingMs } from "@/lib/dispatchView";
+import { commonActions, filterHubShipments, statusCounts } from "@/lib/hubList";
+import { fetchMyHub, SCAN_LABEL, type HubShipment, type MyHub, type ScanType } from "@/lib/tracking";
 
 // Filter chips, in the order a parcel moves through a hub.
 const FILTER_ORDER = ["created", "picked_up", "in_transit", "in_customs", "at_hub", "out_for_delivery"];
-// The gateway cuts a request at 15 s, so a full truck is handed over in parts.
-const HANDOVER_PART = 100;
 
 type Loaded = { hub: MyHub | null; drivers: DriverCard[]; incoming: Incoming[]; at: number };
 type Open =
@@ -76,14 +78,16 @@ export default function HubPage() {
       router.replace("/hub/login");
       return;
     }
-    let cancelled = false;
-    void load().finally(() => {
-      if (!cancelled) setLoading(false);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [router, load]);
+    const n = ++asked.current;
+    loadAll()
+      .then((next) => {
+        if (n === asked.current) setData(next);
+      })
+      .catch((e) => {
+        if (n === asked.current) setError(errorText(e, "Không tải được dữ liệu kho."));
+      })
+      .finally(() => setLoading(false));
+  }, [router]);
 
   // A driver or another hub can move a parcel while this page sits open; the
   // socket says so at once, the timer covers a broken connection.
@@ -148,14 +152,14 @@ export default function HubPage() {
   }
 
   /** Runs one piece of work, then shows the list as it is now, also after a failure. */
-  async function run(work: () => Promise<{ ok: string; failed?: string[] }>, touched: string[]) {
+  async function run(work: () => Promise<{ ok: string; failed?: string }>, touched: string[]) {
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      const { ok, failed = [] } = await work();
+      const { ok, failed } = await work();
       if (ok) setNotice(ok);
-      if (failed.length > 0) setError(failed.join(" · "));
+      if (failed) setError(failed);
     } catch (e) {
       setError(errorText(e, "Thao tác thất bại."));
     }
@@ -168,16 +172,8 @@ export default function HubPage() {
 
   const scanAll = (parcels: HubShipment[], type: ScanType, transport?: { company: string; ref: string }) =>
     run(async () => {
-      const failed: string[] = [];
-      for (const s of parcels) {
-        try {
-          await scanParcel(s.orderId, type, transport);
-        } catch (e) {
-          failed.push(`${shortOrderId(s.orderId)}: ${errorText(e, "thất bại")}`);
-        }
-      }
-      const n = parcels.length - failed.length;
-      return { ok: n ? `${SCAN_LABEL[type]}: ${n}/${parcels.length} kiện` : "", failed };
+      const r = await inParts(ids(parcels), (part) => scanMany(part, type, transport));
+      return { ok: r.done.length ? `${SCAN_LABEL[type]}: ${r.done.length}/${parcels.length} kiện` : "", failed: failureText(r.failed) };
     }, ids(parcels));
 
   function scan(parcels: HubShipment[], type: ScanType) {
@@ -190,20 +186,13 @@ export default function HubPage() {
     run(async () => {
       const byDispatch = new Map<string, string[]>();
       for (const s of parcels) byDispatch.set(s.dispatch!.id, [...(byDispatch.get(s.dispatch!.id) ?? []), s.orderId]);
-      let done = 0;
-      const failed: string[] = [];
+      const all: BulkResult = { done: [], failed: [] };
       for (const [dispatchId, orderIds] of byDispatch) {
-        for (const part of chunk(orderIds, HANDOVER_PART)) {
-          try {
-            const r = await handOver(dispatchId, part);
-            done += r.done.length;
-            failed.push(...r.failed.map((f) => `${shortOrderId(f.orderId)}: ${f.message}`));
-          } catch (e) {
-            failed.push(errorText(e, "Không bàn giao được."));
-          }
-        }
+        const r = await inParts(orderIds, (part) => handOver(dispatchId, part));
+        all.done.push(...r.done);
+        all.failed.push(...r.failed);
       }
-      return { ok: done ? `Đã bàn giao ${done} kiện` : "", failed };
+      return { ok: all.done.length ? `Đã bàn giao ${all.done.length} kiện` : "", failed: failureText(all.failed) };
     }, ids(parcels));
 
   const cancel = (s: HubShipment) =>

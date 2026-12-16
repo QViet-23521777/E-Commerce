@@ -195,23 +195,6 @@ export async function fetchMyHub(): Promise<MyHub | null> {
   }
 }
 
-/** Throws `{ status, message }` on refusal (403 / 409). */
-export async function scanParcel(
-  orderId: string,
-  type: ScanType,
-  transport?: { company?: string; ref?: string },
-): Promise<TrackingView> {
-  const res = await apiRequest<DataResponse<TrackingView>>("/api/hub/scan", {
-    method: "POST",
-    body: {
-      orderId,
-      type,
-      ...(transport ? { transport } : {}),
-    },
-  });
-  return res.data;
-}
-
 /** null when the account is not a shipper (403). */
 export async function fetchShipperJobs(): Promise<ShipperMe | null> {
   try {

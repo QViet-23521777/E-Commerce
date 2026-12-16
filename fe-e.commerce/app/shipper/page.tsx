@@ -3,7 +3,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Bike, AlertCircle, WifiOff, MapPin } from "lucide-react";
+import DutyBar from "@/components/dispatch/DutyBar";
+import { LogList } from "@/components/dispatch/DriverBits";
+import { OFFER_ANSWERED } from "@/components/dispatch/OfferPopup";
+import ParcelList from "@/components/dispatch/ParcelList";
+import ProfileForm from "@/components/dispatch/ProfileForm";
+import RequestForm from "@/components/dispatch/RequestForm";
+import { CARD } from "@/components/dispatch/styles";
+import { useDispatchRefresh } from "@/components/dispatch/useDispatchRefresh";
 import { PortalEyebrow } from "@/components/StaffHeader";
+import { fetchMyLog, type LogEntry } from "@/lib/dispatch";
 import { isLoggedIn } from "@/lib/auth";
 import {
   completeJob,
@@ -32,6 +41,7 @@ export default function ShipperPage() {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [log, setLog] = useState<LogEntry[]>([]);
 
   const watchId = useRef<number | null>(null);
   const lastSent = useRef(0);
@@ -42,8 +52,16 @@ export default function ShipperPage() {
   const load = useCallback(async () => {
     const d = await fetchShipperJobs();
     setData(d);
+    // The updates are extra: a failure must not hide the work itself.
+    if (d) fetchMyLog().then(setLog, () => {});
     return d;
   }, []);
+  const reload = useCallback(() => void load().catch(() => {}), [load]);
+  useDispatchRefresh(reload);
+  useEffect(() => {
+    window.addEventListener(OFFER_ANSWERED, reload);
+    return () => window.removeEventListener(OFFER_ANSWERED, reload);
+  }, [reload]);
 
   const acquireWake = useCallback(async () => {
     try {
@@ -75,7 +93,9 @@ export default function ShipperPage() {
     let cancelled = false;
     fetchShipperJobs()
       .then((d) => {
-        if (!cancelled) setData(d);
+        if (cancelled) return;
+        setData(d);
+        if (d) fetchMyLog().then(setLog, () => {});
       })
       .catch((e) => {
         if (!cancelled)
@@ -254,8 +274,11 @@ export default function ShipperPage() {
           </div>
         )}
 
+        <DutyBar profile={data.profile} onChange={reload} />
+
         <div className="grid lg:grid-cols-[380px_1fr] gap-6">
           <div className="space-y-6">
+            <ParcelList parcels={data.parcels} onChange={reload} />
             <div className="border-2 border-deep-navy rounded-xl p-5 bg-surface-container-lowest">
               <h2 className="font-semibold text-on-surface mb-3">Thông tin chung</h2>
               <dl className="text-sm space-y-1">
@@ -340,6 +363,17 @@ export default function ShipperPage() {
           <div className="h-[420px] lg:h-[calc(100vh-200px)] min-h-[360px] border-2 border-deep-navy rounded-xl overflow-hidden">
             <ShipperMap jobs={jobs} me={me} activeId={activeId} />
           </div>
+        </div>
+
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 mt-6 items-start">
+          <ProfileForm profile={data.profile} onChange={reload} />
+          <RequestForm profile={data.profile} />
+          <section className={`${CARD} p-5`}>
+            <h2 className="font-semibold text-on-surface mb-3">Tin từ kho</h2>
+            <div className="max-h-80 overflow-y-auto">
+              <LogList entries={log} showHub />
+            </div>
+          </section>
         </div>
       </div>
 

@@ -31,6 +31,7 @@ export function logText(e: { type: string; driverCode: string | null; data: Reco
   const who = e.driverCode ?? "Người chở";
   const order = `đơn #${String(d.orderId ?? "").slice(-8)}`; // as shortOrderId() shows it
   const Order = `Đơn${order.slice(3)}`;
+  const Parcels = typeof d.count === "number" && !d.orderId ? `${d.count} kiện` : Order;
   const load = typeof d.count === "number" ? ` ${d.count} kiện` : "";
   const show = (v: unknown) => (v === null || v === undefined || v === "" ? "trống" : (VALUE[String(v)] ?? String(v)));
   const change = () => `${REQUEST[String(d.type)] ?? "hồ sơ"}: ${show(d.from)} → ${show(d.to)}`;
@@ -50,10 +51,12 @@ export function logText(e: { type: string; driverCode: string | null; data: Reco
     case "parcel_released":
       return `Kiện hàng đã được lấy lại khỏi ${who}`;
     case "handed_over":
-      if (!e.driverCode) return `${Order} đã rời kho`;
+      if (!e.driverCode) return `${Parcels} đã rời kho`;
       return `Đã bàn giao ${d.orderId ? order : load.trim()} cho ${who}`;
     case "arrived":
-      return d.reported ? `${who} báo đã tới kho với ${order}` : `${Order} đã tới kho`;
+      return d.reported
+        ? `${who} báo đã tới kho với ${d.orderId ? order : Parcels}`
+        : `${Parcels} đã tới kho`;
     case "delivered":
       return `${Order} đã giao thành công`;
     case "failed":

@@ -37,6 +37,8 @@ test("every log type has its own sentence, and an unknown one a neutral line", (
     ["handed_over", { orderId: "abcdef1234567890" }, /^Đã bàn giao đơn #34567890 cho SP-001$/],
     ["arrived", { orderId: "abcdef1234567890", reported: true }, /^SP-001 báo đã tới kho với đơn #34567890$/],
     ["arrived", { orderId: "abcdef1234567890" }, /^Đơn #34567890 đã tới kho$/],
+    ["arrived", { count: 12, reported: true }, /^SP-001 báo đã tới kho với 12 kiện$/],
+    ["arrived", { count: 12 }, /^12 kiện đã tới kho$/],
     ["delivered", { orderId: "abcdef1234567890" }, /^Đơn #34567890 đã giao thành công$/],
     ["failed", { orderId: "abcdef1234567890" }, /^Đơn #34567890 giao không thành công$/],
     ["duty_on", {}, /^SP-001 bắt đầu nhận việc$/],
@@ -55,6 +57,7 @@ test("every log type has its own sentence, and an unknown one a neutral line", (
 
 test("a flight leaving without a driver, or a driver who is gone, still reads well", () => {
   assert.equal(logText({ type: "handed_over", driverCode: null, data: { orderId: "abcdef1234" } }), "Đơn #cdef1234 đã rời kho");
+  assert.equal(logText({ type: "handed_over", driverCode: null, data: { count: 12 } }), "12 kiện đã rời kho");
   assert.equal(logText({ type: "offer_declined", driverCode: null, data: {} }), "Người chở đã từ chối đơn");
 });
 

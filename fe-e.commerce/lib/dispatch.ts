@@ -1,5 +1,6 @@
 import { apiRequest } from "./api";
-import type { DriverState } from "./dispatchView";
+import { chunk, type DriverState } from "./dispatchView";
+import type { ScanType } from "./tracking";
 
 // Types and calls of the dispatch API (tracking-service): hubs looking for
 // someone to carry parcels, drivers answering, admins watching.
@@ -104,7 +105,8 @@ export interface OpenLeg {
   eta: string | null;
 }
 
-export interface HandOverResult {
+/** Outcome of one action on many parcels; each succeeds or fails on its own. */
+export interface BulkResult {
   done: string[];
   failed: { orderId: string; message: string }[];
 }
@@ -116,6 +118,32 @@ const call = async <T>(method: "GET" | "POST" | "PUT" | "PATCH", path: string, b
   (await apiRequest<{ success: boolean; data: T }>(path, { method, ...(method === "GET" ? {} : { body: body ?? {} }) })).data;
 const id = encodeURIComponent;
 
+// The gateway cuts a request at 15 s, so a full truck is handled in parts.
+const PART = 100;
+
+/** Runs a bulk call in parts; a part that fails as a whole does not stop the rest. */
+export async function inParts(orderIds: string[], send: (part: string[]) => Promise<BulkResult>): Promise<BulkResult> {
+  const all: BulkResult = { done: [], failed: [] };
+  for (const part of chunk(orderIds, PART)) {
+    try {
+      const r = await send(part);
+      all.done.push(...r.done);
+      all.failed.push(...r.failed);
+    } catch (e) {
+      const message = errorText(e, "Thao tác thất bại.");
+      all.failed.push(...part.map((orderId) => ({ orderId, message })));
+    }
+  }
+  return all;
+}
+
+/** "Lý do (12 kiện)" per distinct reason, so a failed truckload stays readable. */
+export function failureText(failed: BulkResult["failed"]): string {
+  const reasons = new Map<string, number>();
+  for (const f of failed) reasons.set(f.message, (reasons.get(f.message) ?? 0) + 1);
+  return [...reasons].map(([message, n]) => `${message} (${n} kiện)`).join(" · ");
+}
+
 // Hub staff
 export const fetchHubDrivers = () => call<{ drivers: DriverCard[]; incoming: Incoming[] }>("GET", "/api/hub/drivers");
 export const fetchDriverLog = (userId: string) => call<LogEntry[]>("GET", `/api/hub/drivers/${id(userId)}/log`);
@@ -124,7 +152,9 @@ export const createDispatch = (orderIds: string[], driverId?: string) =>
 export const cancelDispatch = (dispatchId: string) => call<null>("POST", `/api/hub/dispatches/${id(dispatchId)}/cancel`);
 export const retryDispatch = (dispatchId: string) => call<DispatchView>("POST", `/api/hub/dispatches/${id(dispatchId)}/retry`);
 export const handOver = (dispatchId: string, orderIds: string[]) =>
-  call<HandOverResult>("POST", `/api/hub/dispatches/${id(dispatchId)}/handover`, { orderIds });
+  call<BulkResult>("POST", `/api/hub/dispatches/${id(dispatchId)}/handover`, { orderIds });
+export const scanMany = (orderIds: string[], type: ScanType, transport?: { company?: string; ref?: string }) =>
+  call<BulkResult>("POST", "/api/hub/scans", { orderIds, type, ...(transport ? { transport } : {}) });
 export const noteTransport = (orderId: string, p: { company?: string; ref?: string }) =>
   call<null>("PATCH", `/api/hub/shipments/${id(orderId)}/transport`, p);
 
@@ -137,8 +167,8 @@ export const sendDriverLocation = (p: { lat: number; lng: number; accuracy?: num
 export const fetchOffer = () => call<OfferView | null>("GET", "/api/shipper/offer");
 export const answerOffer = (offerId: string, answer: "accept" | "decline") =>
   call<DispatchView | null>("POST", `/api/shipper/offers/${id(offerId)}/${answer}`);
-export const markPickedUp = (orderId: string) => call<null>("POST", `/api/shipper/orders/${id(orderId)}/picked-up`);
-export const markArrived = (orderId: string) => call<null>("POST", `/api/shipper/orders/${id(orderId)}/arrived`);
+export const reportParcels = (action: "picked_up" | "arrived", orderIds: string[]) =>
+  call<BulkResult>("POST", "/api/shipper/parcels", { action, orderIds });
 export const fetchMyLog = () => call<LogEntry[]>("GET", "/api/shipper/log");
 export const fetchMyRequests = () => call<ChangeRequest[]>("GET", "/api/shipper/requests");
 export const createRequest = (r: { type: "kind" | "capacity"; value: string | number; reason: string }) =>
