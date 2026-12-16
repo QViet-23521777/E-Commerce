@@ -86,7 +86,7 @@ export default function ProductCard({
   }
 
   return (
-    <div className="border border-deep-navy bg-white flex flex-col group rounded-xl overflow-hidden card-hover">
+    <div className="h-full border border-deep-navy bg-white flex flex-col group rounded-xl overflow-hidden card-hover">
       <Link
         href={`/products/${id}`}
         className="relative aspect-square border-b border-deep-navy/10 bg-surface-container-low overflow-hidden p-5 block"
@@ -122,7 +122,7 @@ export default function ProductCard({
               )}
             </div>
           )}
-          <div className="flex items-baseline gap-2 mt-1.5">
+          <div className="flex flex-wrap items-baseline gap-x-2 mt-1.5">
             <span className="text-base font-bold text-primary">{fmt(price)}</span>
             {originalPrice && (
               <span className="text-xs text-on-surface-variant line-through">
