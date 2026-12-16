@@ -271,3 +271,64 @@ for (const name of ["admin", "superadmin"] as const) {
     assert.equal((await row(user.id)).otp, sha256("123456"));
   });
 }
+
+// Any code but the right one.
+const wrong = (otp: string) => (otp === "111111" ? "222222" : "111111");
+const expireOtp = (id: string) =>
+  getDb().update(users).set({ otpExpiresAt: new Date(Date.now() - 1000) }).where(eq(users.id, id));
+
+test("a sign-in code allows five guesses, then only a new one works", async () => {
+  const { user } = await register();
+  const { otp } = await loginUser({ email: user.email, password: PASSWORD });
+  // In parallel: guesses must not slip past the limit between a read and a write.
+  const guesses = await Promise.allSettled(Array.from({ length: 8 }, () => SecondFactorAuth(user.id, wrong(otp!))));
+  const messages = guesses.map((g) => (g as PromiseRejectedResult).reason.message).sort();
+  assert.deepEqual(messages, [...Array(5).fill("INVALID_OTP"), ...Array(3).fill("OTP_ATTEMPTS_EXCEEDED")]);
+  await assert.rejects(SecondFactorAuth(user.id, otp!), { message: "OTP_ATTEMPTS_EXCEEDED" });
+
+  const again = await loginUser({ email: user.email, password: PASSWORD });
+  assert.ok((await SecondFactorAuth(user.id, again.otp!)).tokens);
+});
+
+test("a sign-in code stops working after its time", async () => {
+  const { user } = await register();
+  const { otp } = await loginUser({ email: user.email, password: PASSWORD });
+  await expireOtp(user.id);
+  await assert.rejects(SecondFactorAuth(user.id, otp!), { message: "OTP_EXPIRED" });
+  // A code from before codes had a time limit is as good as expired.
+  await getDb().update(users).set({ otpExpiresAt: null }).where(eq(users.id, user.id));
+  await assert.rejects(SecondFactorAuth(user.id, otp!), { message: "OTP_EXPIRED" });
+});
+
+test("a reset code allows five guesses and expires", async () => {
+  const { user } = await register();
+  const first = await setRessetPasswordToken(user.email);
+  for (let i = 0; i < 5; i++) {
+    await assert.rejects(verifyResetPassword(first.token, wrong(first.otp)), { message: "INVALID_OTP" });
+  }
+  await assert.rejects(verifyResetPassword(first.token, first.otp), { message: "OTP_ATTEMPTS_EXCEEDED" });
+
+  const second = await setRessetPasswordToken(user.email);
+  await expireOtp(user.id);
+  await assert.rejects(verifyResetPassword(second.token, second.otp), { message: "OTP_EXPIRED" });
+
+  const third = await setRessetPasswordToken(user.email);
+  await verifyResetPassword(third.token, third.otp);
+  await resetPassword(third.token, "N3wPass!x");
+});
+
+test("a banned account gets no tokens from a refresh or a pending sign-in code", async () => {
+  const { user, tokens } = await register();
+  const { otp } = await loginUser({ email: user.email, password: PASSWORD });
+  await getDb().update(users).set({ isActive: false }).where(eq(users.id, user.id));
+  await assert.rejects(refreshUserToken(tokens.refreshToken), { message: "ACCOUNT_DISABLED" });
+  await assert.rejects(SecondFactorAuth(user.id, otp!), { message: "ACCOUNT_DISABLED" });
+});
+
+test("guessing at the buyer endpoint does not use up an admin's attempts", async () => {
+  const { user } = await register();
+  const [admin] = await getDb().select().from(roles).where(eq(roles.name, "admin"));
+  await getDb().update(users).set({ roleId: admin.id, otp: sha256("123456") }).where(eq(users.id, user.id));
+  await assert.rejects(SecondFactorAuth(user.id, "000000"), { message: "ADMIN_ACCOUNT" });
+  assert.equal((await row(user.id)).otpAttempts, 0);
+});

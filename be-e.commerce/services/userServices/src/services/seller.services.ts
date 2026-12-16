@@ -5,7 +5,7 @@ import { guardDb, isForeignKeyViolation } from "../db/pgErrors";
 import { SavedAddress, userProfiles, users } from "../db/schema";
 import { JwtService } from "../utils/jwtService";
 import { getRoleId, getRoleName } from "./role.services";
-import { ensureProfile, findUserById, listWishlist, toAddress } from "./userServices";
+import { checkOtp, ensureProfile, findUserById, listWishlist, otpLimits, toAddress } from "./userServices";
 
 interface CreateSellerInput {
   userId: string;
@@ -68,6 +68,7 @@ export const createSellerAccount = guardDb(async ({ userId, address, phone }: Cr
   const role = await getRoleName(user.roleId);
   if (role === "seller") throw new Error("USER_ALREADY_A_SELLER");
   if (role !== "user") throw new Error("BUYER_ACCOUNT_REQUIRED");
+  if (!user.isActive) throw new Error("ACCOUNT_DISABLED");
 
   if (!(await getRoleId("seller"))) throw new Error("SELLER_ROLE_NOT_FOUND");
   if (!address) throw new Error("ADDRESS_REQUIRED");
@@ -77,7 +78,7 @@ export const createSellerAccount = guardDb(async ({ userId, address, phone }: Cr
   const otp = crypto.randomInt(100000, 999999).toString();
   const [saved] = await getDb()
     .update(users)
-    .set({ otp, updatedAt: sql`now()` })
+    .set({ otp, ...otpLimits(15), updatedAt: sql`now()` })
     .where(eq(users.id, user.id))
     .returning();
   return { user: saved, otp };
@@ -87,11 +88,8 @@ export const verifySeller = guardDb(async (userId: string, otp: string) => {
   const user = await findUserById(userId);
   if (!user) throw new Error("USER_NOT_FOUND");
   if ((await getRoleName(user.roleId)) !== "user") throw new Error("BUYER_ACCOUNT_REQUIRED");
-  // Postgres keeps an unset otp as NULL (Mongo: undefined), so `user.otp !== otp`
-  // alone let a JSON null through. Require a real otp on both sides.
-  if (typeof otp !== "string" || otp === "" || user.otp === null || user.otp !== otp) {
-    throw new Error("INVALID_OTP");
-  }
+  await checkOtp(user.id, (stored) => stored === otp);
+  if (!user.isActive) throw new Error("ACCOUNT_DISABLED");
 
   const sellerRoleId = await getRoleId("seller");
   if (!sellerRoleId) throw new Error("SELLER_ROLE_NOT_FOUND");

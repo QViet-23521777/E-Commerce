@@ -19,6 +19,7 @@ const PASSWORD_RULES = [
 type RegisterResponse = {
   success: boolean;
   data: { id: string; name: string; email: string };
+  tokens: { accessToken: string };
 };
 
 type SellerVerifyResponse = {
@@ -27,6 +28,12 @@ type SellerVerifyResponse = {
     tokens: { accessToken: string; refreshToken: string };
   };
 };
+
+const asAccount = (token: string) => ({
+  method: "POST",
+  headers: { Authorization: `Bearer ${token}` },
+  redirectOn401: false,
+});
 
 export default function ShopSignupPage() {
   const [step, setStep] = useState<"form" | "otp">("form");
@@ -40,7 +47,8 @@ export default function ShopSignupPage() {
   const [address, setAddress] = useState("");
   const [phone, setPhone] = useState("");
 
-  const [userId, setUserId] = useState("");
+  // The account made in the first step; its token proves the next ones are its own.
+  const [account, setAccount] = useState<{ id: string; token: string } | null>(null);
   const [otp, setOtp] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -65,18 +73,18 @@ export default function ShopSignupPage() {
     }
     setLoading(true);
     try {
-      let activeUserId = userId;
-      if (!activeUserId) {
+      let active = account;
+      if (!active) {
         const reg = await apiRequest<RegisterResponse>("/api/users/register", {
           method: "POST",
           body: { name, email, password },
         });
-        activeUserId = reg.data.id;
-        setUserId(activeUserId);
+        active = { id: reg.data.id, token: reg.tokens.accessToken };
+        setAccount(active);
       }
       await apiRequest("/api/sellers/create", {
-        method: "POST",
-        body: { userId: activeUserId, address, phone },
+        ...asAccount(active.token),
+        body: { userId: active.id, address, phone },
       });
       setStep("otp");
       setResendCooldown(30);
@@ -90,6 +98,7 @@ export default function ShopSignupPage() {
 
   async function handleVerifyOtp(submittedOtp?: string) {
     const code = submittedOtp ?? otp;
+    if (!account) return;
     if (code.length !== 6) {
       setError("Enter the 6-digit code from your email.");
       return;
@@ -98,8 +107,8 @@ export default function ShopSignupPage() {
     setLoading(true);
     try {
       const res = await apiRequest<SellerVerifyResponse>("/api/sellers/verify", {
-        method: "POST",
-        body: { userId, otp: code },
+        ...asAccount(account.token),
+        body: { userId: account.id, otp: code },
       });
       const tokens = res.data?.tokens;
       if (!tokens) throw new Error("MISSING_TOKENS");
@@ -115,13 +124,13 @@ export default function ShopSignupPage() {
   }
 
   async function handleResend() {
-    if (resendCooldown > 0 || loading || !userId) return;
+    if (resendCooldown > 0 || loading || !account) return;
     setError("");
     setLoading(true);
     try {
       await apiRequest("/api/sellers/create", {
-        method: "POST",
-        body: { userId, address, phone },
+        ...asAccount(account.token),
+        body: { userId: account.id, address, phone },
       });
       setResendCooldown(30);
       setOtp("");
@@ -435,6 +444,10 @@ function translateError(msg: string | undefined): string | null {
       return "Pickup address is required.";
     case "PHONE_REQUIRED":
       return "Phone number is required.";
+    case "OTP_EXPIRED":
+      return "That code has expired. Request a new one.";
+    case "OTP_ATTEMPTS_EXCEEDED":
+      return "Too many wrong codes. Request a new one.";
     case "INVALID_OTP":
       return "That code doesn't match. Try again.";
     case "MISSING_TOKENS":

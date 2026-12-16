@@ -16,6 +16,10 @@ function translateAuthError(msg: string | undefined): string | null {
   switch (msg) {
     case "USER_NOT_FOUND":
       return "No account is registered with that email.";
+    case "OTP_EXPIRED":
+      return "That code has expired. Request a new one.";
+    case "OTP_ATTEMPTS_EXCEEDED":
+      return "Too many wrong codes. Request a new one.";
     case "INVALID_OTP":
       return "That code doesn't match. Try again.";
     case "INVALID_TOKEN":

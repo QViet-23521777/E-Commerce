@@ -331,6 +331,12 @@ function translateAuthError(msg: string | undefined): string | null {
       return "That email or password isn't right.";
     case "WRONG_PORTAL":
       return "Tài khoản nhân sự, hãy đăng nhập ở cổng kho hoặc shipper.";
+    case "OTP_EXPIRED":
+      return "That code has expired. Request a new one.";
+    case "OTP_ATTEMPTS_EXCEEDED":
+      return "Too many wrong codes. Request a new one.";
+    case "ACCOUNT_DISABLED":
+      return "This account has been suspended.";
     case "INVALID_OTP":
       return "That code doesn't match. Try again.";
     case "OTP_REQUIRED":

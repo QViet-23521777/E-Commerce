@@ -30,6 +30,7 @@ import {
   generalLimiter,
   loginLimiter,
   otpLimiter,
+  sellerApplyLimiter,
   signupLimiter,
 } from "./middleware/rateLimit";
 export const createApp = () => {
@@ -68,6 +69,8 @@ export const createApp = () => {
   app.use("/api/users/second-factor-auth", otpLimiter);
   app.use("/api/admin/second-factor-auth", otpLimiter);
   app.use("/api/users/verify-resetpassword", otpLimiter);
+  app.use("/api/sellers/verify", otpLimiter);
+  app.use("/api/sellers/create", sellerApplyLimiter);
   app.use("/api/users/register", signupLimiter);
   app.use("/api/users/send-reset-password-email", signupLimiter);
   // Admin invites send email and accept ADMIN_CREATION_CODE — bound guessing.

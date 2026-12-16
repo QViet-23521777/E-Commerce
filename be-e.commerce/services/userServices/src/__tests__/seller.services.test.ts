@@ -178,3 +178,31 @@ test("getSellerPublicProfile", async () => {
     avatar: "",
   });
 });
+
+test("a seller code allows five guesses and expires", async () => {
+  const user = await newUser();
+  const apply = () => createSellerAccount({ userId: user.id, address: "A", phone: "P" });
+  const first = await apply();
+  for (let i = 0; i < 5; i++) {
+    await assert.rejects(verifySeller(user.id, "000000"), { message: "INVALID_OTP" });
+  }
+  await assert.rejects(verifySeller(user.id, first.otp), { message: "OTP_ATTEMPTS_EXCEEDED" });
+
+  const second = await apply();
+  await getDb().update(users).set({ otpExpiresAt: new Date(Date.now() - 1000) }).where(eq(users.id, user.id));
+  await assert.rejects(verifySeller(user.id, second.otp), { message: "OTP_EXPIRED" });
+
+  const third = await apply();
+  assert.ok((await verifySeller(user.id, third.otp)).tokens);
+});
+
+test("a banned account cannot apply to sell or confirm a pending application", async () => {
+  const user = await newUser();
+  const { otp } = await createSellerAccount({ userId: user.id, address: "A", phone: "P" });
+  await getDb().update(users).set({ isActive: false }).where(eq(users.id, user.id));
+  await assert.rejects(verifySeller(user.id, otp), { message: "ACCOUNT_DISABLED" });
+  await assert.rejects(createSellerAccount({ userId: user.id, address: "A", phone: "P" }), {
+    message: "ACCOUNT_DISABLED",
+  });
+  assert.equal(await getRoleName((await row(user.id)).roleId), "user");
+});

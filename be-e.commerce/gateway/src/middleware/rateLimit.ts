@@ -29,9 +29,12 @@ export const generalLimiter = make(60_000, 120);
 // one address (a tester, a family PC) is not locked out by correct logins.
 export const loginLimiter = make(15 * 60_000, 5, true);
 
-// Six-digit OTP with no server-side attempt counter — this limit is the only
-// thing bounding a brute-force of the second factor and of password reset.
+// Six-digit OTPs. The user service also allows only five guesses per code.
 export const otpLimiter = make(15 * 60_000, 5);
 
 // Account creation and reset-email endpoints: abuse here costs outbound email.
 export const signupLimiter = make(60 * 60_000, 3);
+
+// Applying to sell mails a code. Apart from signupLimiter: opening a shop already
+// spends one of those on the new account.
+export const sellerApplyLimiter = make(60 * 60_000, 5);

@@ -72,7 +72,8 @@ export async function apiRequest<T = unknown>(
     "Content-Type": "application/json",
     ...(init.headers as Record<string, string>),
   };
-  if (token) headers["Authorization"] = `Bearer ${token}`;
+  // A caller may bring its own token (an account just made, not signed in yet).
+  if (token && !headers["Authorization"]) headers["Authorization"] = `Bearer ${token}`;
 
   const res = await fetch(`${BASE}${path}`, {
     ...init,

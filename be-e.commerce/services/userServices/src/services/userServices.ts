@@ -1,7 +1,7 @@
 import argon2 from "argon2";
 import crypto from "crypto";
 import { randomInt, createHash } from "crypto";
-import { and, asc, eq, getTableColumns, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, lt, sql } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { JwtService } from "../utils/jwtService";
 import { Conn, getDb } from "../db/client";
@@ -88,6 +88,31 @@ export const tokensFor = async (user: UserRow, db: Conn = getDb()) =>
     role: (await getRoleName(user.roleId, db)) ?? "user",
   });
 
+const OTP_MAX_ATTEMPTS = 5;
+
+/** Columns to store with a new six-digit code: its time limit and a fresh guess count. */
+export const otpLimits = (minutes: number) => ({
+  otpExpiresAt: sql`now() + make_interval(mins => ${minutes})`,
+  otpAttempts: 0,
+});
+
+/** Throws unless `matches` accepts the stored code, which is in time and has guesses left. */
+export const checkOtp = async (userId: string, matches: (stored: string) => boolean): Promise<void> => {
+  // Spend one attempt before comparing, in a single conditional UPDATE, so
+  // parallel guesses cannot get past the limit between a read and a write.
+  const [attempt] = await getDb()
+    .update(users)
+    .set({ otpAttempts: sql`${users.otpAttempts} + 1` })
+    .where(and(eq(users.id, userId), lt(users.otpAttempts, OTP_MAX_ATTEMPTS)))
+    .returning({
+      otp: users.otp,
+      expired: sql<boolean>`coalesce(${users.otpExpiresAt} < now(), true)`,
+    });
+  if (!attempt) throw new Error("OTP_ATTEMPTS_EXCEEDED");
+  if (attempt.otp === null || !matches(attempt.otp)) throw new Error("INVALID_OTP");
+  if (attempt.expired) throw new Error("OTP_EXPIRED");
+};
+
 /** Admins sign in through /api/admin, which always asks for an OTP. */
 const refuseAdmin = async (user: UserRow): Promise<void> => {
   const role = await getRoleName(user.roleId);
@@ -160,6 +185,7 @@ export const loginUser = guardDb(async ({ email, password }: LoginInput) => {
   const saved = await setUser(user.id, {
     ...(tokens && { refreshToken: tokens.refreshToken }),
     otp: otp ? sha256(otp) : null,
+    ...otpLimits(5),
   });
 
   return { user: saved, tokens, otp, twoFactorEnabled };
@@ -169,10 +195,11 @@ export const SecondFactorAuth = guardDb(async (userId: string, otp: string) => {
   const user = await findUserById(userId);
   if (!user) throw new Error("USER_NOT_FOUND");
   if (!otp) throw new Error("OTP_REQUIRED");
-  if (sha256(otp) !== user.otp) {
-    throw new Error("INVALID_OTP");
-  }
+  // First, so nobody can use up an admin's attempts from this public endpoint.
   await requireShopper(user);
+  await checkOtp(user.id, (stored) => stored === sha256(otp));
+  // Banned after the code was sent.
+  if (!user.isActive) throw new Error("ACCOUNT_DISABLED");
   const tokens = await tokensFor(user);
   const saved = await setUser(user.id, { refreshToken: tokens.refreshToken, otp: null });
   return { user: saved, tokens };
@@ -198,6 +225,7 @@ export const refreshUserToken = guardDb(async (refreshToken: string) => {
     throw new Error("INVALID_TOKEN");
   }
   await requireShopper(user);
+  if (!user.isActive) throw new Error("ACCOUNT_DISABLED");
 
   // The account's current role: a seller's refreshed token must still open the shop hub.
   const accessToken = JwtService.generateAccessToken({
@@ -381,6 +409,7 @@ export const setRessetPasswordToken = guardDb(async (email: string) => {
     token,
     tokenExpiredAt: sql`now() + interval '1 hour'`,
     otp: sha256(otp),
+    ...otpLimits(60),
     resetVerified: false,
   });
 
@@ -392,9 +421,7 @@ export const verifyResetPassword = guardDb(async (token: string, otp: string) =>
   if (!user) throw new Error("INVALID_TOKEN");
   if (user.expired) throw new Error("TOKEN_EXPIRED");
 
-  if (sha256(otp) !== user.otp) {
-    throw new Error("INVALID_OTP");
-  }
+  await checkOtp(user.id, (stored) => stored === sha256(otp));
 
   await setUser(user.id, { otp: null, resetVerified: true });
 });

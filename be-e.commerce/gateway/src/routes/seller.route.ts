@@ -3,17 +3,19 @@ import {
   authenticate,
   injectInternalSecret,
   requireSelf,
+  requireSelfInBody,
 } from "../middleware/authMiddleware";
 import { Request } from "../utils/proxy";
 
 const router = new Hono();
 const BASE = process.env.USER_SERVICE_URL;
 
-router.post("/create", injectInternalSecret, (c) =>
+// Both change the account, and verify answers with its tokens: its owner only.
+router.post("/create", authenticate, requireSelfInBody, (c) =>
   Request(c, `${BASE}/api/sellers/create`, "POST"),
 );
 
-router.post("/verify", injectInternalSecret, (c) =>
+router.post("/verify", authenticate, requireSelfInBody, (c) =>
   Request(c, `${BASE}/api/sellers/verify`, "POST"),
 );
 
