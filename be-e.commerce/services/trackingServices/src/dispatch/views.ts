@@ -114,7 +114,7 @@ const NO_NAME_TTL_MS = 10_000;
 const nameCache = new Map<string, { until: number; profile: UserProfile | null }>();
 export const clearNameCache = () => nameCache.clear();
 
-const profileOf = async (userId: string): Promise<UserProfile | null> => {
+export const profileOf = async (userId: string): Promise<UserProfile | null> => {
   const hit = nameCache.get(userId);
   if (hit && hit.until > Date.now()) return hit.profile;
   const profile = await userProfile(userId);

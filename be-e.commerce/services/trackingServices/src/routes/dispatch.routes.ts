@@ -3,6 +3,7 @@ import { handOver, markArrived, markPickedUp, noteTransport } from "../dispatch/
 import { saveDriverLocation, setDuty, updateProfile } from "../dispatch/drivers";
 import { acceptOffer, cancelDispatch, createDispatch, declineOffer, retryDispatch } from "../dispatch/engine";
 import { adminDrivers, adminLegs, adminLog, currentOffer, driverCard, driverLog, hubDriverLog, hubDrivers } from "../dispatch/views";
+import { createRequest, decideRequest, isRequestStatus, listRequests, withdrawRequest } from "../dispatch/requests";
 import { ScanError } from "../services/shipments";
 import { answer, bodyOf, requireAdmin, userId } from "./http";
 
@@ -12,6 +13,7 @@ const routes = new Hono();
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const NOT_FOUND = "Không tìm thấy lượt giao việc";
+const NO_REQUEST = "Không tìm thấy yêu cầu";
 const GONE = "Đơn này đã chuyển cho người khác";
 
 /** The `:id` of the path; a value that is no uuid never reaches the database. */
@@ -101,10 +103,37 @@ routes.post("/shipper/offers/:id/decline", answer((c) => declineOffer(idOf(c, 40
 routes.post("/shipper/orders/:orderId/picked-up", answer((c) => markPickedUp(c.req.param("orderId")!, userId(c))));
 routes.post("/shipper/orders/:orderId/arrived", answer((c) => markArrived(c.req.param("orderId")!, userId(c))));
 routes.get("/shipper/log", answer((c) => driverLog(userId(c))));
+routes.get("/shipper/requests", answer((c) => listRequests({ driverId: userId(c) })));
+routes.post(
+  "/shipper/requests",
+  answer(async (c) => {
+    const { type, value, reason } = await bodyOf(c);
+    return createRequest(userId(c), { type, value, reason });
+  }, 201),
+);
+routes.post("/shipper/requests/:id/withdraw", answer((c) => withdrawRequest(userId(c), idOf(c, 404, NO_REQUEST))));
 
 // Admins
 routes.get("/admin/drivers", requireAdmin, answer(() => adminDrivers()));
 routes.get("/admin/legs", requireAdmin, answer(() => adminLegs()));
 routes.get("/admin/log", requireAdmin, answer(() => adminLog()));
+routes.get(
+  "/admin/requests",
+  requireAdmin,
+  answer(async (c) => {
+    const status = c.req.query("status");
+    if (status !== undefined && !isRequestStatus(status)) throw new ScanError(400, "Trạng thái không hợp lệ");
+    return listRequests({ status });
+  }),
+);
+routes.post("/admin/requests/:id/approve", requireAdmin, answer((c) => decideRequest(userId(c), idOf(c, 404, NO_REQUEST), true)));
+routes.post(
+  "/admin/requests/:id/reject",
+  requireAdmin,
+  answer(async (c) => {
+    const { note } = await bodyOf(c);
+    return decideRequest(userId(c), idOf(c, 404, NO_REQUEST), false, textOrNothing(note));
+  }),
+);
 
 export default routes;
