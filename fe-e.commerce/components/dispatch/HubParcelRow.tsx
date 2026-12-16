@@ -42,6 +42,7 @@ export default function HubParcelRow({
   selected,
   busy,
   asking,
+  hubName,
   ...on
 }: {
   parcel: HubShipment;
@@ -49,6 +50,8 @@ export default function HubParcelRow({
   busy: boolean;
   /** Who is being asked and how long they have left, while an offer is open. */
   asking: string | null;
+  /** This hub; only the one a flight or ship leaves from notes its details. */
+  hubName: string;
 } & ParcelHandlers) {
   const can = parcelActions(s);
   const nothing = !can.dispatch && !can.handOver && can.scans.length === 0;
@@ -122,7 +125,7 @@ export default function HubParcelRow({
             </button>
           </>
         )}
-        {s.transport && s.status !== "in_customs" && s.nextActions.every((a) => a !== "arrived_hub") && (
+        {s.transport && s.nextLeg?.from === hubName && (
           <button onClick={on.onNoteTransport} disabled={busy} className={SECONDARY}>
             {s.nextLeg?.mode === "sea" ? "Ghi chuyến tàu" : "Ghi chuyến bay"}
           </button>

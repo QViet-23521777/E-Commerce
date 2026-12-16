@@ -322,6 +322,7 @@ export default function HubPage() {
                       selected={selected.has(s.orderId)}
                       busy={busy}
                       asking={asking(s)}
+                      hubName={hub.hub.name}
                       onToggle={() => toggle(s.orderId)}
                       onDispatch={() => setOpen({ kind: "assign", parcels: [s] })}
                       onHandOver={() => void handOverAll([s])}
