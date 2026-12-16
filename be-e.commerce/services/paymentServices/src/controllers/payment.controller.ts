@@ -37,8 +37,15 @@ export const createMomoPaymentController = async (c: Context) => {
 
 export const momoIpnController = async (c: Context) => {
   try {
+    // Mock mode has no MoMo signature to check, so the buyer must be signed in
+    // and own the order. A real callback carries no user, only its signature.
+    const mock = process.env.MOMO_MOCK === "true";
+    const userId = c.req.header("x-user-id");
+    if (mock && !userId) {
+      return c.json({ success: false, message: "Unauthorized" }, 401);
+    }
     const body = await c.req.json();
-    await processMomoIpn(body);
+    await processMomoIpn(body, mock ? userId : undefined);
     return new Response(null, { status: 204 });
   } catch (error) {
     const message =

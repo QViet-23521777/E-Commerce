@@ -618,7 +618,8 @@ export const createMomoPaymentSession = guardDb(async (
 // JSON.stringify writes NUL as the 6-character escape "\u0000".
 const carriesNul = (payload: unknown) => JSON.stringify(payload).includes("\\u0000");
 
-export const processMomoIpn = guardDb(async (payload: any) => {
+/** `ownerId`: when given, only that buyer's order may be confirmed (mock mode). */
+export const processMomoIpn = guardDb(async (payload: any, ownerId?: string) => {
   if (!payload || typeof payload !== "object" || carriesNul(payload)) {
     throw new Error("Invalid IPN payload");
   }
@@ -636,7 +637,7 @@ export const processMomoIpn = guardDb(async (payload: any) => {
     typeof payload.orderId === "string"
       ? await findPayment({ orderId: payload.orderId, provider: "momo" })
       : null;
-  if (!existing) {
+  if (!existing || (ownerId !== undefined && existing.userId !== ownerId)) {
     throw new Error("Payment not found");
   }
 

@@ -100,6 +100,37 @@ test("a join on an ended or unknown session errors and does not join", async () 
   assert.equal((await io.in("live:old").fetchSockets()).length, 0);
 });
 
+test("the seller running the session is not counted as a viewer", async () => {
+  const { io, deps, connect } = await setup();
+  const host = await connect(jwt.sign({ userId: "seller1" }, SECRET));
+  const counts: number[] = [];
+  host.on("live:viewers", (p) => counts.push(p.count));
+  host.emit("live:join", { sessionId: "s1" });
+  await once(host, "live:history");
+  await sleep(40);
+  assert.deepEqual(counts, [0]);
+
+  const guest = await connect();
+  guest.emit("live:join", { sessionId: "s1" });
+  await once(guest, "live:history");
+  await sleep(THROTTLE + 80);
+  assert.deepEqual(counts, [0, 1]);
+
+  const buyer = await connect(jwt.sign({ userId: "u1" }, SECRET));
+  buyer.emit("live:join", { sessionId: "s1" });
+  await once(buyer, "live:history");
+  await sleep(THROTTLE + 80);
+  assert.deepEqual(counts, [0, 1, 2]);
+
+  guest.disconnect();
+  buyer.disconnect();
+  await sleep(THROTTLE * 2 + 80);
+  assert.equal(counts.at(-1), 0); // the host alone still gets the drop to 0
+  assert.equal(deps.cache.values.get("s1"), 0);
+  assert.equal(Math.max(...deps.reports.map(([, n]) => n)), 2); // the stored peak has no host in it either
+  assert.equal((await io.in("live:s1").fetchSockets()).length, 1);
+});
+
 test("viewer count goes 1 -> 2 -> 1, throttled and only on change", async () => {
   const { deps, connect } = await setup();
   const a = await connect();

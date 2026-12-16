@@ -77,7 +77,7 @@ export default function OrderHistoryPage() {
 
   useEffect(() => {
     if (!isLoggedIn()) {
-      router.replace("/login?redirect=/orders");
+      router.replace("/login?from=/orders");
       return;
     }
     let cancelled = false;

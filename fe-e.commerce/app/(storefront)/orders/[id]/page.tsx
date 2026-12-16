@@ -170,7 +170,7 @@ export default function OrderDetailPage() {
 
   useEffect(() => {
     if (!isLoggedIn()) {
-      router.replace(`/login?redirect=/orders/${orderId}`);
+      router.replace(`/login?from=/orders/${orderId}`);
       return;
     }
     let cancelled = false;

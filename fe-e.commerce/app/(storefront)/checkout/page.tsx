@@ -147,7 +147,7 @@ function CheckoutContent() {
   const placeOrder = useCallback(async () => {
     setOrderError("");
     if (!isLoggedIn()) {
-      router.push("/login?redirect=/checkout");
+      router.push("/login?from=/checkout");
       return;
     }
     if (items.length === 0) return;
