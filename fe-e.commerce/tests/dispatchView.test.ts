@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canDispatchTogether, chunk, clock, logText, parcelActions, remainingMs, stateLabel, taskText } from "../lib/dispatchView.ts";
+import { canDispatchTogether, changedFields, chunk, clock, groupParcels, logText, parcelActions, remainingMs, stateLabel, taskText } from "../lib/dispatchView.ts";
 
 test("stateLabel names the three states", () => {
   assert.deepEqual([stateLabel("off"), stateLabel("free"), stateLabel("busy")], ["Nghỉ", "Rảnh", "Bận"]);
@@ -91,4 +91,27 @@ test("taskText sums up what a driver is doing", () => {
   assert.equal(taskText([]), "");
   assert.equal(taskText([t("Kho B", 12)]), "12 kiện: Kho A → Kho B");
   assert.equal(taskText([t("Kho B", 2, false), t("Người nhận", 1)]), "2 kiện: Kho A → Kho B (chờ bàn giao) · 1 kiện: Kho A → Người nhận");
+});
+
+test("parcels to collect are grouped per shop, parcels between hubs per route", () => {
+  const p = (orderId: string, from: string, to: string, address: string | null) => ({ orderId, from, to, address });
+  const groups = groupParcels([
+    p("1", "Người bán", "Kho A", "Shop 1"),
+    p("2", "Người bán", "Kho A", "Shop 2"),
+    p("3", "Người bán", "Kho A", "Shop 1"),
+    p("4", "Kho A", "Kho B", null),
+    p("5", "Kho A", "Kho B", null),
+  ]);
+  assert.deepEqual(groups.map((g) => [g.address, g.parcels.map((x) => x.orderId)]), [
+    ["Shop 1", ["1", "3"]],
+    ["Shop 2", ["2"]],
+    [null, ["4", "5"]],
+  ]);
+});
+
+test("only what the admin edited is sent, so a stale form cannot undo an approval", () => {
+  const was = { kind: "shipper", capacity: 30 };
+  assert.deepEqual(changedFields(was, { ...was }), {});
+  assert.deepEqual(changedFields(was, { kind: "shipper", capacity: 50 }), { capacity: 50 });
+  assert.deepEqual(changedFields(was, { kind: "truck", capacity: 300 }), { kind: "truck", capacity: 300 });
 });

@@ -270,3 +270,16 @@ test("PUT /admin/shippers with only hubCode still works, and takes kind and capa
     [["n1", "shipper", 30], ["n2", "truck", 80]],
   );
 });
+
+test("collecting many parcels from one shop asks for its address once", async () => {
+  for (const o of ["o1", "o2", "o3"]) await makeParcel(o);
+  await giveTo("a", ["o1", "o2", "o3"], STAFF, "HCM-Q7");
+  let asked = 0;
+  setSellerAddressLookup(async () => {
+    asked++;
+    return "Shop 1";
+  });
+  const { parcels } = (await call("GET", "/shipper/me", "a")).data;
+  assert.deepEqual(parcels.map((p: any) => p.address), ["Shop 1", "Shop 1", "Shop 1"]);
+  assert.equal(asked, 1);
+});

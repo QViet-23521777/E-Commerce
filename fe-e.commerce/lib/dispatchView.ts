@@ -124,3 +124,27 @@ export function parcelActions<A extends string>(s: {
 export function taskText(tasks: { from: string; to: string; count: number; handedOver: boolean }[]): string {
   return tasks.map((t) => `${t.count} kiện: ${t.from} → ${t.to}${t.handedOver ? "" : " (chờ bàn giao)"}`).join(" · ");
 }
+
+/**
+ * Parcels reported together. Every pickup is "from the shop", so the address
+ * keeps different shops apart: collecting at one must not mark another's.
+ */
+export function groupParcels<T extends { from: string; to: string; address: string | null }>(
+  parcels: T[],
+): { key: string; from: string; to: string; address: string | null; parcels: T[] }[] {
+  const groups = new Map<string, { key: string; from: string; to: string; address: string | null; parcels: T[] }>();
+  for (const p of parcels) {
+    const key = [p.from, p.to, p.address ?? ""].join("|");
+    const group = groups.get(key) ?? { key, from: p.from, to: p.to, address: p.address, parcels: [] };
+    group.parcels.push(p);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
+/** The fields of `now` that differ from `was`. */
+export function changedFields<T extends object>(was: T, now: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(now).filter(([k, v]) => was[k as keyof T] !== v),
+  ) as Partial<T>;
+}

@@ -2,22 +2,9 @@
 
 import { useState } from "react";
 import { failureText, inParts, reportParcels, type DriverParcel } from "@/lib/dispatch";
+import { groupParcels } from "@/lib/dispatchView";
 import { shortOrderId } from "@/lib/hubList";
 import { CARD, PRIMARY } from "./styles";
-
-/** Parcels sharing a route, reported together: nobody taps 80 times for one truck. */
-type Route = { key: string; from: string; to: string; parcels: DriverParcel[] };
-
-const byRoute = (parcels: DriverParcel[]): Route[] => {
-  const routes = new Map<string, Route>();
-  for (const p of parcels) {
-    const key = `${p.from}>${p.to}`;
-    const route = routes.get(key) ?? { key, from: p.from, to: p.to, parcels: [] };
-    route.parcels.push(p);
-    routes.set(key, route);
-  }
-  return [...routes.values()];
-};
 
 const LABEL = { picked_up: "Đã lấy hàng", arrived: "Đã tới kho" } as const;
 
@@ -46,18 +33,18 @@ export default function ParcelList({ parcels, onChange }: { parcels: DriverParce
         <p className="text-sm text-on-surface-variant">{empty}</p>
       ) : (
         <ul className="space-y-3">
-          {byRoute(list).map((r) => {
+          {groupParcels(list).map((r) => {
             const action = r.parcels[0].actions[0];
             return (
               <li key={r.key} className="rounded-xl border-2 border-deep-navy/15 p-3">
                 <p className="text-sm font-semibold text-deep-navy">
                   {r.from} → {r.to}
                 </p>
+                {r.address && <p className="text-xs text-on-surface mt-0.5">{r.address}</p>}
                 <ul className="mt-1 max-h-40 overflow-y-auto text-xs text-on-surface-variant space-y-0.5">
                   {r.parcels.map((p) => (
                     <li key={p.orderId}>
                       <span className="font-mono">{shortOrderId(p.orderId)}</span>
-                      {p.address ? ` · ${p.address}` : ""}
                     </li>
                   ))}
                 </ul>

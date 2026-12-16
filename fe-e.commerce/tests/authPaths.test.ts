@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isCredentialRequest, loginPathAfterReset, refreshPath } from "../lib/authPaths.ts";
+import { endsSession, isCredentialRequest, loginPathAfterReset, refreshPath } from "../lib/authPaths.ts";
 
 test("sign-in and OTP calls are credential requests: a 401 there means wrong input, not an expired session", () => {
   for (const p of [
@@ -37,4 +37,9 @@ test("after a password reset staff go back to their own portal, everyone else to
   for (const other of [null, "", "admin", "//evil.example"]) {
     assert.equal(loginPathAfterReset(other), "/login");
   }
+});
+
+test("only a refusal ends the session; a busy or broken server does not sign anyone out", () => {
+  assert.deepEqual([400, 401, 403, 404].map(endsSession), [true, true, true, true]);
+  assert.deepEqual([408, 429, 500, 502, 503, 504].map(endsSession), [false, false, false, false, false, false]);
 });

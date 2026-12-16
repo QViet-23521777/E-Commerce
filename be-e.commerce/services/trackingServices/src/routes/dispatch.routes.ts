@@ -23,7 +23,7 @@ const idOf = (c: Context, status: number, message: string): string => {
   return id;
 };
 
-/** Most parcels one bulk call may touch: more would outlast the gateway's 15 s. */
+/** Most parcels one bulk call may touch: more would outlast the gateway's 10 s. */
 const MAX_BULK = 200;
 
 const idList = (v: unknown, max = Infinity): string[] => {

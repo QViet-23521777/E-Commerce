@@ -94,6 +94,17 @@ test("reconcile names the shipper of a last mile the old image started, and leav
   assert.ok(await openOffer(d.id));
 });
 
+test("a last mile the old image gave to someone else belongs to that shipper", async () => {
+  await makeParcel("o1", NEAR);
+  await makeDriver("a", "HCM-Q7");
+  await makeDriver("b", "HCM-Q7");
+  await giveTo("a", ["o1"], STAFF, "HCM-Q7");
+  await rows(`UPDATE shipments SET status = 'out_for_delivery', current_leg_seq = 2, shipper_id = 'b'`);
+  await rows(`UPDATE shipment_legs SET status = 'in_transit' WHERE seq = 2`);
+  await reconcileDispatches();
+  assert.equal((await leg("o1", 2)).carrier_id, "b");
+});
+
 // ---- codes
 
 test("a driver calling themselves SP-999999 does not stop new drivers from getting a code", async () => {

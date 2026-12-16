@@ -17,6 +17,7 @@ export default function AdminTrackingPage() {
   const [speed, setSpeed] = useState("600");
   const [simMsg, setSimMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const [version, setVersion] = useState(0);
 
   const load = useCallback(async () => {
     try {
@@ -50,7 +51,12 @@ export default function AdminTrackingPage() {
       <h1 className="text-2xl font-bold text-on-surface mb-6">Vận chuyển</h1>
       {error && <p className="text-sm text-error mb-4">{error}</p>}
 
-      <AdminDispatch onChange={load} />
+      <AdminDispatch
+        onChange={() => {
+          void load();
+          setVersion((v) => v + 1);
+        }}
+      />
 
       <div className="border-2 border-deep-navy rounded-xl bg-surface-container-lowest overflow-x-auto mb-6">
         <table className="w-full text-sm">
@@ -77,7 +83,7 @@ export default function AdminTrackingPage() {
         </table>
       </div>
 
-      <StaffPanel hubs={hubs} onChange={load} />
+      <StaffPanel hubs={hubs} version={version} onChange={load} />
 
       <div className="border-2 border-deep-navy rounded-xl p-5 bg-surface-container-lowest">
         <h2 className="font-semibold text-on-surface mb-3">Giả lập đơn</h2>

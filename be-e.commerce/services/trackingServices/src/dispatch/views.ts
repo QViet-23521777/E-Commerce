@@ -293,27 +293,27 @@ export const adminLegs = async (): Promise<LegRowView[]> => {
 export const driverParcels = async (driverId: string): Promise<DriverParcel[]> => {
   const held = await heldLegs(getDb(), [driverId]);
   const nameOf = await hubNames();
-  return Promise.all(
-    held.map(async ({ leg, shipment }) => {
-      const legKind = legKindOf(leg);
-      const handedOver = leg.status !== "pending";
-      const sellerId = shipment.sellerIds[0];
-      return {
-        orderId: shipment.orderId,
-        from: nameOf(leg.fromHubId, "from"),
-        to: nameOf(leg.toHubId, "to"),
-        legKind,
-        handedOver,
-        address:
-          legKind === "last_mile"
-            ? shipment.destAddress
-            : legKind === "pickup" && sellerId
-              ? (await sellerAddress(sellerId)) || null
-              : null,
-        actions: legKind === "last_mile" ? [] : handedOver ? ["arrived"] : legKind === "pickup" ? ["picked_up"] : [],
-      } satisfies DriverParcel;
-    }),
-  );
+  // One question per shop, however many of its parcels are on the truck.
+  const shops = [...new Set(held.flatMap((h) => (legKindOf(h.leg) === "pickup" ? h.shipment.sellerIds.slice(0, 1) : [])))];
+  const addresses = new Map(await Promise.all(shops.map(async (id) => [id, (await sellerAddress(id)) || null] as const)));
+  return held.map(({ leg, shipment }) => {
+    const legKind = legKindOf(leg);
+    const handedOver = leg.status !== "pending";
+    return {
+      orderId: shipment.orderId,
+      from: nameOf(leg.fromHubId, "from"),
+      to: nameOf(leg.toHubId, "to"),
+      legKind,
+      handedOver,
+      address:
+        legKind === "last_mile"
+          ? shipment.destAddress
+          : legKind === "pickup"
+            ? (addresses.get(shipment.sellerIds[0]) ?? null)
+            : null,
+      actions: legKind === "last_mile" ? [] : handedOver ? ["arrived"] : legKind === "pickup" ? ["picked_up"] : [],
+    } satisfies DriverParcel;
+  });
 };
 
 /** The offer waiting for this driver's answer, or null. */

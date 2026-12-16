@@ -53,6 +53,8 @@ export default function HubPage() {
   const [data, setData] = useState<Loaded | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Apart from `error`: the next good reload clears it.
+  const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
@@ -67,9 +69,11 @@ export default function HubPage() {
     const n = ++asked.current;
     try {
       const next = await loadAll();
-      if (n === asked.current) setData(next);
+      if (n !== asked.current) return;
+      setData(next);
+      setLoadError("");
     } catch (e) {
-      if (n === asked.current) setError(errorText(e, "Không tải được dữ liệu kho."));
+      if (n === asked.current) setLoadError(errorText(e, "Không tải được dữ liệu kho."));
     }
   }, []);
 
@@ -84,7 +88,7 @@ export default function HubPage() {
         if (n === asked.current) setData(next);
       })
       .catch((e) => {
-        if (n === asked.current) setError(errorText(e, "Không tải được dữ liệu kho."));
+        if (n === asked.current) setLoadError(errorText(e, "Không tải được dữ liệu kho."));
       })
       .finally(() => setLoading(false));
   }, [router]);
@@ -195,16 +199,25 @@ export default function HubPage() {
       return { ok: all.done.length ? `Đã bàn giao ${all.done.length} kiện` : "", failed: failureText(all.failed) };
     }, ids(parcels));
 
-  const cancel = (s: HubShipment) =>
-    run(async () => {
+  /** A row's button acts on its whole load; say so when that is more than this parcel. */
+  const sure = (s: HubShipment, what: string) => {
+    const n = s.dispatch!.orderIds.length;
+    return n === 1 || window.confirm(`${what} cả lượt ${n} kiện chứ không chỉ kiện này?`);
+  };
+  const cancel = (s: HubShipment) => {
+    if (!sure(s, s.carrier ? "Lấy lại" : "Huỷ giao")) return;
+    void run(async () => {
       await cancelDispatch(s.dispatch!.id);
       return { ok: s.carrier ? "Đã lấy lại các kiện chưa bàn giao" : "Đã huỷ lượt giao việc" };
     }, []);
-  const retry = (s: HubShipment) =>
-    run(async () => {
+  };
+  const retry = (s: HubShipment) => {
+    if (!sure(s, "Gửi lại từ đầu")) return;
+    void run(async () => {
       await retryDispatch(s.dispatch!.id);
       return { ok: "Đã gửi lại đơn từ đầu" };
     }, []);
+  };
   const saveTransport = (parcels: HubShipment[], p: { company: string; ref: string }) =>
     run(async () => {
       for (const s of parcels) await noteTransport(s.orderId, p);
@@ -227,7 +240,7 @@ export default function HubPage() {
           <p className="text-on-surface">
             {data ? "Tài khoản này chưa được gán vào kho nào." : "Chưa tải được dữ liệu kho."}
           </p>
-          {error && <p className="text-sm text-error mt-3">{error}</p>}
+          {loadError && <p className="text-sm text-error mt-3">{loadError}</p>}
         </div>
       </div>
     );
@@ -254,9 +267,9 @@ export default function HubPage() {
           </p>
         </div>
 
-        {error && (
+        {(error || loadError) && (
           <div role="alert" className="mb-4 flex items-start gap-2 text-sm text-error border-2 border-error/30 bg-error/5 rounded-xl px-4 py-3">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" /> <span>{error}</span>
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" /> <span>{[error, loadError].filter(Boolean).join(" · ")}</span>
           </div>
         )}
         {notice && (
@@ -328,8 +341,8 @@ export default function HubPage() {
                       onHandOver={() => void handOverAll([s])}
                       onScan={(type) => scan([s], type)}
                       onNoteTransport={() => setOpen({ kind: "transport", parcels: [s], leaving: false })}
-                      onCancel={() => void cancel(s)}
-                      onRetry={() => void retry(s)}
+                      onCancel={() => cancel(s)}
+                      onRetry={() => retry(s)}
                     />
                   ))}
                 </ul>

@@ -1,5 +1,5 @@
 import { getAccessToken, getRefreshToken, saveTokens, clearTokens, currentKind } from "./auth";
-import { isCredentialRequest, refreshPath } from "./authPaths";
+import { endsSession, isCredentialRequest, refreshPath } from "./authPaths";
 
 const LOGIN_BY_KIND = {
   user: "/login",
@@ -50,7 +50,10 @@ async function doRefresh(): Promise<string | null> {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ refreshToken: refresh }),
     });
-    if (!res.ok) { clearTokens(); return null; }
+    if (!res.ok) {
+      if (endsSession(res.status)) clearTokens();
+      return null;
+    }
     const data = await res.json();
     const newAccess: string = data.data?.accessToken ?? data.accessToken ?? data.token;
     const newRefresh: string = data.data?.refreshToken ?? data.refreshToken ?? refresh;
@@ -85,6 +88,8 @@ export async function apiRequest<T = unknown>(
     const newToken = await refreshAccessToken();
     if (newToken) return apiRequest<T>(path, options, false);
     if (!redirectOn401) throw new Error("Session expired");
+    // The refresh token is still here: the server could not answer, it did not refuse.
+    if (token && getRefreshToken()) throw { status: 503, message: "Máy chủ đang bận, hãy thử lại sau ít giây." };
     clearTokens();
     if (typeof window !== "undefined") {
       window.location.href = LOGIN_BY_KIND[currentKind()];

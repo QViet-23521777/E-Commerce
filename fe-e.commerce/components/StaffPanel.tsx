@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { UserPlus, Users, Pencil, Trash2, X } from "lucide-react";
 import { createStaffAccount, fetchAccounts, type Account } from "@/lib/accounts";
 import { DEFAULT_CAPACITY, KIND_LABEL, fetchAllDrivers, type DriverCard, type DriverKind } from "@/lib/dispatch";
+import { changedFields } from "@/lib/dispatchView";
 import {
   assignHubStaff,
   assignShipper,
@@ -31,7 +32,7 @@ const ICON_BTN =
 
 /** Vehicle details of a new driver; hub staff have none, and moving someone keeps theirs. */
 type Vehicle = { kind: DriverKind; capacity: number };
-const assign = (role: StaffRole, userId: string, hubCode: string, vehicle?: Vehicle) =>
+const assign = (role: StaffRole, userId: string, hubCode: string, vehicle?: Partial<Vehicle>) =>
   role === "hub_staff" ? assignHubStaff(userId, hubCode) : assignShipper(userId, hubCode, vehicle);
 const unassign = (role: StaffRole, userId: string) =>
   role === "hub_staff" ? removeHubStaff(userId) : removeShipper(userId);
@@ -300,7 +301,8 @@ function StaffRowView({
   const save = () => {
     const problem = vehicle ? vehicleProblem(vehicle) : null;
     if (problem) return setError(problem);
-    void run(() => assign(row.role, row.userId, hubCode, vehicle));
+    // What this page shows may be old by now; unchanged fields must not overwrite newer ones.
+    void run(() => assign(row.role, row.userId, hubCode, vehicle && current ? changedFields(current, vehicle) : undefined));
   };
 
   const remove = () => {
@@ -393,7 +395,16 @@ function StaffRowView({
 }
 
 /** Admin staff management: who works at which hub, as whom. */
-export default function StaffPanel({ hubs, onChange }: { hubs: AdminHub[]; onChange?: () => void }) {
+export default function StaffPanel({
+  hubs,
+  version,
+  onChange,
+}: {
+  hubs: AdminHub[];
+  /** Changes when something elsewhere on the page altered a driver. */
+  version: number;
+  onChange?: () => void;
+}) {
   const [assignments, setAssignments] = useState<StaffAssignment[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [vehicles, setVehicles] = useState<Map<string, Vehicle>>(new Map());
@@ -422,7 +433,7 @@ export default function StaffPanel({ hubs, onChange }: { hubs: AdminHub[]; onCha
     return () => {
       alive = false;
     };
-  }, [fetchAll, store, fail]);
+  }, [fetchAll, store, fail, version]);
 
   // After a change: reload this table and let the page refresh its hub table.
   const refresh = useCallback(async () => {

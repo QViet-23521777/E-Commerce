@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import jwt from "jsonwebtoken";
 
 import { createApp } from "../app";
 
@@ -107,6 +108,38 @@ test("successful logins do not use up the login budget", async () => {
       statuses.push(res.status);
     }
     assert.deepEqual(statuses, Array(8).fill(200));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("staff and admins behind one address each have their own budget; shoppers still share it", async () => {
+  process.env.JWT_SECRET = "test_secret";
+  process.env.INTERNAL_SECRET = "internal_secret";
+  process.env.TRACKING_SERVICE_URL = "http://tracking-service";
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () =>
+    new Response('{"success":true}', { headers: { "content-type": "application/json" } })) as any;
+  try {
+    const app = createApp();
+    const env = { incoming: { socket: { remoteAddress: "203.0.113.77" } } };
+    const sign = (userId: string, role: string, secret = "test_secret") =>
+      jwt.sign({ userId, email: "a@b.c", role }, secret);
+    const get = async (path: string, token?: string) =>
+      (await app.request(path, { headers: token ? { Authorization: `Bearer ${token}` } : {} }, env)).status;
+
+    const driver = sign("d1", "shipper");
+    for (let i = 0; i < 120; i++) assert.equal(await get("/api/shipper/me", driver), 200);
+    assert.equal(await get("/api/shipper/me", driver), 429, "one driver is still limited");
+    assert.equal(await get("/api/shipper/me", sign("d2", "shipper")), 200);
+    assert.equal(await get("/api/hub/me", sign("h1", "hub_staff")), 200);
+
+    // A shopper's token, or a forged staff one, spends the address's budget.
+    const spend = [sign("u1", "user"), sign("x", "shipper", "wrong"), undefined];
+    const seen: number[] = [];
+    for (let i = 0; i < 125; i++) seen.push(await get("/api/nothing-here", spend[i % 3]));
+    assert.equal(seen.filter((s) => s === 429).length, 5);
+    assert.equal(await get("/api/hub/me", sign("h1", "hub_staff")), 200, "staff are not held up by shoppers");
   } finally {
     globalThis.fetch = originalFetch;
   }

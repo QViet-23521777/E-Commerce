@@ -118,7 +118,7 @@ const call = async <T>(method: "GET" | "POST" | "PUT" | "PATCH", path: string, b
   (await apiRequest<{ success: boolean; data: T }>(path, { method, ...(method === "GET" ? {} : { body: body ?? {} }) })).data;
 const id = encodeURIComponent;
 
-// The gateway cuts a request at 15 s, so a full truck is handled in parts.
+// The gateway cuts a request at 10 s, so a full truck is handled in parts.
 const PART = 100;
 
 /** Runs a bulk call in parts; a part that fails as a whole does not stop the rest. */

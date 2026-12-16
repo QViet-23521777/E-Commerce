@@ -27,6 +27,6 @@ export const reconcileDispatches = async (): Promise<void> => {
     await tx.execute(sql`
       UPDATE shipment_legs l SET carrier_id = s.shipper_id FROM shipments s
       WHERE s.id = l.shipment_id AND s.status = 'out_for_delivery' AND s.shipper_id IS NOT NULL
-        AND l.seq = s.current_leg_seq AND l.carrier_id IS NULL`);
+        AND l.seq = s.current_leg_seq AND l.carrier_id IS DISTINCT FROM s.shipper_id`);
   });
 };

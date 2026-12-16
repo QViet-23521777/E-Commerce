@@ -26,3 +26,8 @@ export function refreshPath(kind: AuthKind): string {
 export function loginPathAfterReset(portal: string | null): string {
   return portal === "hub" || portal === "shipper" ? `/${portal}/login` : "/login";
 }
+
+/** Whether a failed token refresh means the session is over, or just that the server is busy. */
+export function endsSession(status: number): boolean {
+  return status >= 400 && status < 500 && status !== 408 && status !== 429;
+}

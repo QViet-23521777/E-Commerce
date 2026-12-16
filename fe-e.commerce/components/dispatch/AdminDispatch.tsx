@@ -57,7 +57,8 @@ export default function AdminDispatch({ onChange }: { onChange: () => void }) {
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [load]);
-  useDispatchRefresh(load);
+  // Admins hear about every hub, so they gather changes a little longer.
+  useDispatchRefresh(load, false, 5_000);
 
   if (!data) return <p className="text-sm text-on-surface-variant mb-6">{error || "Đang tải…"}</p>;
   return (

@@ -14,6 +14,8 @@ export const OFFER_ANSWERED = "shipper:offer-answered";
 const POLL_MS = 15_000;
 const CHIME_MS = 2_500;
 const REFUSED_MS = 4_000;
+/** A tap or key meant for something else must not answer an offer that just appeared. */
+const SETTLE_MS = 700;
 
 type Shown = { offer: OfferView; at: number };
 
@@ -26,19 +28,20 @@ export default function OfferPopup() {
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState("");
   const [muted, setMuted] = useState(false);
-  const accept = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
   const answering = useRef(false);
+  const appearedAt = useRef(0);
+  // Raised by every answer, so a look that started before it is ignored.
+  const round = useRef(0);
 
   const look = useCallback(() => {
     if (!active || !isLoggedIn() || answering.current) return;
+    const mine = round.current;
     fetchOffer()
       .then((offer) => {
-        if (answering.current) return;
-        setShown((prev) => {
-          if (!offer) return null;
-          // Keep the first measurement of the same offer, or the countdown would jump.
-          return prev?.offer.id === offer.id ? prev : { offer, at: performance.now() };
-        });
+        if (answering.current || mine !== round.current) return;
+        // Measured afresh each time: the count may have changed, and a phone that slept lost time.
+        setShown(offer ? { offer, at: performance.now() } : null);
       })
       .catch(() => {
         // Not a driver, or offline: the next poll tries again.
@@ -85,17 +88,19 @@ export default function OfferPopup() {
 
   useEffect(() => {
     if (!offerId) return;
-    accept.current?.focus();
+    appearedAt.current = performance.now();
+    box.current?.focus();
     chime();
     const timer = setInterval(chime, CHIME_MS);
     return () => clearInterval(timer);
   }, [offerId]);
 
+  const route = shown ? `${shown.offer.from} → ${shown.offer.to}` : "";
   useEffect(() => {
-    if (!shown || document.visibilityState === "visible") return;
+    if (!offerId || document.visibilityState === "visible") return;
     if (!("Notification" in window) || Notification.permission !== "granted") return;
     try {
-      const n = new Notification("Đơn mới", { body: `${shown.offer.from} → ${shown.offer.to}`, tag: shown.offer.id });
+      const n = new Notification("Đơn mới", { body: route, tag: offerId });
       n.onclick = () => {
         window.focus();
         n.close();
@@ -104,7 +109,7 @@ export default function OfferPopup() {
     } catch {
       // Chrome on Android refuses this call; the popup and the sound remain.
     }
-  }, [shown]);
+  }, [offerId, route]);
 
   useEffect(() => {
     if (!refused) return;
@@ -113,20 +118,23 @@ export default function OfferPopup() {
   }, [refused]);
 
   async function answer(how: "accept" | "decline") {
-    if (!shown || answering.current) return;
+    if (!shown || answering.current || performance.now() - appearedAt.current < SETTLE_MS) return;
     answering.current = true;
+    round.current++;
     setBusy(true);
+    let settled = true;
     try {
       await answerOffer(shown.offer.id, how);
     } catch (e) {
       setRefused(errorText(e, "Chưa gửi được câu trả lời, hãy thử lại."));
+      // 409: the offer is gone. Anything else: it may still be theirs, so keep it up.
+      settled = (e as { status?: number })?.status === 409;
     }
     answering.current = false;
     setBusy(false);
+    if (!settled) return;
     setShown(null);
     window.dispatchEvent(new Event(OFFER_ANSWERED));
-    // Still open when the answer never reached the server: show it again.
-    look();
   }
 
   if (!active) return null;
@@ -143,11 +151,13 @@ export default function OfferPopup() {
       {shown && (
         <div className="fixed inset-0 z-[2050] bg-black/50 flex items-end sm:items-center justify-center p-4">
           <div
+            ref={box}
+            tabIndex={-1}
             role="alertdialog"
             aria-modal="true"
             aria-labelledby="offer-title"
             aria-describedby="offer-route"
-            className="w-full max-w-md bg-white rounded-2xl border-2 border-deep-navy overflow-hidden"
+            className="w-full max-w-md bg-white rounded-2xl border-2 border-deep-navy overflow-hidden outline-none"
           >
             <div className="flex items-center justify-between px-5 py-3 bg-deep-navy">
               <h2 id="offer-title" className="font-bold text-orange-400">
@@ -183,7 +193,6 @@ export default function OfferPopup() {
                   Từ chối
                 </button>
                 <button
-                  ref={accept}
                   onClick={() => void answer("accept")}
                   disabled={busy}
                   className="h-12 rounded-xl bg-primary-container text-deep-navy text-sm font-bold border-2 border-transparent hover:border-deep-navy focus-visible:border-deep-navy outline-none disabled:opacity-50"
