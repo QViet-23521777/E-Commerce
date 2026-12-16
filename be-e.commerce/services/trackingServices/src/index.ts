@@ -12,6 +12,7 @@ import trackingRoutes, { internalRoutes } from "./routes/tracking.routes";
 import { RedisGpsStore, getGpsStore, setGpsStore } from "./gps/store";
 import { clearLastPoint, sweepOldLocations } from "./gps/location";
 import { ensureDriverCodes } from "./dispatch/drivers";
+import { startDispatchLoop } from "./dispatch/engine";
 import { setOnDelivered } from "./services/shipments";
 
 if (process.env.REDIS_URL) {
@@ -45,6 +46,7 @@ let stopConsumer: (() => Promise<void>) | null = null;
 let retryTimer: NodeJS.Timeout | null = null;
 let sweepTimer: NodeJS.Timeout | null = null;
 let stopBackfill: (() => void) | null = null;
+let stopDispatch: (() => Promise<void>) | null = null;
 
 const SWEEP_EVERY_MS = 60 * 60 * 1000;
 const backfillAll = async () => {
@@ -80,6 +82,7 @@ runMigrations()
     console.log("Connected to PostgreSQL");
     console.log(`Tracking service is running on http://localhost:${port}`);
     serve({ fetch: app.fetch.bind(app), port });
+    stopDispatch = startDispatchLoop();
     void sweep();
     sweepTimer = setInterval(() => {
       void sweep();
@@ -105,6 +108,7 @@ process.on("SIGTERM", async () => {
   if (retryTimer) clearTimeout(retryTimer);
   if (sweepTimer) clearInterval(sweepTimer);
   stopBackfill?.();
+  await stopDispatch?.();
   await getGpsStore().close?.().catch(() => {});
   await stopRelay?.().catch(() => {});
   await stopConsumer?.().catch(() => {});
