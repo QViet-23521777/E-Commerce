@@ -1,66 +1,73 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Warehouse, AlertCircle, Search, CheckCircle2, User, Truck } from "lucide-react";
+import { Loader2, Warehouse, AlertCircle, Search, CheckCircle2 } from "lucide-react";
+import AssignDialog from "@/components/dispatch/AssignDialog";
+import DriverList from "@/components/dispatch/DriverList";
+import DriverLog from "@/components/dispatch/DriverLog";
+import HubParcelRow, { STATUS_LABEL } from "@/components/dispatch/HubParcelRow";
+import IncomingList from "@/components/dispatch/IncomingList";
+import TransportDialog from "@/components/dispatch/TransportDialog";
+import { CARD, PRIMARY, SECONDARY, chip } from "@/components/dispatch/styles";
+import { useDispatchRefresh } from "@/components/dispatch/useDispatchRefresh";
 import { PortalEyebrow } from "@/components/StaffHeader";
 import { isLoggedIn } from "@/lib/auth";
-import { shipperLabel, type ShipperProfile } from "@/lib/staff";
-import { commonActions, filterHubShipments, shortOrderId, statusCounts } from "@/lib/hubList";
 import {
-  fetchMyHub,
-  scanParcel,
-  SCAN_LABEL,
-  type HubShipment,
-  type MyHub,
-  type ScanType,
-} from "@/lib/tracking";
-
-const STATUS_LABEL: Record<string, string> = {
-  created: "Chờ lấy hàng",
-  picked_up: "Đã lấy hàng",
-  in_transit: "Đang vận chuyển",
-  in_customs: "Đang thông quan",
-  at_hub: "Tại kho",
-  out_for_delivery: "Đang giao",
-  delivered: "Đã giao",
-  cancelled: "Đã hủy",
-};
-
-const STATUS_TONE: Record<string, string> = {
-  created: "bg-amber-50 text-amber-800 border-amber-200",
-  picked_up: "bg-sky-50 text-sky-800 border-sky-200",
-  in_transit: "bg-slate-50 text-slate-700 border-slate-200",
-  in_customs: "bg-violet-50 text-violet-800 border-violet-200",
-  at_hub: "bg-cyan-50 text-cyan-800 border-cyan-200",
-  out_for_delivery: "bg-emerald-50 text-emerald-800 border-emerald-200",
-};
+  cancelDispatch,
+  errorText,
+  fetchHubDrivers,
+  handOver,
+  noteTransport,
+  retryDispatch,
+  type DriverCard,
+  type Incoming,
+} from "@/lib/dispatch";
+import { canDispatchTogether, chunk, clock, parcelActions, remainingMs } from "@/lib/dispatchView";
+import { commonActions, filterHubShipments, shortOrderId, statusCounts } from "@/lib/hubList";
+import { fetchMyHub, scanParcel, SCAN_LABEL, type HubShipment, type MyHub, type ScanType } from "@/lib/tracking";
 
 // Filter chips, in the order a parcel moves through a hub.
 const FILTER_ORDER = ["created", "picked_up", "in_transit", "in_customs", "at_hub", "out_for_delivery"];
+// The gateway cuts a request at 15 s, so a full truck is handed over in parts.
+const HANDOVER_PART = 100;
 
-const ACTION_BTN =
-  "px-3 py-1.5 rounded-lg bg-primary-container text-deep-navy text-xs font-bold border-2 border-transparent hover:border-deep-navy active:scale-[0.97] transition-all disabled:opacity-50";
+type Loaded = { hub: MyHub | null; drivers: DriverCard[]; incoming: Incoming[]; at: number };
+type Open =
+  | { kind: "assign"; parcels: HubShipment[]; driverId?: string }
+  | { kind: "log"; driver: DriverCard }
+  | { kind: "transport"; parcels: HubShipment[]; leaving: boolean }
+  | null;
+
+const loadAll = async (): Promise<Loaded> => {
+  const hub = await fetchMyHub();
+  const people = hub ? await fetchHubDrivers() : { drivers: [], incoming: [] };
+  return { hub, ...people, at: performance.now() };
+};
 
 export default function HubPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<MyHub | null>(null);
+  const [data, setData] = useState<Loaded | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  // Shipper picked for "Đang giao", per parcel row and for a multi-selection.
-  const [rowShipper, setRowShipper] = useState<Record<string, string>>({});
-  const [bulkShipper, setBulkShipper] = useState("");
+  const [open, setOpen] = useState<Open>(null);
+  // performance.now(), refreshed every second while an offer is open.
+  const [clockMs, setClockMs] = useState(0);
+  // Answers can arrive out of order; only the latest request may change the page.
+  const asked = useRef(0);
 
   const load = useCallback(async () => {
+    const n = ++asked.current;
     try {
-      setData(await fetchMyHub());
+      const next = await loadAll();
+      if (n === asked.current) setData(next);
     } catch (e) {
-      setError((e as { message?: string })?.message || "Không tải được dữ liệu kho.");
+      if (n === asked.current) setError(errorText(e, "Không tải được dữ liệu kho."));
     }
   }, []);
 
@@ -70,24 +77,18 @@ export default function HubPage() {
       return;
     }
     let cancelled = false;
-    fetchMyHub()
-      .then((d) => {
-        if (!cancelled) setData(d);
-      })
-      .catch((e) => {
-        if (!cancelled)
-          setError((e as { message?: string })?.message || "Không tải được dữ liệu kho.");
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+    void load().finally(() => {
+      if (!cancelled) setLoading(false);
+    });
     return () => {
       cancelled = true;
     };
-  }, [router]);
+  }, [router, load]);
 
-  // A shipper or another hub can move a parcel while this page sits open; keep
-  // the list fresh so staff do not act on a status that has already changed.
+  // A driver or another hub can move a parcel while this page sits open; the
+  // socket says so at once, the timer covers a broken connection.
+  const reload = useCallback(() => void load(), [load]);
+  useDispatchRefresh(reload, busy);
   useEffect(() => {
     const refresh = () => {
       if (document.visibilityState === "visible") void load();
@@ -102,25 +103,31 @@ export default function HubPage() {
     };
   }, [load]);
 
-  const profiles: ShipperProfile[] = useMemo(
-    () => data?.shipperProfiles ?? (data?.shippers ?? []).map((id) => ({ userId: id, name: null, email: null })),
-    [data],
-  );
-  const profileById = useMemo(() => new Map(profiles.map((p) => [p.userId, p])), [profiles]);
-  // With a single shipper at the hub there is nothing to choose.
-  const defaultShipper = profiles.length === 1 ? profiles[0].userId : "";
-
-  const items = useMemo(() => data?.shipments ?? [], [data]);
+  const hub = data?.hub ?? null;
+  const items = useMemo(() => hub?.shipments ?? [], [hub]);
+  const driverById = useMemo(() => new Map((data?.drivers ?? []).map((d) => [d.userId, d])), [data]);
   const counts = useMemo(() => statusCounts(items), [items]);
   const visible = useMemo(() => filterHubShipments(items, { status, query }), [items, status, query]);
+  const anyOffer = items.some((s) => s.dispatch?.expiresAt);
+
+  useEffect(() => {
+    if (!anyOffer) return;
+    const timer = window.setInterval(() => setClockMs(performance.now()), 1_000);
+    return () => window.clearInterval(timer);
+  }, [anyOffer]);
+
+  const usable = (s: HubShipment) => {
+    const can = parcelActions(s);
+    return can.dispatch || can.handOver || can.scans.length > 0;
+  };
   // Only parcels still on the list and with something to do can stay selected.
-  const selectedItems = useMemo(
-    () => items.filter((s) => selected.has(s.orderId) && s.nextActions.length > 0),
-    [items, selected],
-  );
-  const bulkActions = useMemo(() => commonActions(selectedItems), [selectedItems]);
-  const selectable = visible.filter((s) => s.nextActions.length > 0);
+  const selectedItems = items.filter((s) => selected.has(s.orderId) && usable(s));
+  const selectable = visible.filter(usable);
   const allVisibleSelected = selectable.length > 0 && selectable.every((s) => selected.has(s.orderId));
+  const together = canDispatchTogether(selectedItems);
+  const actions = selectedItems.map(parcelActions);
+  const allHandOver = actions.length > 0 && actions.every((a) => a.handOver);
+  const commonScans = commonActions(actions.map((a) => ({ nextActions: a.scans })));
 
   function toggle(orderId: string) {
     setSelected((prev) => {
@@ -140,47 +147,80 @@ export default function HubPage() {
     });
   }
 
-  /** Applies one action to the given parcels, one by one; reports what failed. */
-  async function act(targets: HubShipment[], type: ScanType, shipperId?: string) {
-    if (targets.length === 0) return;
-    if (type === "out_for_delivery" && !shipperId) {
-      setNotice("");
-      setError(
-        profiles.length === 0
-          ? "Kho này chưa có shipper. Nhờ admin gán một shipper vào kho trước."
-          : "Hãy chọn shipper để giao đơn này.",
-      );
-      return;
-    }
+  /** Runs one piece of work, then shows the list as it is now, also after a failure. */
+  async function run(work: () => Promise<{ ok: string; failed?: string[] }>, touched: string[]) {
     setBusy(true);
     setError("");
     setNotice("");
-    const failed: string[] = [];
-    for (const s of targets) {
-      try {
-        await scanParcel(s.orderId, type, undefined, type === "out_for_delivery" ? shipperId : undefined);
-      } catch (e) {
-        failed.push(`${shortOrderId(s.orderId)}: ${(e as { message?: string })?.message || "thất bại"}`);
-      }
+    try {
+      const { ok, failed = [] } = await work();
+      if (ok) setNotice(ok);
+      if (failed.length > 0) setError(failed.join(" · "));
+    } catch (e) {
+      setError(errorText(e, "Thao tác thất bại."));
     }
-    const ok = targets.length - failed.length;
-    if (ok > 0) {
-      setNotice(
-        targets.length === 1
-          ? `${shortOrderId(targets[0].orderId)}: ${SCAN_LABEL[type]}`
-          : `${SCAN_LABEL[type]}: ${ok}/${targets.length} kiện`,
-      );
-    }
-    if (failed.length > 0) setError(failed.join(" · "));
-    setSelected((prev) => {
-      const next = new Set(prev);
-      targets.forEach((s) => next.delete(s.orderId));
-      return next;
-    });
-    // Usually a failure means the parcel moved on since the list was loaded: show where it is now.
+    setSelected((prev) => new Set([...prev].filter((id) => !touched.includes(id))));
     await load();
     setBusy(false);
   }
+
+  const ids = (parcels: HubShipment[]) => parcels.map((s) => s.orderId);
+
+  const scanAll = (parcels: HubShipment[], type: ScanType, transport?: { company: string; ref: string }) =>
+    run(async () => {
+      const failed: string[] = [];
+      for (const s of parcels) {
+        try {
+          await scanParcel(s.orderId, type, transport);
+        } catch (e) {
+          failed.push(`${shortOrderId(s.orderId)}: ${errorText(e, "thất bại")}`);
+        }
+      }
+      const n = parcels.length - failed.length;
+      return { ok: n ? `${SCAN_LABEL[type]}: ${n}/${parcels.length} kiện` : "", failed };
+    }, ids(parcels));
+
+  function scan(parcels: HubShipment[], type: ScanType) {
+    // A flight or ship is leaving: ask which one first.
+    if (type === "departed_hub") setOpen({ kind: "transport", parcels, leaving: true });
+    else void scanAll(parcels, type);
+  }
+
+  const handOverAll = (parcels: HubShipment[]) =>
+    run(async () => {
+      const byDispatch = new Map<string, string[]>();
+      for (const s of parcels) byDispatch.set(s.dispatch!.id, [...(byDispatch.get(s.dispatch!.id) ?? []), s.orderId]);
+      let done = 0;
+      const failed: string[] = [];
+      for (const [dispatchId, orderIds] of byDispatch) {
+        for (const part of chunk(orderIds, HANDOVER_PART)) {
+          try {
+            const r = await handOver(dispatchId, part);
+            done += r.done.length;
+            failed.push(...r.failed.map((f) => `${shortOrderId(f.orderId)}: ${f.message}`));
+          } catch (e) {
+            failed.push(errorText(e, "Không bàn giao được."));
+          }
+        }
+      }
+      return { ok: done ? `Đã bàn giao ${done} kiện` : "", failed };
+    }, ids(parcels));
+
+  const cancel = (s: HubShipment) =>
+    run(async () => {
+      await cancelDispatch(s.dispatch!.id);
+      return { ok: s.carrier ? "Đã lấy lại các kiện chưa bàn giao" : "Đã huỷ lượt giao việc" };
+    }, []);
+  const retry = (s: HubShipment) =>
+    run(async () => {
+      await retryDispatch(s.dispatch!.id);
+      return { ok: "Đã gửi lại đơn từ đầu" };
+    }, []);
+  const saveTransport = (parcels: HubShipment[], p: { company: string; ref: string }) =>
+    run(async () => {
+      for (const s of parcels) await noteTransport(s.orderId, p);
+      return { ok: "Đã lưu thông tin chuyến" };
+    }, []);
 
   if (loading) {
     return (
@@ -190,233 +230,190 @@ export default function HubPage() {
     );
   }
 
-  if (!data) {
+  if (!data || !hub) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center px-4">
         <div className="text-center max-w-sm">
           <Warehouse className="w-12 h-12 text-outline mx-auto mb-4" />
-          <p className="text-on-surface">Tài khoản này chưa được gán vào kho nào.</p>
+          <p className="text-on-surface">
+            {data ? "Tài khoản này chưa được gán vào kho nào." : "Chưa tải được dữ liệu kho."}
+          </p>
           {error && <p className="text-sm text-error mt-3">{error}</p>}
         </div>
       </div>
     );
   }
 
-  const chips = ["all", ...FILTER_ORDER.filter((k) => counts[k])];
+  const asking = (s: HubShipment): string | null => {
+    if (!s.dispatch?.offeredTo || !s.dispatch.expiresAt) return null;
+    const who = driverById.get(s.dispatch.offeredTo)?.code ?? "người chở của kho khác";
+    const left = remainingMs(s.dispatch.expiresAt, hub.serverNow, Math.max(0, clockMs - data.at));
+    return `${who} (${clock(left)})`;
+  };
 
-  const shipperSelect = (value: string, onChange: (v: string) => void, label: string) => (
-    <select
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      aria-label={label}
-      className="h-8 px-2 border-2 border-deep-navy/20 rounded-lg bg-white text-xs text-on-surface max-w-[220px]"
-    >
-      <option value="">— Chọn shipper —</option>
-      {profiles.map((p) => (
-        <option key={p.userId} value={p.userId}>
-          {shipperLabel(p)}
-        </option>
-      ))}
-    </select>
-  );
+  const chips = ["all", ...FILTER_ORDER.filter((k) => counts[k])];
+  const free = data.drivers.filter((d) => d.state === "free").length;
 
   return (
     <div className="min-h-screen bg-background">
-      <div className="max-w-[960px] mx-auto px-4 sm:px-10 py-12 pb-32">
+      <div className="max-w-[1100px] mx-auto px-4 sm:px-10 py-12 pb-32">
         <PortalEyebrow portal="hub">Nhân viên kho</PortalEyebrow>
         <div className="flex flex-wrap items-end justify-between gap-3 mb-8">
-          <h1 className="text-display-lg-mobile text-on-surface">{data.hub.name}</h1>
+          <h1 className="text-display-lg-mobile text-on-surface">{hub.hub.name}</h1>
           <p className="text-sm text-on-surface-variant">
-            {items.length} kiện · {profiles.length} shipper
+            {items.length} kiện · {free}/{data.drivers.length} người chở đang rảnh
           </p>
         </div>
 
         {error && (
-          <div className="mb-4 flex items-start gap-2 text-sm text-error border-2 border-error/30 bg-error/5 rounded-xl px-4 py-3">
+          <div role="alert" className="mb-4 flex items-start gap-2 text-sm text-error border-2 border-error/30 bg-error/5 rounded-xl px-4 py-3">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" /> <span>{error}</span>
           </div>
         )}
-        {notice && !error && (
-          <div className="mb-4 flex items-center gap-2 text-sm text-emerald-800 border-2 border-emerald-200 bg-emerald-50 rounded-xl px-4 py-3">
+        {notice && (
+          <div role="status" className="mb-4 flex items-center gap-2 text-sm text-emerald-800 border-2 border-emerald-200 bg-emerald-50 rounded-xl px-4 py-3">
             <CheckCircle2 className="w-4 h-4 shrink-0" /> {notice}
           </div>
         )}
 
-        <div className="border-2 border-deep-navy rounded-xl bg-surface-container-lowest">
-          <div className="p-5 border-b border-outline-variant">
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-              <h2 className="font-semibold text-on-surface">Kiện hàng tại kho</h2>
-              <label className="relative w-full sm:w-72">
-                <Search className="w-4 h-4 text-outline absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="search"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Tìm mã đơn, người nhận, địa chỉ"
-                  className="w-full h-9 pl-9 pr-3 border-2 border-deep-navy/20 rounded-xl bg-white text-sm text-on-surface placeholder:text-outline focus:border-primary-container outline-none"
-                />
-              </label>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {chips.map((k) => (
-                <button
-                  key={k}
-                  onClick={() => setStatus(k)}
-                  className={`px-3 py-1 rounded-full text-xs font-semibold border-2 transition-colors ${
-                    status === k
-                      ? "bg-deep-navy text-white border-deep-navy"
-                      : "bg-white text-deep-navy border-deep-navy/15 hover:border-deep-navy/40"
-                  }`}
-                >
-                  {k === "all" ? "Tất cả" : STATUS_LABEL[k] ?? k} {counts[k] ?? 0}
-                </button>
-              ))}
-            </div>
-          </div>
+        <div className="space-y-6">
+          <DriverList
+            drivers={data.drivers}
+            canAssign={together && !busy}
+            onAssign={(d) => setOpen({ kind: "assign", parcels: selectedItems, driverId: d.userId })}
+            onLog={(driver) => setOpen({ kind: "log", driver })}
+          />
+          <IncomingList incoming={data.incoming} />
 
-          {items.length === 0 ? (
-            <p className="p-5 text-sm text-on-surface-variant">Chưa có kiện hàng nào.</p>
-          ) : visible.length === 0 ? (
-            <p className="p-5 text-sm text-on-surface-variant">Không có kiện nào khớp bộ lọc.</p>
-          ) : (
-            <>
-              <label className="px-5 py-2 flex items-center gap-3 text-xs text-on-surface-variant border-b border-outline-variant">
-                <input
-                  type="checkbox"
-                  checked={allVisibleSelected}
-                  onChange={toggleAllVisible}
-                  disabled={selectable.length === 0}
-                  className="w-4 h-4 accent-deep-navy"
-                />
-                Chọn tất cả kiện đang hiện
-              </label>
-              <ul className="divide-y divide-outline-variant">
-                {visible.map((s) => {
-                  const canAct = s.nextActions.length > 0;
-                  const carrier = s.shipperId ? profileById.get(s.shipperId) : undefined;
-                  const rowPick = rowShipper[s.orderId] ?? defaultShipper;
-                  return (
-                    <li
+          <section className={CARD}>
+            <div className="p-5 border-b border-outline-variant">
+              <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+                <h2 className="font-semibold text-on-surface">Kiện hàng tại kho</h2>
+                <label className="relative w-full sm:w-72">
+                  <Search className="w-4 h-4 text-outline absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Tìm mã đơn, người nhận, địa chỉ"
+                    className="w-full h-9 pl-9 pr-3 border-2 border-deep-navy/20 rounded-xl bg-white text-sm text-on-surface placeholder:text-outline focus:border-primary-container outline-none"
+                  />
+                </label>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {chips.map((k) => (
+                  <button key={k} onClick={() => setStatus(k)} aria-pressed={status === k} className={chip(status === k)}>
+                    {k === "all" ? "Tất cả" : (STATUS_LABEL[k] ?? k)} {counts[k] ?? 0}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {items.length === 0 ? (
+              <p className="p-5 text-sm text-on-surface-variant">Chưa có kiện hàng nào.</p>
+            ) : visible.length === 0 ? (
+              <p className="p-5 text-sm text-on-surface-variant">Không có kiện nào khớp bộ lọc.</p>
+            ) : (
+              <>
+                <label className="px-5 py-2 flex items-center gap-3 text-xs text-on-surface-variant border-b border-outline-variant">
+                  <input
+                    type="checkbox"
+                    checked={allVisibleSelected}
+                    onChange={toggleAllVisible}
+                    disabled={selectable.length === 0}
+                    className="w-4 h-4 accent-deep-navy"
+                  />
+                  Chọn tất cả kiện đang hiện
+                </label>
+                <ul className="divide-y divide-outline-variant">
+                  {visible.map((s) => (
+                    <HubParcelRow
                       key={s.orderId}
-                      className={`px-5 py-3 flex flex-wrap items-center gap-3 ${selected.has(s.orderId) ? "bg-cyan-50/60" : ""}`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={selected.has(s.orderId)}
-                        onChange={() => toggle(s.orderId)}
-                        disabled={!canAct}
-                        aria-label={`Chọn ${shortOrderId(s.orderId)}`}
-                        className="w-4 h-4 accent-deep-navy disabled:opacity-30"
-                      />
-                      <div className="flex-1 min-w-[220px]">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span title={s.orderId} className="text-sm font-mono font-bold text-deep-navy">
-                            {shortOrderId(s.orderId)}
-                          </span>
-                          <span
-                            className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${STATUS_TONE[s.status] ?? "bg-slate-50 text-slate-700 border-slate-200"}`}
-                          >
-                            {STATUS_LABEL[s.status] ?? s.status}
-                          </span>
-                        </div>
-                        <p className="text-xs text-on-surface-variant mt-0.5 flex items-center gap-1">
-                          <User className="w-3 h-3 shrink-0" />
-                          {[s.recipient, s.address].filter(Boolean).join(" · ") || "Chưa có thông tin người nhận"}
-                        </p>
-                        {s.status === "out_for_delivery" && (
-                          <p className="text-xs text-emerald-800 mt-0.5 flex items-center gap-1">
-                            <Truck className="w-3 h-3 shrink-0" />
-                            {carrier ? shipperLabel(carrier) : "Shipper"} đang giao · chờ shipper xác nhận
-                          </p>
-                        )}
-                      </div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {s.nextActions.map((a) =>
-                          a === "out_for_delivery" ? (
-                            <span key={a} className="flex items-center gap-1.5">
-                              {profiles.length > 1 &&
-                                shipperSelect(
-                                  rowPick,
-                                  (v) => setRowShipper((m) => ({ ...m, [s.orderId]: v })),
-                                  "Shipper giao hàng",
-                                )}
-                              <button
-                                onClick={() => act([s], a, rowPick)}
-                                disabled={busy || profiles.length === 0}
-                                title={
-                                  profiles.length === 0
-                                    ? "Kho chưa có shipper"
-                                    : profiles.length === 1
-                                      ? `Giao cho ${shipperLabel(profiles[0])}`
-                                      : undefined
-                                }
-                                className={ACTION_BTN}
-                              >
-                                {SCAN_LABEL[a]}
-                              </button>
-                            </span>
-                          ) : (
-                            <button key={a} onClick={() => act([s], a)} disabled={busy} className={ACTION_BTN}>
-                              {SCAN_LABEL[a]}
-                            </button>
-                          ),
-                        )}
-                        {!canAct && s.status !== "out_for_delivery" && (
-                          <span className="text-xs text-on-surface-variant">Chờ kho khác</span>
-                        )}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-              {profiles.length === 0 && items.some((s) => s.nextActions.includes("out_for_delivery")) && (
-                <p className="px-5 py-3 text-xs text-on-surface-variant border-t border-outline-variant">
-                  Kho chưa có shipper nên chưa thể bấm &quot;Đang giao&quot;. Nhờ admin gán shipper vào kho.
-                </p>
-              )}
-            </>
-          )}
+                      parcel={s}
+                      selected={selected.has(s.orderId)}
+                      busy={busy}
+                      asking={asking(s)}
+                      onToggle={() => toggle(s.orderId)}
+                      onDispatch={() => setOpen({ kind: "assign", parcels: [s] })}
+                      onHandOver={() => void handOverAll([s])}
+                      onScan={(type) => scan([s], type)}
+                      onNoteTransport={() => setOpen({ kind: "transport", parcels: [s], leaving: false })}
+                      onCancel={() => void cancel(s)}
+                      onRetry={() => void retry(s)}
+                    />
+                  ))}
+                </ul>
+              </>
+            )}
+          </section>
         </div>
       </div>
 
       {selectedItems.length > 0 && (
         <div className="fixed bottom-0 inset-x-0 z-40 border-t-2 border-deep-navy bg-white/95 backdrop-blur">
-          <div className="max-w-[960px] mx-auto px-4 sm:px-10 py-3 flex flex-wrap items-center gap-3">
+          <div className="max-w-[1100px] mx-auto px-4 sm:px-10 py-3 flex flex-wrap items-center gap-3">
             <span className="text-sm font-semibold text-on-surface">Đã chọn {selectedItems.length} kiện</span>
-            {bulkActions.length === 0 ? (
-              <span className="text-xs text-on-surface-variant">
-                Các kiện đang ở bước khác nhau. Hãy chọn các kiện cùng trạng thái.
-              </span>
-            ) : (
-              bulkActions.map((a) =>
-                a === "out_for_delivery" ? (
-                  <span key={a} className="flex items-center gap-1.5">
-                    {shipperSelect(bulkShipper || defaultShipper, setBulkShipper, "Shipper cho các kiện đã chọn")}
-                    <button
-                      onClick={() => act(selectedItems, a, bulkShipper || defaultShipper)}
-                      disabled={busy}
-                      className={ACTION_BTN}
-                    >
-                      {SCAN_LABEL[a]} cho {selectedItems.length} kiện
-                    </button>
-                  </span>
-                ) : (
-                  <button key={a} onClick={() => act(selectedItems, a)} disabled={busy} className={ACTION_BTN}>
-                    {SCAN_LABEL[a]} cho {selectedItems.length} kiện
-                  </button>
-                ),
-              )
+            {together && (
+              <button onClick={() => setOpen({ kind: "assign", parcels: selectedItems })} disabled={busy} className={PRIMARY}>
+                Giao đơn {selectedItems.length} kiện
+              </button>
             )}
-            <button
-              onClick={() => setSelected(new Set())}
-              disabled={busy}
-              className="ml-auto px-3 py-1.5 rounded-lg border-2 border-deep-navy/20 text-xs font-semibold text-deep-navy hover:border-deep-navy"
-            >
+            {allHandOver && (
+              <button onClick={() => void handOverAll(selectedItems)} disabled={busy} className={PRIMARY}>
+                Bàn giao {selectedItems.length} kiện
+              </button>
+            )}
+            {commonScans.map((a) => (
+              <button key={a} onClick={() => scan(selectedItems, a)} disabled={busy} className={PRIMARY}>
+                {SCAN_LABEL[a]} cho {selectedItems.length} kiện
+              </button>
+            ))}
+            {!together && !allHandOver && commonScans.length === 0 && (
+              <span className="text-xs text-on-surface-variant">
+                {selectedItems.every((s) => s.dispatchable)
+                  ? "Các kiện phải cùng điểm đến kế tiếp."
+                  : "Các kiện đang ở bước khác nhau. Hãy chọn các kiện cùng trạng thái."}
+              </span>
+            )}
+            <button onClick={() => setSelected(new Set())} disabled={busy} className={`ml-auto ${SECONDARY}`}>
               Bỏ chọn
             </button>
             {busy && <Loader2 className="w-4 h-4 animate-spin text-on-surface-variant" />}
           </div>
         </div>
+      )}
+
+      {open?.kind === "assign" && (
+        <AssignDialog
+          orderIds={ids(open.parcels)}
+          route={open.parcels[0].nextLeg ? `${open.parcels[0].nextLeg.from} → ${open.parcels[0].nextLeg.to}` : ""}
+          lastMile={open.parcels[0].nextLeg?.mode === "last_mile"}
+          drivers={data.drivers}
+          initial={open.driverId}
+          onClose={() => setOpen(null)}
+          onSent={() => {
+            setOpen(null);
+            setSelected(new Set());
+            setError("");
+            setNotice("Đã gửi đơn, đang chờ người chở trả lời");
+            void load();
+          }}
+        />
+      )}
+      {open?.kind === "log" && <DriverLog driver={open.driver} onClose={() => setOpen(null)} />}
+      {open?.kind === "transport" && (
+        <TransportDialog
+          count={open.parcels.length}
+          mode={open.parcels[0].nextLeg?.mode === "sea" ? "sea" : "air"}
+          initial={open.parcels[0].transport}
+          submitLabel={open.leaving ? "Rời kho" : "Lưu"}
+          onClose={() => setOpen(null)}
+          onSubmit={(p) => {
+            const { parcels, leaving } = open;
+            setOpen(null);
+            void (leaving ? scanAll(parcels, "departed_hub", p) : saveTransport(parcels, p));
+          }}
+        />
       )}
     </div>
   );

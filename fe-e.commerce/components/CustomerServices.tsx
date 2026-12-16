@@ -8,10 +8,10 @@ import { isStaffKind, kindFromPath } from "@/lib/auth";
 
 /**
  * Chat, calls and the live socket for buyers, shops and admins. The hub and
- * shipper portals render without them: the server refuses staff accounts there.
+ * shipper portals only listen on the socket: the server gives them nothing else.
  */
 export default function CustomerServices({ children }: { children: React.ReactNode }) {
-  if (isStaffKind(kindFromPath(usePathname()))) return <>{children}</>;
+  if (isStaffKind(kindFromPath(usePathname()))) return <SocketProvider>{children}</SocketProvider>;
   return (
     <SocketProvider>
       <CallProvider>

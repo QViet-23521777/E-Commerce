@@ -642,6 +642,8 @@ export const listHubShipments = async (
   shippers: string[];
   /** The same shippers with name and email from user-service (null when unknown). */
   shipperProfiles: { userId: string; name: string | null; email: string | null }[];
+  /** For counting open offers down on the server's clock. */
+  serverNow: string;
 } | null> => {
   const db = getDb();
   const [row] = await db
@@ -723,7 +725,7 @@ export const listHubShipments = async (
       return { userId: id, name: p?.name ?? null, email: p?.email ?? null };
     }),
   );
-  return { hub: { code: row.code, name: row.name }, shipments: out, shippers: ids, shipperProfiles };
+  return { hub: { code: row.code, name: row.name }, shipments: out, shippers: ids, shipperProfiles, serverNow: now().toISOString() };
 };
 
 export const assignHubStaff = async (userId: string, hubCode: string): Promise<void> => {

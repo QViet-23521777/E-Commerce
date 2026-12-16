@@ -1,4 +1,5 @@
 import { apiRequest } from "./api";
+import type { DispatchView, DriverCard, DriverKind, DriverParcel } from "./dispatch";
 import type { ShipperProfile, StaffAssignment } from "./staff";
 
 export type ScanType =
@@ -80,11 +81,20 @@ export interface HubShipment {
   /** The shipper carrying it, once out for delivery. */
   shipperId?: string | null;
   createdAt?: string;
+  /** The leg under way, or the one it waits for at the hub. */
+  nextLeg: { from: string; to: string; mode: TrackingLeg["mode"] } | null;
+  carrier: { userId: string; code: string | null; plate: string | null } | null;
+  transport: { company: string | null; ref: string | null } | null;
+  /** This hub's search for someone to carry it. */
+  dispatch: DispatchView | null;
+  dispatchable: boolean;
 }
 
 export interface MyHub {
   hub: { code: string; name: string };
   shipments: HubShipment[];
+  /** The server's clock, for counting offers down. */
+  serverNow: string;
   /** User ids of the shippers assigned to this hub. */
   shippers: string[];
   /** The same shippers with name and email; absent from an older backend. */
@@ -101,7 +111,11 @@ export interface ShipperJob {
 
 export interface ShipperMe {
   hub: { code: string; name: string };
+  /** Parcels out for delivery to buyers, for the map and GPS. */
   jobs: ShipperJob[];
+  profile: DriverCard;
+  /** Everything accepted and not finished, on any leg. */
+  parcels: DriverParcel[];
 }
 
 export interface AdminHub {
@@ -185,16 +199,14 @@ export async function fetchMyHub(): Promise<MyHub | null> {
 export async function scanParcel(
   orderId: string,
   type: ScanType,
-  note?: string,
-  shipperId?: string,
+  transport?: { company?: string; ref?: string },
 ): Promise<TrackingView> {
   const res = await apiRequest<DataResponse<TrackingView>>("/api/hub/scan", {
     method: "POST",
     body: {
       orderId,
       type,
-      ...(note ? { note } : {}),
-      ...(shipperId ? { shipperId } : {}),
+      ...(transport ? { transport } : {}),
     },
   });
   return res.data;
@@ -265,10 +277,14 @@ export async function removeHubStaff(userId: string): Promise<void> {
   });
 }
 
-export async function assignShipper(userId: string, hubCode: string): Promise<void> {
+export async function assignShipper(
+  userId: string,
+  hubCode: string,
+  opts: { kind?: DriverKind; capacity?: number } = {},
+): Promise<void> {
   await apiRequest(`/api/tracking/admin/shippers/${encodeURIComponent(userId)}`, {
     method: "PUT",
-    body: { hubCode },
+    body: { hubCode, ...opts },
   });
 }
 

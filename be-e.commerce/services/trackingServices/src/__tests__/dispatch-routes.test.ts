@@ -147,6 +147,7 @@ test("the hub list says where each parcel goes next, who has it, and whether it 
   for (const o of ["o1", "o2"]) await makeParcel(o, { atHub: "HCM-Q7" });
   await makeDriver("a", "HCM-Q7", { plate: "59X1-1" });
   const item = async (o: string) => (await call("GET", "/hub/me", STAFF)).data.shipments.find((s: any) => s.orderId === o);
+  assert.ok(Math.abs(Date.parse((await call("GET", "/hub/me", STAFF)).data.serverNow) - Date.now()) < 5_000);
   let o1 = await item("o1");
   assert.deepEqual(o1.nextLeg, { from: "Kho Quận 7", to: "Trung tâm phân loại Thủ Đức", mode: "road" });
   assert.deepEqual([o1.dispatchable, o1.carrier, o1.dispatch], [true, null, null]);
