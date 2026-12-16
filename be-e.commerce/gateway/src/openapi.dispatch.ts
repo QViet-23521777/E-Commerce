@@ -38,6 +38,12 @@ const point = { lat: { type: "number" }, lng: { type: "number" }, accuracy: { ty
 const id = { ids: ["id"] };
 
 export const dispatchPaths = {
+  "/api/hub/scans": {
+    post: op("Hub", "Scan many parcels at once; each succeeds or fails on its own", {
+      body: { orderIds, type: text("As in /api/hub/scan"), transport: { type: "object" } },
+      required: ["orderIds", "type"],
+    }),
+  },
   "/api/hub/drivers": { get: op("Hub", "My drivers with their state, and loads on the way here") },
   "/api/hub/drivers/{userId}/log": { get: op("Hub", "What happened between my hub and this driver", { ids: ["userId"] }) },
   "/api/hub/dispatches": {
@@ -69,6 +75,12 @@ export const dispatchPaths = {
   "/api/shipper/offers/{id}/decline": { post: op("Shipper", "Decline an offer", id) },
   "/api/shipper/orders/{orderId}/picked-up": { post: op("Shipper", "I have the parcel from the shop", { ids: ["orderId"] }) },
   "/api/shipper/orders/{orderId}/arrived": { post: op("Shipper", "I brought the parcel to its next hub", { ids: ["orderId"] }) },
+  "/api/shipper/parcels": {
+    post: op("Shipper", "Report many parcels at once as collected or brought to their hub", {
+      body: { orderIds, action: { type: "string", enum: ["picked_up", "arrived"] } },
+      required: ["orderIds", "action"],
+    }),
+  },
   "/api/shipper/log": { get: op("Shipper", "My latest updates") },
   "/api/shipper/requests": {
     get: op("Shipper", "My change requests"),

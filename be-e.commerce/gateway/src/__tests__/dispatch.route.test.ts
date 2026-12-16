@@ -15,6 +15,8 @@ const ROUTES: [role: "hub_staff" | "shipper" | "admin", method: string, path: st
   ["hub_staff", "POST", "/api/hub/dispatches/d1/retry", "/hub/dispatches/d1/retry"],
   ["hub_staff", "POST", "/api/hub/dispatches/d1/handover", "/hub/dispatches/d1/handover"],
   ["hub_staff", "PATCH", "/api/hub/shipments/o1/transport", "/hub/shipments/o1/transport"],
+  ["hub_staff", "POST", "/api/hub/scans", "/hub/scans"],
+  ["shipper", "POST", "/api/shipper/parcels", "/shipper/parcels"],
   ["shipper", "PUT", "/api/shipper/duty", "/shipper/duty"],
   ["shipper", "PATCH", "/api/shipper/profile", "/shipper/profile"],
   ["shipper", "POST", "/api/shipper/location", "/shipper/location"],

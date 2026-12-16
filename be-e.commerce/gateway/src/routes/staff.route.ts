@@ -33,6 +33,7 @@ export const hubRoutes = accountRoutes("hub", hub);
 
 hubRoutes.get("/me", hub, (c) => Request(c, `${tracking()}/hub/me`, "GET"));
 hubRoutes.post("/scan", hub, (c) => Request(c, `${tracking()}/hub/scan`, "POST"));
+hubRoutes.post("/scans", hub, (c) => Request(c, `${tracking()}/hub/scans`, "POST"));
 hubRoutes.get("/drivers", hub, (c) => Request(c, `${tracking()}/hub/drivers`, "GET"));
 hubRoutes.get("/drivers/:userId/log", hub, validId("userId"), (c) =>
   Request(c, `${tracking()}/hub/drivers/${param(c, "userId")}/log`, "GET"),
@@ -66,6 +67,7 @@ for (const action of ["accept", "decline"]) {
     Request(c, `${tracking()}/shipper/offers/${param(c, "id")}/${action}`, "POST"),
   );
 }
+shipperRoutes.post("/parcels", shipper, (c) => Request(c, `${tracking()}/shipper/parcels`, "POST"));
 shipperRoutes.get("/log", shipper, (c) => Request(c, `${tracking()}/shipper/log`, "GET"));
 shipperRoutes.get("/requests", shipper, (c) => Request(c, `${tracking()}/shipper/requests`, "GET"));
 shipperRoutes.post("/requests", shipper, (c) => Request(c, `${tracking()}/shipper/requests`, "POST"));

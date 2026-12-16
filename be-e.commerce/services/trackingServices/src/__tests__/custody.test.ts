@@ -10,7 +10,7 @@ import { ScanError, applyScan, assignHubStaff, cancelShipmentForOrder, getTracki
 import { assignShipper, completeDelivery, removeShipper } from "../services/shippers";
 import { heldCounts } from "../dispatch/drivers";
 import { acceptOffer, createDispatch, tickDispatches } from "../dispatch/engine";
-import { handOver, markArrived, markPickedUp, noteTransport } from "../dispatch/custody";
+import { handOver, markArrived, markPickedUp, noteTransport, reportParcels, scanMany } from "../dispatch/custody";
 
 const is = (status: number, message?: string) => (e: any) => {
   assert.ok(e instanceof ScanError, String(e?.stack ?? e));
@@ -290,4 +290,44 @@ test("a parcel already on the road cannot be dispatched", async () => {
   await makeParcel("o1", { atHub: "HCM-Q7" });
   await applyScan({ orderId: "o1", type: "departed_hub", actor: system });
   await assert.rejects(() => createDispatch(STAFF, ["o1"]), is(400));
+});
+
+test("a driver reports a whole truck arrived in one call, with one log line", async () => {
+  for (const o of ["o1", "o2", "o3"]) await makeParcel(o, { atHub: "HCM-Q7" });
+  await makeDriver("a", "HCM-Q7");
+  await handOver(STAFF, await accepted(["o1", "o2"], "a"));
+  await rows(`TRUNCATE dispatch_log, outbox`);
+  const r = await reportParcels("a", "arrived", ["o1", "o2", "o3", "ghost"]);
+  assert.deepEqual(r.done, ["o1", "o2"]);
+  assert.deepEqual(r.failed.map((f) => f.orderId), ["o3", "ghost"]);
+  const [log, ...more] = await logs("arrived");
+  assert.deepEqual([more.length, log.driver_id, log.data], [0, "a", { count: 2, reported: true }]);
+  assert.equal((await pushes("arrived")).length, 1);
+});
+
+test("a driver collects several parcels from shops in one call", async () => {
+  for (const o of ["o1", "o2"]) await makeParcel(o);
+  await makeDriver("a", "HCM-Q7");
+  await accepted(["o1", "o2"], "a");
+  assert.deepEqual((await reportParcels("a", "picked_up", ["o1", "o2"])).done, ["o1", "o2"]);
+  assert.equal((await ship("o2")).status, "picked_up");
+  assert.deepEqual((await logs("handed_over")).map((l) => [l.driver_id, l.data]), [["a", { count: 2 }]]);
+});
+
+test("a hub scans many parcels at once, logging once per driver and telling the sending hub", async () => {
+  for (const o of ["o1", "o2", "o3"]) await makeParcel(o, { atHub: "HCM-Q7" });
+  await makeDriver("a", "HCM-Q7");
+  await makeDriver("b", "HCM-Q7");
+  await handOver(STAFF, await accepted(["o1", "o2"], "a"));
+  await handOver(STAFF, await accepted(["o3"], "b"));
+  await assignHubStaff("sorter", "HCM-SORT");
+  await rows(`TRUNCATE dispatch_log, outbox`);
+  const r = await scanMany("sorter", "arrived_hub", ["o1", "o2", "o3", "ghost"]);
+  assert.deepEqual([r.done, r.failed.length], [["o1", "o2", "o3"], 1]);
+  assert.deepEqual((await logs("arrived")).map((l) => [l.driver_id, l.data.count ?? l.data.orderId]).sort(), [["a", 2], ["b", "o3"]]);
+  assert.ok((await pushes("arrived"))[0].recipients.includes(STAFF));
+  const out = await scanMany("sorter", "departed_hub", ["o1", "o2"], { company: "VNA", ref: "VN1" });
+  assert.equal(out.done.length, 2);
+  assert.equal((await rows(`SELECT 1 FROM shipment_legs WHERE transport_ref = 'VN1'`)).length, 2);
+  await assert.rejects(() => scanMany("stranger", "arrived_hub", ["o1"]), is(403));
 });

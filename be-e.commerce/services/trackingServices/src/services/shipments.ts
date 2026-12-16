@@ -289,6 +289,7 @@ export const scan = async (input: {
   note?: string;
   shipperId?: string;
   transport?: { company?: string; ref?: string };
+  quiet?: boolean;
 }): Promise<TrackingView> => {
   const [staff] = await getDb()
     .select({ hubId: hubStaff.hubId })
@@ -302,10 +303,11 @@ export const scan = async (input: {
     note: input.note,
     shipperId: input.shipperId,
     transport: input.transport,
+    quiet: input.quiet,
   });
 };
 
-const LOG_FOR_SCAN: Partial<Record<ScanType, LogType>> = {
+export const LOG_FOR_SCAN: Partial<Record<ScanType, LogType>> = {
   picked_up: "handed_over",
   departed_hub: "handed_over",
   out_for_delivery: "handed_over",

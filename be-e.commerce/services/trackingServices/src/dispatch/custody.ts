@@ -1,10 +1,10 @@
 import { and, asc, desc, eq, inArray } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { ScanType, dispatchItems, dispatchOffers, dispatches, hubStaff, shipmentLegs, shipments } from "../db/schema";
-import { ScanError, applyScan, now } from "../services/shipments";
+import { LOG_FOR_SCAN, ScanError, applyScan, now, scan } from "../services/shipments";
 import { closeOffersOf, heldLegs } from "./drivers";
 import { releaseUndeparted } from "./engine";
-import { Tx, addLog } from "./log";
+import { LogType, Tx, addLog } from "./log";
 
 const MAX_NOTE = 80;
 
@@ -95,7 +95,77 @@ export const releaseDriver = async (tx: Tx, driverId: string): Promise<void> => 
   }
 };
 
-export const markPickedUp = async (orderId: string, driverId: string): Promise<void> => {
+export type BulkResult = { done: string[]; failed: { orderId: string; message: string }[] };
+
+/** Does one thing to each parcel on its own, so one refusal does not undo the others. */
+const each = async (orderIds: string[], act: (orderId: string) => Promise<unknown>): Promise<BulkResult> => {
+  const result: BulkResult = { done: [], failed: [] };
+  for (const orderId of orderIds) {
+    try {
+      await act(orderId);
+      result.done.push(orderId);
+    } catch (e) {
+      if (!(e instanceof ScanError)) console.error(`[tracking] parcel ${orderId} failed:`, (e as Error).message);
+      result.failed.push({ orderId, message: e instanceof ScanError ? e.message : "Lỗi hệ thống" });
+    }
+  }
+  return result;
+};
+
+/** One log line and one push per driver and route for parcels handled together. */
+const logTogether = async (type: LogType, hubId: string | null, orderIds: string[], extra: Record<string, unknown> = {}) => {
+  if (orderIds.length === 0) return;
+  const db = getDb();
+  const legs = await db
+    .select({ orderId: shipments.orderId, leg: shipmentLegs })
+    .from(shipments)
+    .innerJoin(shipmentLegs, and(eq(shipmentLegs.shipmentId, shipments.id), eq(shipmentLegs.seq, shipments.currentLegSeq)))
+    .where(inArray(shipments.orderId, orderIds));
+  const groups = new Map<string, typeof legs>();
+  for (const row of legs) {
+    const key = [row.leg.carrierId, row.leg.fromHubId, row.leg.toHubId].join("|");
+    groups.set(key, [...(groups.get(key) ?? []), row]);
+  }
+  await db.transaction(async (tx) => {
+    for (const group of groups.values()) {
+      const { leg } = group[0];
+      await addLog(tx, {
+        type,
+        hubId: (hubId ?? leg.toHubId ?? leg.fromHubId)!,
+        driverId: leg.carrierId,
+        notifyHubIds: [leg.fromHubId, leg.toHubId],
+        data: { ...(group.length === 1 ? { orderId: group[0].orderId } : { count: group.length }), ...extra },
+      });
+    }
+  });
+};
+
+/** A driver reports many parcels at once: collected from shops, or brought to a hub. */
+export const reportParcels = async (driverId: string, action: "picked_up" | "arrived", orderIds: string[]): Promise<BulkResult> => {
+  const result = await each(orderIds, (id) =>
+    action === "arrived" ? markArrived(id, driverId, true) : markPickedUp(id, driverId, true),
+  );
+  if (action === "arrived") await logTogether("arrived", null, result.done, { reported: true });
+  else await logTogether("handed_over", null, result.done);
+  return result;
+};
+
+/** Hub staff scan many parcels at once. */
+export const scanMany = async (
+  staffId: string,
+  type: ScanType,
+  orderIds: string[],
+  transport?: { company?: string; ref?: string },
+): Promise<BulkResult> => {
+  const [staff] = await getDb().select({ hubId: hubStaff.hubId }).from(hubStaff).where(eq(hubStaff.userId, staffId));
+  if (!staff) throw new ScanError(403, "Bạn không phải nhân viên của kho nào");
+  const result = await each(orderIds, (orderId) => scan({ orderId, type, actorId: staffId, transport, quiet: true }));
+  const logType = LOG_FOR_SCAN[type];
+  if (logType) await logTogether(logType, staff.hubId, result.done);
+  return result;
+};
+
+export const markPickedUp = async (orderId: string, driverId: string, quiet = false): Promise<void> => {
   const [leg] = await getDb()
     .select({ hubId: shipmentLegs.toHubId })
     .from(shipmentLegs)
@@ -104,11 +174,11 @@ export const markPickedUp = async (orderId: string, driverId: string): Promise<v
   if (!leg) throw new ScanError(404, "Không tìm thấy đơn hàng");
   // The scan checks, under the parcel's lock, that this driver accepted the pickup.
   // Its view holds the buyer's exact spot, which a pickup driver must not see.
-  await applyScan({ orderId, type: "picked_up", actor: { id: driverId, role: "shipper", hubId: leg.hubId } });
+  await applyScan({ orderId, type: "picked_up", actor: { id: driverId, role: "shipper", hubId: leg.hubId }, quiet });
 };
 
 /** The driver's part ends here; the hub's own scan still confirms the parcel. */
-export const markArrived = async (orderId: string, driverId: string): Promise<void> =>
+export const markArrived = async (orderId: string, driverId: string, quiet = false): Promise<void> =>
   getDb().transaction(async (tx) => {
     const [s] = await tx.select().from(shipments).where(eq(shipments.orderId, orderId)).for("update");
     if (!s) throw new ScanError(404, "Không tìm thấy đơn hàng");
@@ -122,6 +192,7 @@ export const markArrived = async (orderId: string, driverId: string): Promise<vo
     if (leg.carrierDoneAt) return;
     if (leg.status !== "in_transit") throw new ScanError(409, "Kiện này chưa được bàn giao cho bạn");
     await tx.update(shipmentLegs).set({ carrierDoneAt: now() }).where(eq(shipmentLegs.id, leg.id));
+    if (quiet) return;
     await addLog(tx, {
       type: "arrived",
       hubId: leg.toHubId!,
@@ -142,7 +213,7 @@ export const handOver = async (
   staffId: string,
   dispatchId: string,
   orderIds?: string[],
-): Promise<{ done: string[]; failed: { orderId: string; message: string }[] }> => {
+): Promise<BulkResult> => {
   const db = getDb();
   const [staff] = await db.select({ hubId: hubStaff.hubId }).from(hubStaff).where(eq(hubStaff.userId, staffId));
   if (!staff) throw new ScanError(403, "Bạn không phải nhân viên của kho nào");
@@ -160,27 +231,16 @@ export const handOver = async (
   ).map((r) => r.orderId);
   if (waiting.length === 0) throw new ScanError(409, "Không còn kiện nào để bàn giao");
 
-  const done: string[] = [];
-  const failed: { orderId: string; message: string }[] = [];
-  for (const orderId of orderIds ?? waiting) {
-    if (!waiting.includes(orderId)) {
-      failed.push({ orderId, message: "Kiện không còn chờ bàn giao trong lượt này" });
-      continue;
-    }
-    try {
-      await applyScan({
-        orderId,
-        type: SCAN_FOR[d.legKind],
-        actor: { id: staffId, role: "hub_staff", hubId: staff.hubId },
-        shipperId: d.legKind === "last_mile" ? (d.driverId ?? undefined) : undefined,
-        quiet: true,
-      });
-      done.push(orderId);
-    } catch (e) {
-      if (!(e instanceof ScanError)) console.error(`[tracking] handover of ${orderId} failed:`, (e as Error).message);
-      failed.push({ orderId, message: e instanceof ScanError ? e.message : "Lỗi hệ thống" });
-    }
-  }
+  const { done, failed } = await each(orderIds ?? waiting, async (orderId) => {
+    if (!waiting.includes(orderId)) throw new ScanError(409, "Kiện không còn chờ bàn giao trong lượt này");
+    await applyScan({
+      orderId,
+      type: SCAN_FOR[d.legKind],
+      actor: { id: staffId, role: "hub_staff", hubId: staff.hubId },
+      shipperId: d.legKind === "last_mile" ? (d.driverId ?? undefined) : undefined,
+      quiet: true,
+    });
+  });
   if (done.length > 0) {
     await db.transaction((tx) =>
       addLog(tx, {
