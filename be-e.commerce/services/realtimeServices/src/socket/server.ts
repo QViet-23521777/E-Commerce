@@ -6,6 +6,8 @@ import type { LiveDeps } from "../live/deps";
 import { createLiveRooms } from "./live";
 import { attachSignaling, type GetActive } from "./signaling";
 
+/** Every signed-in admin; hears about all dispatch changes. */
+export const ADMIN_ROOM = "role:admin";
 export const userRoom = (userId: string): string => `user:${userId}`;
 
 /**
@@ -13,7 +15,8 @@ export const userRoom = (userId: string): string => `user:${userId}`;
  * listed origins, and only sockets without a token (guests, live only) or with a valid one; each user socket joins
  * its own user room. Clients send exactly three events, webrtc:offer, webrtc:answer
  * and webrtc:ice, relayed to the peer of an active call (when getActive is given);
- * everything else is pushed by the server.
+ * everything else is pushed by the server. Hub staff and shippers only listen:
+ * like the gateway, the socket gives them no calls and no live rooms.
  */
 export function createSocketServer(
   httpServer: http.Server,
@@ -40,16 +43,20 @@ export function createSocketServer(
   io.use((socket, next) => {
     const token = socket.handshake.auth?.token;
     if (!presented(token)) return next();
-    const userId = verifySocketToken(token, cfg.jwtSecret);
-    if (!userId) return next(new Error("unauthorized"));
-    socket.data.userId = userId;
+    const user = verifySocketToken(token, cfg.jwtSecret);
+    if (!user) return next(new Error("unauthorized"));
+    socket.data.userId = user.userId;
+    socket.data.role = user.role;
     next();
   });
 
   io.on("connection", (socket) => {
     const userId = socket.data.userId as string | undefined;
     if (userId) {
+      const role = socket.data.role as string;
       socket.join(userRoom(userId));
+      if (role === "hub_staff" || role === "shipper") return;
+      if (role === "admin" || role === "superadmin") socket.join(ADMIN_ROOM);
       if (getActive) attachSignaling(io, socket, getActive);
     }
     rooms?.attach(socket);

@@ -4,8 +4,21 @@ import type { RealtimeConfig } from "../config";
 import { deliverChatEvent, parseChatEvent } from "./chat";
 import { liveRoomsOf } from "../socket/live";
 import { deliverLiveEvent, deliverMediaEvent, parseLiveEvent, parseMediaEvent } from "./media";
+import { deliverDispatchEvent, parseDispatchEvent } from "./dispatch";
 import { deliverOrderPlaced, parseOrderPlaced } from "./order";
 import { deliverTrackingEvent, parseTrackingEvent } from "./tracking";
+
+/** The tracking topic carries parcel scans for buyers and sellers, and dispatch changes for staff and admins. */
+export function handleTrackingTopic(io: Server, value: string | Buffer | null): void {
+  const change = parseDispatchEvent(value);
+  if (change) return deliverDispatchEvent(io, change);
+  const event = parseTrackingEvent(value);
+  if (!event) {
+    console.warn("[realtime] skipped an invalid tracking event");
+    return;
+  }
+  deliverTrackingEvent(io, event);
+}
 
 /** Consumes chat, tracking, call and new-order events and pushes them to user rooms. Resolves with a stop function once subscribed. */
 export async function startEventConsumer(
@@ -48,12 +61,7 @@ export async function startEventConsumer(
           return;
         }
         if (topic === cfg.trackingTopic) {
-          const event = parseTrackingEvent(message.value);
-          if (!event) {
-            console.warn("[realtime] skipped an invalid tracking event");
-            return;
-          }
-          deliverTrackingEvent(io, event);
+          handleTrackingTopic(io, message.value);
           return;
         }
         const event = parseChatEvent(message.value);
