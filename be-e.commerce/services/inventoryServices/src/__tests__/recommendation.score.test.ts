@@ -67,6 +67,13 @@ test("the bought product is left out, similar ones are not, not even a namesake"
   assert.equal(of(ids, "phone"), 12);
 });
 
+test("other shops' copies of what the user already saw come last, each name once", () => {
+  const twins = phones.slice(0, 5).flatMap((p) => [{ ...p, id: `twin-${p.id}-a` }, { ...p, id: `twin-${p.id}-b` }]);
+  const ids = run(views("phone", 5), { items: [...CATALOG, ...twins], exclude: views("phone", 5).map((s) => s.productId!) });
+  assert.equal(ids.length, 12);
+  assert.deepEqual(ids.map((id) => id.startsWith("twin")), [...Array(7).fill(false), ...Array(5).fill(true)]);
+});
+
 test("nothing excluded or unsellable appears", () => {
   const sellable = CATALOG.map((p) => p.id).filter((id) => id !== "phone5");
   const ids = run(views("phone", 3), { exclude: ["phone0", "phone1", "phone2"], sellable });

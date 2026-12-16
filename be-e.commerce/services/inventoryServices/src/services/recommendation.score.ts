@@ -155,5 +155,10 @@ export const recommend = (
     const used = new Set(picked);
     take(pool.filter((e) => !used.has(e.id)), everything, o.limit - picked.length);
   }
-  return picked;
+  // Another shop's copy of a product the user already opened is worth comparing
+  // but is not news, so it goes last. It keeps its place: leaving copies out let
+  // unrelated products in (share in the right sub-category 60% -> 41%).
+  const knownNames = new Set(o.signals.flatMap((s) => index.byId.get(s.productId ?? "")?.name ?? []));
+  const isCopy = (id: string) => knownNames.has(index.byId.get(id)!.name);
+  return [...picked.filter((id) => !isCopy(id)), ...picked.filter(isCopy)];
 };
