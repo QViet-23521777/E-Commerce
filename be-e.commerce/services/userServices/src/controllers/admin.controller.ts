@@ -10,6 +10,7 @@ import {
   ADMIN_OTP_TTL_MINUTES,
   createStaffAccount,
 } from "../services/admin.services";
+import { isStaffRole } from "../services/role.services";
 import { Context } from "hono";
 import { mailClient } from "../utils/mailClient";
 
@@ -178,8 +179,11 @@ export const adminSecondFactorAuthController = async (c: Context) => {
 
 export const createStaffAccountController = async (c: Context) => {
   try {
-    const { name, email, password } = await c.req.json();
-    const data = await createStaffAccount({ name, email, password });
+    const { name, email, password, role } = await c.req.json();
+    if (!isStaffRole(role)) {
+      return c.json({ success: false, message: "Vai trò nhân sự không hợp lệ" }, 400);
+    }
+    const data = await createStaffAccount({ name, email, password, role });
     return c.json({ success: true, data }, 201);
   } catch (error: any) {
     if (error?.message === "EMAIL_EXISTS") {

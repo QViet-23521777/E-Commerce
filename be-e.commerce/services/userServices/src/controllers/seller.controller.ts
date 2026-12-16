@@ -12,6 +12,7 @@ import { eraseHistory } from "../utils/activityClient";
 const HTTP_STATUS: Record<string, number> = {
   USER_NOT_FOUND: 404,
   USER_ALREADY_A_SELLER: 400,
+  BUYER_ACCOUNT_REQUIRED: 409,
   SELLER_ROLE_NOT_FOUND: 500,
   ADDRESS_REQUIRED: 400,
   PHONE_REQUIRED: 400,

@@ -7,6 +7,8 @@ import { pingDb } from "./db/client";
 import { runMigrations } from "./db/migrate";
 import adminRoutes from "./routes/admin.routes";
 import sellerRoutes from "./routes/seller.routes";
+import staffRoutes from "./routes/staff.routes";
+import internalRoutes from "./routes/internal.routes";
 import actionPermission from "./routes/action.permission.routes";
 const app = new Hono();
 
@@ -19,6 +21,9 @@ app.route("/api/users", userRoutes);
 app.route("/api/admin", adminRoutes);
 app.route("/api/sellers", sellerRoutes);
 app.route("/api/permissions", actionPermission);
+app.route("/api/staff", staffRoutes);
+// Service-to-service only; the gateway has no route to it.
+app.route("/internal", internalRoutes);
 
 app.get("/health", async (c) => {
   return c.json({

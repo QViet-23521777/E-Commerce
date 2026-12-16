@@ -12,8 +12,8 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-export type RoleName = "user" | "seller" | "admin" | "superadmin";
-const ROLE_NAMES = ["user", "seller", "admin", "superadmin"] as const;
+const ROLE_NAMES = ["user", "seller", "admin", "superadmin", "hub_staff", "shipper"] as const;
+export type RoleName = (typeof ROLE_NAMES)[number];
 const INVITE_STATUSES = ["pending", "approved", "expired"] as const;
 
 // A saved delivery address. `id` is a client-generated number so the storefront
@@ -50,7 +50,7 @@ export const roles = pgTable(
     ...timestamps(),
   },
   (t) => [
-    check("roles_name_valid", sql`${t.name} in ('user','seller','admin','superadmin')`),
+    check("roles_name_valid", sql`${t.name} in ('user','seller','admin','superadmin','hub_staff','shipper')`),
   ],
 );
 

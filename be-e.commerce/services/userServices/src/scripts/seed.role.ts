@@ -9,10 +9,12 @@ const ROLES: { name: RoleName; description: string }[] = [
   { name: "seller", description: "Người bán hàng" },
   { name: "admin", description: "Quản trị viên" },
   { name: "superadmin", description: "Siêu quản trị viên" },
+  { name: "hub_staff", description: "Nhân viên kho" },
+  { name: "shipper", description: "Nhân viên giao hàng" },
 ];
 
 /**
- * Upsert the four roles by name (was Role.deleteMany + insertMany, which
+ * Upsert the six roles by name (was Role.deleteMany + insertMany, which
  * orphaned every user's roleId). Ids stay stable across re-runs.
  */
 export const seedRoles = async (): Promise<void> => {

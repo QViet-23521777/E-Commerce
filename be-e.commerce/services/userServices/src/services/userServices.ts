@@ -7,7 +7,7 @@ import { JwtService } from "../utils/jwtService";
 import { Conn, getDb } from "../db/client";
 import { guardDb, isForeignKeyViolation, isUniqueViolation, isUuid, rethrowDb } from "../db/pgErrors";
 import { SavedAddress, userProfiles, userWishlist, users } from "../db/schema";
-import { getRoleId, getRoleName } from "./role.services";
+import { getRoleId, getRoleName, isStaffRole } from "./role.services";
 
 export interface RegisterInput {
   name: string;
@@ -26,7 +26,7 @@ export interface UpdateProfileInput {
   twoFactorEnabled?: boolean;
 }
 
-type UserRow = typeof users.$inferSelect;
+export type UserRow = typeof users.$inferSelect;
 
 /** B8: every email written or looked up goes through this. */
 export const normalizeEmail = (email: unknown) => String(email ?? "").trim().toLowerCase();
@@ -46,7 +46,7 @@ export const findUserById = async (id: unknown, db: Conn = getDb()): Promise<Use
   return row ?? null;
 };
 
-const findUserByEmail = async (email: unknown, db: Conn = getDb()): Promise<UserRow | null> => {
+export const findUserByEmail = async (email: unknown, db: Conn = getDb()): Promise<UserRow | null> => {
   if (!isText(email)) return null;
   const [row] = await db.select().from(users).where(eq(users.email, normalizeEmail(email))).limit(1);
   return row ?? null;
@@ -72,7 +72,7 @@ export const ensureProfile = async (userId: string, db: Conn = getDb()): Promise
 };
 
 // PgUpdateSetSource also accepts sql`` values (e.g. now() + interval).
-const setUser = async (id: string, values: PgUpdateSetSource<typeof users>, db: Conn = getDb()) => {
+export const setUser = async (id: string, values: PgUpdateSetSource<typeof users>, db: Conn = getDb()) => {
   const [row] = await db
     .update(users)
     .set({ ...values, updatedAt: sql`now()` })
@@ -81,7 +81,7 @@ const setUser = async (id: string, values: PgUpdateSetSource<typeof users>, db: 
   return row;
 };
 
-const tokensFor = async (user: UserRow, db: Conn = getDb()) =>
+export const tokensFor = async (user: UserRow, db: Conn = getDb()) =>
   JwtService.generateTokenPair({
     userId: user.id,
     email: user.email,
@@ -92,6 +92,17 @@ const tokensFor = async (user: UserRow, db: Conn = getDb()) =>
 const refuseAdmin = async (user: UserRow): Promise<void> => {
   const role = await getRoleName(user.roleId);
   if (role === "admin" || role === "superadmin") throw new Error("ADMIN_ACCOUNT");
+};
+
+/** Hub staff and shippers sign in through /api/staff. */
+const refuseStaff = async (user: UserRow): Promise<void> => {
+  if (isStaffRole(await getRoleName(user.roleId))) throw new Error("WRONG_PORTAL");
+};
+
+/** The sign-in half of this file is for buyers and sellers only. */
+const requireShopper = async (user: UserRow): Promise<void> => {
+  await refuseAdmin(user);
+  await refuseStaff(user);
 };
 
 export const registerUser = async ({ name, email, password }: RegisterInput) => {
@@ -139,7 +150,7 @@ export const loginUser = guardDb(async ({ email, password }: LoginInput) => {
   // A banned account (isActive === false, set by admin ban-user) must not be
   // able to obtain tokens — block here before any token is minted or OTP set.
   if (user.isActive === false) throw new Error("ACCOUNT_DISABLED");
-  await refuseAdmin(user);
+  await requireShopper(user);
 
   // Honor the per-account toggle (2FA stays on unless explicitly turned off).
   const twoFactorEnabled = user.twoFactorEnabled !== false;
@@ -161,7 +172,7 @@ export const SecondFactorAuth = guardDb(async (userId: string, otp: string) => {
   if (sha256(otp) !== user.otp) {
     throw new Error("INVALID_OTP");
   }
-  await refuseAdmin(user);
+  await requireShopper(user);
   const tokens = await tokensFor(user);
   const saved = await setUser(user.id, { refreshToken: tokens.refreshToken, otp: null });
   return { user: saved, tokens };
@@ -186,7 +197,7 @@ export const refreshUserToken = guardDb(async (refreshToken: string) => {
   if (!user || user.refreshToken !== refreshToken) {
     throw new Error("INVALID_TOKEN");
   }
-  await refuseAdmin(user);
+  await requireShopper(user);
 
   // The account's current role: a seller's refreshed token must still open the shop hub.
   const accessToken = JwtService.generateAccessToken({
@@ -399,6 +410,16 @@ export const changePasswordByUserId = guardDb(
       throw new Error("PASSWORD_SAME_AS_OLD");
     }
     await setUser(user.id, { password: await argon2.hash(newPassword) });
+  },
+);
+
+/** changePasswordByUserId for the buyer API: staff change theirs at their own portal. */
+export const changeShopperPassword = guardDb(
+  async (userId: string, oldPassword: string, newPassword: string) => {
+    const user = await findUserById(userId);
+    if (!user) throw new Error("USER_NOT_FOUND");
+    await refuseStaff(user);
+    await changePasswordByUserId(userId, oldPassword, newPassword);
   },
 );
 

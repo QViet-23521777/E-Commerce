@@ -23,7 +23,7 @@ const userWithRole = async (name: RoleName, email: string) => {
   return user;
 };
 
-test("seedRoles creates the four roles and is idempotent", async () => {
+test("seedRoles creates the six roles and is idempotent", async () => {
   await seedRoles();
   await seedRoles();
   const rows = await getDb()
@@ -32,7 +32,9 @@ test("seedRoles creates the four roles and is idempotent", async () => {
     .orderBy(asc(roles.name));
   assert.deepEqual(rows, [
     { name: "admin", description: "Quản trị viên" },
+    { name: "hub_staff", description: "Nhân viên kho" },
     { name: "seller", description: "Người bán hàng" },
+    { name: "shipper", description: "Nhân viên giao hàng" },
     { name: "superadmin", description: "Siêu quản trị viên" },
     { name: "user", description: "Người mua hàng" },
   ]);

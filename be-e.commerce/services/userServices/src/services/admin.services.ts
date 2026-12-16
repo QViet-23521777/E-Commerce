@@ -7,7 +7,7 @@ import { getDb } from "../db/client";
 import { guardDb, isUniqueViolation, rethrowDb } from "../db/pgErrors";
 import { adminInvites, roles, users } from "../db/schema";
 import { JwtService } from "../utils/jwtService";
-import { getRoleId, getRoleName } from "./role.services";
+import { StaffRole, getRoleId, getRoleName } from "./role.services";
 import { findUserById, normalizeEmail } from "./userServices";
 
 type InviteRow = typeof adminInvites.$inferSelect;
@@ -272,13 +272,13 @@ export const unbanUser = guardDb(async (adminId: string, userId: string) => {
 });
 
 /**
- * An account an admin makes for a hub worker or shipper: a buyer-role user,
- * already verified and with 2FA off, so the person signs in straight away.
- * The hub or delivery job itself is granted by tracking-service, not here.
+ * An account an admin makes for a hub worker or shipper: already
+ * verified and with 2FA off, so the person signs in straight away at their
+ * portal. Which hub they work for is set in tracking-service, not here.
  */
-export const createStaffAccount = async (input: { name: string; email: string; password: string }) => {
+export const createStaffAccount = async (input: { name: string; email: string; password: string; role: StaffRole }) => {
   try {
-    const roleId = await getRoleId("user");
+    const roleId = await getRoleId(input.role);
     if (!roleId) throw new Error("ROLE_NOT_FOUND");
     const [row] = await getDb()
       .insert(users)
@@ -291,7 +291,7 @@ export const createStaffAccount = async (input: { name: string; email: string; p
         twoFactorEnabled: false,
       })
       .returning({ id: users.id, name: users.name, email: users.email });
-    return row;
+    return { ...row, role: input.role };
   } catch (err) {
     if (isUniqueViolation(err)) throw new Error("EMAIL_EXISTS");
     return rethrowDb(err);

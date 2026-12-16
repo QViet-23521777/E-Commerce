@@ -12,7 +12,7 @@ import {
   setRessetPasswordToken,
   verifyResetPassword,
   resetPassword,
-  changePasswordByUserId,
+  changeShopperPassword,
   getUserByToken,
   getUserByEmail,
   SecondFactorAuth,
@@ -32,6 +32,7 @@ const HTTP_STATUS: Record<string, number> = {
   EMAIL_NOT_VERIFIED: 401,
   ACCOUNT_DISABLED: 403,
   ADMIN_ACCOUNT: 403,
+  WRONG_PORTAL: 403,
   USER_NOT_FOUND: 404,
   INVALID_TOKEN: 401,
   TOKEN_EXPIRED: 400,
@@ -445,7 +446,7 @@ export const changePassword = async (c: Context) => {
       return c.json({ success: false, message: "USER_NOT_FOUND" }, 404);
     }
 
-    await changePasswordByUserId(userId, oldPassword, newPassword);
+    await changeShopperPassword(userId, oldPassword, newPassword);
     return c.json({ success: true, message: "Complete change password." }, 200);
   } catch (error) {
     return handleError(c, error);

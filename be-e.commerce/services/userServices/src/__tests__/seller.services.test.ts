@@ -7,7 +7,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { userProfiles, userWishlist, users } from "../db/schema";
 import { seedRoles } from "../scripts/seed.role";
-import { getRoleName } from "../services/role.services";
+import { getRoleId, getRoleName } from "../services/role.services";
 import {
   createSellerAccount,
   deleteSellerAccount,
@@ -55,6 +55,19 @@ test("createSellerAccount checks role and input", async () => {
   await assert.rejects(createSellerAccount({ userId: user.id, address: "A", phone: "P" }), {
     message: "USER_ALREADY_A_SELLER",
   });
+});
+
+test("a staff account cannot turn itself into a shop", async () => {
+  const user = await newUser();
+  await getDb()
+    .update(users)
+    .set({ roleId: (await getRoleId("hub_staff"))!, otp: "123456" })
+    .where(eq(users.id, user.id));
+  await assert.rejects(createSellerAccount({ userId: user.id, address: "A", phone: "P" }), {
+    message: "BUYER_ACCOUNT_REQUIRED",
+  });
+  await assert.rejects(verifySeller(user.id, "123456"), { message: "BUYER_ACCOUNT_REQUIRED" });
+  assert.equal(await getRoleName((await row(user.id)).roleId), "hub_staff");
 });
 
 test("verifySeller switches role and keeps one profile", async () => {

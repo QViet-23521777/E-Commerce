@@ -19,6 +19,7 @@ import {
   unbanUser,
   verifyAdmin,
 } from "../services/admin.services";
+import { staffLogin } from "../services/staff.services";
 
 before(setupTestDb);
 beforeEach(async () => {
@@ -223,26 +224,24 @@ test("second-factor-auth answers 429 once the attempts are spent and 401 for an 
   assert.equal((await send(fresh.otp!, admin.id)).status, 401);
 });
 
-test("createStaffAccount makes a verified buyer-role account with 2FA off that can log in", async () => {
-  const staff = await createStaffAccount({ name: " Nguyen Van Kho ", email: " Kho.Q7@Shop.VN ", password: "Staff123!" });
-  assert.deepEqual(Object.keys(staff).sort(), ["email", "id", "name"]);
+test("createStaffAccount makes a verified account with the staff role and 2FA off that can log in", async () => {
+  const staff = await createStaffAccount({ name: " Nguyen Van Kho ", email: " Kho.Q7@Shop.VN ", password: "Staff123!", role: "hub_staff" });
+  assert.deepEqual(Object.keys(staff).sort(), ["email", "id", "name", "role"]);
   assert.equal(staff.email, "kho.q7@shop.vn");
   const [row] = await getDb().select().from(users).where(eq(users.id, staff.id));
   const [role] = await getDb().select().from(roles).where(eq(roles.id, row.roleId));
-  assert.equal(role.name, "user");
+  assert.equal(role.name, "hub_staff");
+  assert.equal(staff.role, "hub_staff");
   assert.equal(row.isVerified, true);
   assert.equal(row.twoFactorEnabled, false);
   assert.notEqual(row.password, "Staff123!");
-  const { loginUser } = await import("../services/userServices");
-  const login = await loginUser({ email: "kho.q7@shop.vn", password: "Staff123!" });
-  assert.equal(login.twoFactorEnabled, false);
-  assert.equal(login.otp, null);
+  assert.ok((await staffLogin("hub_staff", "kho.q7@shop.vn", "Staff123!")).tokens.accessToken);
 });
 
 test("createStaffAccount rejects a taken email", async () => {
-  await createStaffAccount({ name: "Shipper One", email: "s1@shop.vn", password: "Staff123!" });
+  await createStaffAccount({ name: "Shipper One", email: "s1@shop.vn", password: "Staff123!", role: "shipper" });
   await assert.rejects(
-    createStaffAccount({ name: "Shipper Two", email: "S1@shop.vn", password: "Staff123!" }),
+    createStaffAccount({ name: "Shipper Two", email: "S1@shop.vn", password: "Staff123!", role: "shipper" }),
     /EMAIL_EXISTS/,
   );
 });
