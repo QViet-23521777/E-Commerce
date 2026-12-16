@@ -87,6 +87,8 @@ export const users = pgTable(
     token: text("token"),
     tokenExpiredAt: timestamp("token_expired_at", { withTimezone: true }),
     otp: text("otp"),
+    // True only between confirming a password-reset OTP and using the reset token.
+    resetVerified: boolean("reset_verified").notNull().default(false),
     // Admin 2FA only: when the OTP stops working and how many wrong guesses it has had.
     otpExpiresAt: timestamp("otp_expires_at", { withTimezone: true }),
     otpAttempts: integer("otp_attempts").notNull().default(0),

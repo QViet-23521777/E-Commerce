@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { getDb } from "../db/client";
-import { users } from "../db/schema";
+import { roles, users } from "../db/schema";
 import actionPermission from "../routes/action.permission.routes";
 import adminRoutes from "../routes/admin.routes";
 import sellerRoutes from "../routes/seller.routes";
@@ -17,6 +17,7 @@ import userRoutes from "../routes/userRoutes";
 import { seedRoles } from "../scripts/seed.role";
 import { seedPermissions } from "../scripts/seed.user_permision";
 import { createSellerAccount, verifySeller } from "../services/seller.services";
+import { setRessetPasswordToken } from "../services/userServices";
 
 before(setupTestDb);
 beforeEach(async () => {
@@ -141,4 +142,38 @@ test("register rejects NUL and non-string email", async () => {
 test("login with a non-string email is rejected", async () => {
   const res = await app.request("/api/users/login", json({ email: 5, password: "Passw0rd!x" }, S));
   assert.ok(res.status === 400 || res.status === 401, String(res.status));
+});
+
+test("login sends tokens only when 2FA is off", async () => {
+  const { data }: any = await (await register("tokens@example.com")).json();
+  const login = () =>
+    app.request("/api/users/login", json({ email: "tokens@example.com", password: "Passw0rd!x" }, S));
+
+  const on = await login();
+  assert.equal(on.status, 200);
+  const onBody: any = await on.json();
+  assert.equal(onBody.data.twoFactorEnabled, true);
+  assert.ok(!("tokens" in onBody));
+
+  await getDb().update(users).set({ twoFactorEnabled: false }).where(eq(users.id, data.id));
+  const offBody: any = await (await login()).json();
+  assert.ok(offBody.tokens.accessToken);
+  assert.ok(offBody.tokens.refreshToken);
+});
+
+test("change-password answers 400 OTP_REQUIRED before the reset OTP is confirmed", async () => {
+  await register("reset@example.com");
+  const { token } = await setRessetPasswordToken("reset@example.com");
+  const res = await app.request("/api/users/change-password", json({ token, newPassword: "N3wPass!x" }, S));
+  assert.equal(res.status, 400);
+  assert.equal(((await res.json()) as any).message, "OTP_REQUIRED");
+});
+
+test("an admin at the buyer login gets 403 ADMIN_ACCOUNT", async () => {
+  const { data }: any = await (await register("boss@example.com")).json();
+  const [admin] = await getDb().select().from(roles).where(eq(roles.name, "admin"));
+  await getDb().update(users).set({ roleId: admin.id }).where(eq(users.id, data.id));
+  const res = await app.request("/api/users/login", json({ email: "boss@example.com", password: "Passw0rd!x" }, S));
+  assert.equal(res.status, 403);
+  assert.equal(((await res.json()) as any).message, "ADMIN_ACCOUNT");
 });

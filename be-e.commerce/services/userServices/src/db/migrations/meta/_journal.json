@@ -15,6 +15,13 @@
       "when": 1796372951512,
       "tag": "0001_admin_otp_limits",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797410454550,
+      "tag": "0002_reset_verified",
+      "breakpoints": true
     }
   ]
 }

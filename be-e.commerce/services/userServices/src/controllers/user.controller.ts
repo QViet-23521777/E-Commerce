@@ -31,6 +31,7 @@ const HTTP_STATUS: Record<string, number> = {
   INVALID_CREDENTIALS: 401,
   EMAIL_NOT_VERIFIED: 401,
   ACCOUNT_DISABLED: 403,
+  ADMIN_ACCOUNT: 403,
   USER_NOT_FOUND: 404,
   INVALID_TOKEN: 401,
   TOKEN_EXPIRED: 400,
@@ -125,7 +126,7 @@ export const login = async (c: Context) => {
           createdAt: user.createdAt,
           updatedAt: user.updatedAt,
         },
-        tokens,
+        ...(tokens && { tokens }),
       },
       200,
     );

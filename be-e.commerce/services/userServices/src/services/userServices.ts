@@ -88,6 +88,12 @@ const tokensFor = async (user: UserRow, db: Conn = getDb()) =>
     role: (await getRoleName(user.roleId, db)) ?? "user",
   });
 
+/** Admins sign in through /api/admin, which always asks for an OTP. */
+const refuseAdmin = async (user: UserRow): Promise<void> => {
+  const role = await getRoleName(user.roleId);
+  if (role === "admin" || role === "superadmin") throw new Error("ADMIN_ACCOUNT");
+};
+
 export const registerUser = async ({ name, email, password }: RegisterInput) => {
   try {
     // was User.findOne({ email })
@@ -133,14 +139,15 @@ export const loginUser = guardDb(async ({ email, password }: LoginInput) => {
   // A banned account (isActive === false, set by admin ban-user) must not be
   // able to obtain tokens — block here before any token is minted or OTP set.
   if (user.isActive === false) throw new Error("ACCOUNT_DISABLED");
-
-  const tokens = await tokensFor(user);
+  await refuseAdmin(user);
 
   // Honor the per-account toggle (2FA stays on unless explicitly turned off).
   const twoFactorEnabled = user.twoFactorEnabled !== false;
   const otp = twoFactorEnabled ? randomInt(100000, 1000000).toString() : null;
+  // With 2FA on, tokens are only issued by SecondFactorAuth.
+  const tokens = twoFactorEnabled ? null : await tokensFor(user);
   const saved = await setUser(user.id, {
-    refreshToken: tokens.refreshToken,
+    ...(tokens && { refreshToken: tokens.refreshToken }),
     otp: otp ? sha256(otp) : null,
   });
 
@@ -154,6 +161,7 @@ export const SecondFactorAuth = guardDb(async (userId: string, otp: string) => {
   if (sha256(otp) !== user.otp) {
     throw new Error("INVALID_OTP");
   }
+  await refuseAdmin(user);
   const tokens = await tokensFor(user);
   const saved = await setUser(user.id, { refreshToken: tokens.refreshToken, otp: null });
   return { user: saved, tokens };
@@ -178,6 +186,7 @@ export const refreshUserToken = guardDb(async (refreshToken: string) => {
   if (!user || user.refreshToken !== refreshToken) {
     throw new Error("INVALID_TOKEN");
   }
+  await refuseAdmin(user);
 
   // The account's current role: a seller's refreshed token must still open the shop hub.
   const accessToken = JwtService.generateAccessToken({
@@ -350,12 +359,10 @@ export const replaceAddresses = async (userId: string, addresses: SavedAddress[]
 export const setRessetPasswordToken = guardDb(async (email: string) => {
   const user = await findUserByEmail(email);
   if (!user) throw new Error("USER_NOT_FOUND");
+  await refuseAdmin(user);
 
-  const token = JwtService.generateResetPasswordToken({
-    userId: user.id,
-    email: user.email,
-    role: "user",
-  });
+  // Opaque on purpose: the API returns it to the caller, so it must prove nothing by itself.
+  const token = crypto.randomBytes(32).toString("hex");
 
   const otp = randomInt(100000, 1000000).toString();
 
@@ -363,6 +370,7 @@ export const setRessetPasswordToken = guardDb(async (email: string) => {
     token,
     tokenExpiredAt: sql`now() + interval '1 hour'`,
     otp: sha256(otp),
+    resetVerified: false,
   });
 
   return { token, otp };
@@ -377,7 +385,7 @@ export const verifyResetPassword = guardDb(async (token: string, otp: string) =>
     throw new Error("INVALID_OTP");
   }
 
-  await setUser(user.id, { otp: null });
+  await setUser(user.id, { otp: null, resetVerified: true });
 });
 
 export const changePasswordByUserId = guardDb(
@@ -399,6 +407,7 @@ export const resetPassword = guardDb(
     const user = await findUserByToken(token);
     if (!user) throw new Error("INVALID_TOKEN");
     if (user.expired) throw new Error("TOKEN_EXPIRED");
+    if (!user.resetVerified) throw new Error("OTP_REQUIRED");
     if (!newPassword) throw new Error("NEW_PASSWORD_REQUIRED");
     if (await argon2.verify(user.password, newPassword)) {
       throw new Error("PASSWORD_SAME_AS_OLD");
@@ -411,6 +420,7 @@ export const resetPassword = guardDb(
       password: await argon2.hash(newPassword),
       token: null,
       tokenExpiredAt: null,
+      resetVerified: false,
       refreshToken: null,
     });
   },

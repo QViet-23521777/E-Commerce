@@ -46,13 +46,6 @@ export class JwtService {
     }
   }
 
-  // ✅ Dùng khi reset password
-  static generateResetPasswordToken(payload: JwtPayload): string {
-    return jwt.sign(payload, this.accessSecret, {
-      expiresIn: "1h",
-    });
-  }
-
   static verifyAccessToken(token: string): JwtPayload {
     try {
       return jwt.verify(token, this.accessSecret) as JwtPayload;

@@ -213,3 +213,61 @@ test("refreshUserToken keeps the account's real role (a seller stays a seller)",
   const decoded = JwtService.verifyAccessToken(accessToken) as { role: string };
   assert.equal(decoded.role, "seller");
 });
+
+test("a reset token is opaque and useless until its OTP is confirmed", async () => {
+  const { user } = await register();
+  await getDb().update(users).set({ twoFactorEnabled: false }).where(eq(users.id, user.id));
+  const { token, otp } = await setRessetPasswordToken(user.email);
+  assert.throws(() => JwtService.verifyAccessToken(token));
+  await assert.rejects(resetPassword(token, "N3wPass!x"), { message: "OTP_REQUIRED" });
+  await assert.rejects(verifyResetPassword(token, otp === "111111" ? "222222" : "111111"), { message: "INVALID_OTP" });
+  await assert.rejects(resetPassword(token, "N3wPass!x"), { message: "OTP_REQUIRED" });
+  // The owner signing in clears users.otp; that must not count as a confirmation.
+  await loginUser({ email: user.email, password: PASSWORD });
+  await assert.rejects(resetPassword(token, "N3wPass!x"), { message: "OTP_REQUIRED" });
+
+  const again = await setRessetPasswordToken(user.email);
+  await verifyResetPassword(again.token, again.otp);
+  await resetPassword(again.token, "N3wPass!x");
+  assert.equal((await row(user.id)).resetVerified, false);
+});
+
+test("asking for a new reset token drops the earlier OTP confirmation", async () => {
+  const { user } = await register();
+  const first = await setRessetPasswordToken(user.email);
+  await verifyResetPassword(first.token, first.otp);
+  const second = await setRessetPasswordToken(user.email);
+  await assert.rejects(resetPassword(second.token, "N3wPass!x"), { message: "OTP_REQUIRED" });
+});
+
+test("the sign-up email token cannot change a password", async () => {
+  const { Token } = await register();
+  await assert.rejects(resetPassword(Token, "N3wPass!x"), { message: "OTP_REQUIRED" });
+});
+
+test("with 2FA on, login gives no tokens and leaves the stored refresh token alone", async () => {
+  const { user } = await register();
+  const before = (await row(user.id)).refreshToken;
+  const login = await loginUser({ email: user.email, password: PASSWORD });
+  assert.equal(login.tokens, null);
+  assert.ok(login.otp);
+  assert.equal((await row(user.id)).refreshToken, before);
+});
+
+for (const name of ["admin", "superadmin"] as const) {
+  test(`a ${name} cannot use the buyer sign-in, refresh or password reset`, async () => {
+    const { user, tokens } = await register();
+    const [role] = await getDb().select().from(roles).where(eq(roles.name, name));
+    await getDb()
+      .update(users)
+      .set({ roleId: role.id, otp: sha256("123456") })
+      .where(eq(users.id, user.id));
+
+    await assert.rejects(loginUser({ email: user.email, password: "wrong" }), { message: "INVALID_CREDENTIALS" });
+    await assert.rejects(loginUser({ email: user.email, password: PASSWORD }), { message: "ADMIN_ACCOUNT" });
+    await assert.rejects(SecondFactorAuth(user.id, "123456"), { message: "ADMIN_ACCOUNT" });
+    await assert.rejects(refreshUserToken(tokens.refreshToken), { message: "ADMIN_ACCOUNT" });
+    await assert.rejects(setRessetPasswordToken(user.email), { message: "ADMIN_ACCOUNT" });
+    assert.equal((await row(user.id)).otp, sha256("123456"));
+  });
+}
