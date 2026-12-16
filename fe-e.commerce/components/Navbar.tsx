@@ -3,7 +3,7 @@
 import { Search, User, ShoppingBag, Menu, X, Package, LogOut, Snowflake } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, useMemo, useSyncExternalStore } from "react";
+import { useState, useMemo, useSyncExternalStore, type KeyboardEvent } from "react";
 import { getUser, getAccessToken, clearTokens, subscribeAuth } from "@/lib/auth";
 import { apiRequest } from "@/lib/api";
 import { useCart, cartCount, clearLocalCart } from "@/lib/cart";
@@ -32,6 +32,13 @@ export default function Navbar() {
     clearTokens();
     clearLocalCart();
     router.push("/");
+  }
+
+  // Full page load on purpose: /search reads ?q= only when it mounts, so a
+  // router.push from /search itself would not run the new query.
+  function handleSearchKey(e: KeyboardEvent<HTMLInputElement>) {
+    if (e.key !== "Enter") return;
+    window.location.href = `/search?q=${encodeURIComponent(e.currentTarget.value.trim())}`;
   }
 
   return (
@@ -78,12 +85,8 @@ export default function Navbar() {
             <input
               type="text"
               placeholder="Search..."
-              className="bg-transparent border-none text-sm w-36 placeholder:text-outline"
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  window.location.href = `/search?q=${(e.target as HTMLInputElement).value}`;
-                }
-              }}
+              className="bg-transparent border-none focus:shadow-none text-sm w-36 placeholder:text-outline"
+              onKeyDown={handleSearchKey}
             />
           </div>
 
@@ -182,7 +185,8 @@ export default function Navbar() {
             <input
               type="text"
               placeholder="Search..."
-              className="bg-transparent border-none text-sm w-full placeholder:text-outline"
+              className="bg-transparent border-none focus:shadow-none text-sm w-full placeholder:text-outline"
+              onKeyDown={handleSearchKey}
             />
           </div>
         </div>
