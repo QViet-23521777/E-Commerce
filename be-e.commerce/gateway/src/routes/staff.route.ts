@@ -33,13 +33,42 @@ export const hubRoutes = accountRoutes("hub", hub);
 
 hubRoutes.get("/me", hub, (c) => Request(c, `${tracking()}/hub/me`, "GET"));
 hubRoutes.post("/scan", hub, (c) => Request(c, `${tracking()}/hub/scan`, "POST"));
+hubRoutes.get("/drivers", hub, (c) => Request(c, `${tracking()}/hub/drivers`, "GET"));
+hubRoutes.get("/drivers/:userId/log", hub, validId("userId"), (c) =>
+  Request(c, `${tracking()}/hub/drivers/${param(c, "userId")}/log`, "GET"),
+);
+hubRoutes.post("/dispatches", hub, (c) => Request(c, `${tracking()}/hub/dispatches`, "POST"));
+for (const action of ["cancel", "retry", "handover"]) {
+  hubRoutes.post(`/dispatches/:id/${action}`, hub, validId("id"), (c) =>
+    Request(c, `${tracking()}/hub/dispatches/${param(c, "id")}/${action}`, "POST"),
+  );
+}
+hubRoutes.patch("/shipments/:orderId/transport", hub, validId("orderId"), (c) =>
+  Request(c, `${tracking()}/hub/shipments/${param(c, "orderId")}/transport`, "PATCH"),
+);
 
 const shipper = authenticateStaff("shipper");
 export const shipperRoutes = accountRoutes("shipper", shipper);
 
 shipperRoutes.get("/me", shipper, (c) => Request(c, `${tracking()}/shipper/me`, "GET"));
-for (const action of ["location", "complete"]) {
+for (const action of ["location", "complete", "picked-up", "arrived"]) {
   shipperRoutes.post(`/orders/:orderId/${action}`, shipper, validId("orderId"), (c) =>
     Request(c, `${tracking()}/shipper/orders/${param(c, "orderId")}/${action}`, "POST"),
   );
 }
+
+shipperRoutes.put("/duty", shipper, (c) => Request(c, `${tracking()}/shipper/duty`, "PUT"));
+shipperRoutes.patch("/profile", shipper, (c) => Request(c, `${tracking()}/shipper/profile`, "PATCH"));
+shipperRoutes.post("/location", shipper, (c) => Request(c, `${tracking()}/shipper/location`, "POST"));
+shipperRoutes.get("/offer", shipper, (c) => Request(c, `${tracking()}/shipper/offer`, "GET"));
+for (const action of ["accept", "decline"]) {
+  shipperRoutes.post(`/offers/:id/${action}`, shipper, validId("id"), (c) =>
+    Request(c, `${tracking()}/shipper/offers/${param(c, "id")}/${action}`, "POST"),
+  );
+}
+shipperRoutes.get("/log", shipper, (c) => Request(c, `${tracking()}/shipper/log`, "GET"));
+shipperRoutes.get("/requests", shipper, (c) => Request(c, `${tracking()}/shipper/requests`, "GET"));
+shipperRoutes.post("/requests", shipper, (c) => Request(c, `${tracking()}/shipper/requests`, "POST"));
+shipperRoutes.post("/requests/:id/withdraw", shipper, validId("id"), (c) =>
+  Request(c, `${tracking()}/shipper/requests/${param(c, "id")}/withdraw`, "POST"),
+);
