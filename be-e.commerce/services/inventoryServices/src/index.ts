@@ -1,10 +1,10 @@
 import "dotenv/config";
 import { Hono } from "hono";
 import { serve } from "@hono/node-server";
-import { connectDatabase } from "./config/database";
+import { runMigrations } from "./db/migrate";
 import productRoutes from "./routes/product.route";
 import inventoryRoutes from "./routes/inventory.route";
-import redisRoutes from "./routes/redis.route";
+import recommendationRoutes from "./routes/recommendation.route";
 import { config } from "./config";
 import { kafkaConsumerService } from "./services/kafkaConsumer.service";
 import {
@@ -22,7 +22,7 @@ app.use("*", async (c, next) => {
 });
 app.route("/api/products", productRoutes);
 app.route("/api/inventory", inventoryRoutes);
-app.route("/api/redis", redisRoutes);
+app.route("/api/recommendations", recommendationRoutes);
 app.get("/openapi.json", (c) => c.json(openapiSpec));
 app.get("/docs", (c) =>
   c.html(swaggerHtml("Inventory Service API Docs", "/openapi.json")),
@@ -36,7 +36,7 @@ app.get("/health", async (c) => {
     isDatabaseHealthy && isRedisHealthy && isKafkaHealthy ? "ok" : "error";
 
   return c.json({
-    service: "Activity Service",
+    service: "Inventory Service",
     status,
     timestamp: new Date().toISOString(),
     checks: {
@@ -82,15 +82,20 @@ function setupGracefulShutdown(): void {
   process.once("SIGTERM", () => void shutdown("SIGTERM"));
 }
 
-connectDatabase().then(() => {
-  console.log(
-    `🚀 Inventory service running on http://localhost:${config.port}`,
-  );
-  serve({
-    fetch: app.fetch.bind(app),
-    port: Number(config.port),
-  });
+runMigrations()
+  .then(() => {
+    serve({
+      fetch: app.fetch.bind(app),
+      port: Number(config.port),
+    });
+    console.log(
+      `🚀 Inventory service running on http://localhost:${config.port}`,
+    );
 
-  setupGracefulShutdown();
-  void startKafkaConsumerWithRetry();
-});
+    setupGracefulShutdown();
+    void startKafkaConsumerWithRetry();
+  })
+  .catch((error) => {
+    console.error("Startup error:", error);
+    process.exit(1);
+  });

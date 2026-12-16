@@ -872,47 +872,6 @@
                                                                            ]
                                                               }
                                                   }
-                                  },
-                                  {
-                                      "name":  "Get Recommended Products",
-                                      "request":  {
-                                                      "method":  "GET",
-                                                      "header":  [
-
-                                                                 ],
-                                                      "url":  {
-                                                                  "raw":  "{{base_url}}/api/products/recommend",
-                                                                  "host":  [
-                                                                               "{{base_url}}"
-                                                                           ],
-                                                                  "path":  [
-                                                                               "api",
-                                                                               "products",
-                                                                               "recommend"
-                                                                           ]
-                                                              }
-                                                  }
-                                  },
-                                  {
-                                      "name":  "Get Recommended Products for User",
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-
-                                                                 ],
-                                                      "url":  {
-                                                                  "raw":  "{{base_url}}/api/products/recommend/{{user_id}}",
-                                                                  "host":  [
-                                                                               "{{base_url}}"
-                                                                           ],
-                                                                  "path":  [
-                                                                               "api",
-                                                                               "products",
-                                                                               "recommend",
-                                                                               "{{user_id}}"
-                                                                           ]
-                                                              }
-                                                  }
                                   }
                               ]
                  },
@@ -1194,34 +1153,6 @@
                                                   }
                                   },
                                   {
-                                      "name":  "Buy Product (Single)",
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Content-Type",
-                                                                         "value":  "application/json"
-                                                                     }
-                                                                 ],
-                                                      "url":  {
-                                                                  "raw":  "{{base_url}}/api/inventory/{{inventory_id}}/buy",
-                                                                  "host":  [
-                                                                               "{{base_url}}"
-                                                                           ],
-                                                                  "path":  [
-                                                                               "api",
-                                                                               "inventory",
-                                                                               "{{inventory_id}}",
-                                                                               "buy"
-                                                                           ]
-                                                              },
-                                                      "body":  {
-                                                                   "mode":  "raw",
-                                                                   "raw":  "{\n  \"quantity\": 1\n}"
-                                                               }
-                                                  }
-                                  },
-                                  {
                                       "name":  "Check Inventory (Batch)",
                                       "request":  {
                                                       "method":  "POST",
@@ -1240,90 +1171,6 @@
                                                                                "api",
                                                                                "inventory",
                                                                                "check"
-                                                                           ]
-                                                              },
-                                                      "body":  {
-                                                                   "mode":  "raw",
-                                                                   "raw":  "{\n  \"items\": [\n    { \"inventoryId\": \"{{inventory_id}}\", \"quantity\": 1 }\n  ]\n}"
-                                                               }
-                                                  }
-                                  },
-                                  {
-                                      "name":  "Buy Product (Batch)",
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Content-Type",
-                                                                         "value":  "application/json"
-                                                                     }
-                                                                 ],
-                                                      "url":  {
-                                                                  "raw":  "{{base_url}}/api/inventory/buy/batch",
-                                                                  "host":  [
-                                                                               "{{base_url}}"
-                                                                           ],
-                                                                  "path":  [
-                                                                               "api",
-                                                                               "inventory",
-                                                                               "buy",
-                                                                               "batch"
-                                                                           ]
-                                                              },
-                                                      "body":  {
-                                                                   "mode":  "raw",
-                                                                   "raw":  "{\n  \"items\": [\n    { \"inventoryId\": \"{{inventory_id}}\", \"quantity\": 1 }\n  ]\n}"
-                                                               }
-                                                  }
-                                  },
-                                  {
-                                      "name":  "Restore Inventory (Single)",
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Content-Type",
-                                                                         "value":  "application/json"
-                                                                     }
-                                                                 ],
-                                                      "url":  {
-                                                                  "raw":  "{{base_url}}/api/inventory/{{inventory_id}}/restore",
-                                                                  "host":  [
-                                                                               "{{base_url}}"
-                                                                           ],
-                                                                  "path":  [
-                                                                               "api",
-                                                                               "inventory",
-                                                                               "{{inventory_id}}",
-                                                                               "restore"
-                                                                           ]
-                                                              },
-                                                      "body":  {
-                                                                   "mode":  "raw",
-                                                                   "raw":  "{\n  \"quantity\": 1\n}"
-                                                               }
-                                                  }
-                                  },
-                                  {
-                                      "name":  "Restore Inventory (Batch)",
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Content-Type",
-                                                                         "value":  "application/json"
-                                                                     }
-                                                                 ],
-                                                      "url":  {
-                                                                  "raw":  "{{base_url}}/api/inventory/restore/batch",
-                                                                  "host":  [
-                                                                               "{{base_url}}"
-                                                                           ],
-                                                                  "path":  [
-                                                                               "api",
-                                                                               "inventory",
-                                                                               "restore",
-                                                                               "batch"
                                                                            ]
                                                               },
                                                       "body":  {
@@ -1355,76 +1202,26 @@
                               ]
                  },
                  {
-                     "name":  "Redis (Recommendations)",
+                     "name":  "Recommendations",
                      "item":  [
                                   {
-                                      "name":  "Get Recommendations",
+                                      "name":  "Home Recommendations",
                                       "request":  {
                                                       "method":  "GET",
                                                       "header":  [
 
                                                                  ],
                                                       "url":  {
-                                                                  "raw":  "{{base_url}}/api/redis/recommendations/{{user_id}}",
+                                                                  "raw":  "{{base_url}}/api/recommendations/home",
                                                                   "host":  [
                                                                                "{{base_url}}"
                                                                            ],
                                                                   "path":  [
                                                                                "api",
-                                                                               "redis",
                                                                                "recommendations",
-                                                                               "{{user_id}}"
+                                                                               "home"
                                                                            ]
                                                               }
-                                                  }
-                                  },
-                                  {
-                                      "name":  "Get Recent Recommendations",
-                                      "request":  {
-                                                      "method":  "GET",
-                                                      "header":  [
-
-                                                                 ],
-                                                      "url":  {
-                                                                  "raw":  "{{base_url}}/api/redis/recommendations-recent/{{user_id}}",
-                                                                  "host":  [
-                                                                               "{{base_url}}"
-                                                                           ],
-                                                                  "path":  [
-                                                                               "api",
-                                                                               "redis",
-                                                                               "recommendations-recent",
-                                                                               "{{user_id}}"
-                                                                           ]
-                                                              }
-                                                  }
-                                  },
-                                  {
-                                      "name":  "Add Recommendation",
-                                      "request":  {
-                                                      "method":  "POST",
-                                                      "header":  [
-                                                                     {
-                                                                         "key":  "Content-Type",
-                                                                         "value":  "application/json"
-                                                                     }
-                                                                 ],
-                                                      "url":  {
-                                                                  "raw":  "{{base_url}}/api/redis/recommendations/{{user_id}}",
-                                                                  "host":  [
-                                                                               "{{base_url}}"
-                                                                           ],
-                                                                  "path":  [
-                                                                               "api",
-                                                                               "redis",
-                                                                               "recommendations",
-                                                                               "{{user_id}}"
-                                                                           ]
-                                                              },
-                                                      "body":  {
-                                                                   "mode":  "raw",
-                                                                   "raw":  "{\n  \"productId\": \"{{product_id}}\"\n}"
-                                                               }
                                                   }
                                   }
                               ]

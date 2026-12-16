@@ -1,0 +1,3 @@
+ALTER TABLE "promotions" ADD CONSTRAINT "promotions_max_discount_nonneg" CHECK ("promotions"."max_discount_amount" is null or "promotions"."max_discount_amount" >= 0);--> statement-breakpoint
+ALTER TABLE "promotions" ADD CONSTRAINT "promotions_usage_limit_nonneg" CHECK ("promotions"."usage_limit" is null or "promotions"."usage_limit" >= 0);--> statement-breakpoint
+ALTER TABLE "promotions" ADD CONSTRAINT "promotions_usage_limit_per_user_nonneg" CHECK ("promotions"."usage_limit_per_user" is null or "promotions"."usage_limit_per_user" >= 0);

@@ -1,0 +1,204 @@
+// Does the recommendation feature behave correctly, end to end?
+//   node --test be-e.commerce/scripts/reco-eval/behaviour.test.mjs
+// Needs Docker and the project's ecommerce-postgres container (read only).
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  ACTIVITY, GATEWAY, calls, fe, limiter, loadCatalog, purchase, redis, setToken, signIn, sql, startStack, stopStack, tokenFor, view,
+} from "./stack.mjs";
+
+let catalog;
+const of = (type) => catalog.filter((p) => p.type === type);
+const ids = (items) => items.map((p) => p.id);
+const typesOf = (items) => [...new Set(items.map((p) => p.type))];
+/** The "Recommended for You" rail of whoever is signed in. */
+const recommended = async () => (await fe.fetchHomeRecommendations(12)).recommended;
+
+before(async () => {
+  await startStack();
+  catalog = loadCatalog();
+});
+after(stopStack);
+
+// ─── The basics ─────────────────────────────────────────────────────────────
+test("recently viewed: newest first, no repeats", async () => {
+  signIn("basic-1");
+  const [a, b, c] = of("Fashion");
+  for (const p of [a, b, a, c]) await view(p.id);
+  assert.deepEqual(ids((await fe.fetchHomeRecommendations()).recentlyViewed), [c.id, a.id, b.id]);
+});
+
+test("a guest is not tracked", async () => {
+  signIn(null);
+  const before = calls.length;
+  await view(of("Fashion")[0].id);
+  assert.equal(calls.length, before);
+});
+
+test("a new user gets no personal rail (home page falls back to Just for You)", async () => {
+  signIn("basic-new");
+  assert.deepEqual(await recommended(), []);
+});
+
+test("recommendations follow the viewed category", async () => {
+  signIn("basic-2");
+  for (const p of of("Kitchenware").slice(40, 43)) await view(p.id);
+  const recs = await recommended();
+  assert.ok(recs.length > 0);
+  assert.deepEqual(typesOf(recs), ["Kitchenware"]);
+});
+
+test("a purchased product is not recommended again", async () => {
+  signIn("basic-3");
+  await view(of("Decor")[30].id);
+  const [bought] = await recommended();
+  assert.ok(bought);
+  await purchase("basic-3", bought.id);
+  assert.ok(!ids(await recommended()).includes(bought.id));
+});
+
+test("also bought: ranked by co-purchase, without the product itself", async () => {
+  const [x, y, z] = of("Electronics").slice(60);
+  for (const [user, ...bag] of [["co-1", x, y, z], ["co-2", x, y]]) {
+    signIn(user);
+    await purchase(user, ...ids(bag));
+  }
+  assert.deepEqual(ids(await fe.fetchAlsoBought(x.id)), [y.id, z.id]);
+});
+
+// ─── Ranking ────────────────────────────────────────────────────────────────
+test("the category list puts best sellers first", async () => {
+  const { items } = await fetch(`${GATEWAY}/api/products/top/type/Electronics`).then((r) => r.json());
+  const sold = items.map((p) => p.numPurchases);
+  const best = of("Electronics").map((p) => p.sold).sort((a, b) => b - a).slice(0, sold.length);
+  assert.deepEqual(sold, best);
+});
+
+test("two equally viewed categories both appear", async () => {
+  signIn("rank-2");
+  for (let i = 20; i < 25; i++) {
+    await view(of("Fashion")[i].id);
+    await view(of("Electronics")[i].id);
+  }
+  const recs = await recommended();
+  const fashion = recs.filter((p) => p.type === "Fashion").length;
+  assert.ok(fashion >= 4 && fashion <= 8, `Fashion ${fashion}/${recs.length}`);
+});
+
+test("one stray click does not outrank the main interest", async () => {
+  signIn("rank-3");
+  for (const p of of("Electronics").slice(30, 37)) await view(p.id);
+  await view(of("Decor")[10].id);
+  const recs = await recommended();
+  const main = recs.filter((p) => p.type === "Electronics").length;
+  assert.ok(main > recs.length / 2, `Electronics ${main}/${recs.length}`);
+});
+
+test("users with different tastes inside a category get different products", async () => {
+  const recs = {};
+  for (const sub of ["smartphones", "womens-watches"]) {
+    signIn(`taste-${sub}`);
+    for (const p of catalog.filter((p) => p.sub === sub).slice(-6)) await view(p.id);
+    recs[sub] = ids(await recommended());
+  }
+  assert.notDeepEqual(recs.smartphones, recs["womens-watches"]);
+});
+
+test("the requested number of products reaches the category list", async () => {
+  const { items } = await fetch(`${GATEWAY}/api/products/top/type/Electronics?limit=12`).then((r) => r.json());
+  assert.equal(items.length, 12);
+});
+
+// ─── Signals ────────────────────────────────────────────────────────────────
+test("searches influence the recommendations", async () => {
+  signIn("signal-search");
+  await fe.trackActivity("search", { keyword: "iphone" });
+  const recent = await fetch(`${ACTIVITY}/api/activities/recent/signal-search`).then((r) => r.json());
+  assert.equal(recent.data.searches.length, 1, "the search itself is stored");
+  assert.ok((await recommended()).length > 0);
+});
+
+test("a purchase stays excluded after 100 more views", async () => {
+  signIn("signal-old");
+  const [bought] = of("Kitchenware");
+  await purchase("signal-old", bought.id);
+  const others = of("Kitchenware").slice(100, 200);
+  for (const p of others) await view(p.id);
+  assert.ok(!ids(await recommended()).includes(bought.id));
+});
+
+test("history in Postgres still feeds the rail when the Redis copy is gone", async () => {
+  signIn("signal-redis");
+  for (const p of of("Fashion").slice(50, 55)) await view(p.id);
+  assert.equal(sql("activity", "select count(*) from user_activities where user_id = 'signal-redis';")[0][0], "5");
+  redis("del", "activity:signal-redis"); // what its 7-day TTL does
+  assert.ok((await recommended()).length > 0);
+});
+
+test("events survive a failed database write", async () => {
+  signIn("signal-dbfail");
+  sql("activity", "alter table user_activities rename to user_activities_off;");
+  await view(of("Fashion")[0].id);
+  sql("activity", "alter table user_activities_off rename to user_activities;");
+  await fe.flushActivities("signal-dbfail");
+  assert.equal((await fe.fetchActivityHistory("signal-dbfail")).length, 1);
+});
+
+// ─── Privacy and load ───────────────────────────────────────────────────────
+test("a visitor without a token cannot read someone's recent activity", async () => {
+  signIn("private-1");
+  await view(of("Fashion")[0].id);
+  const r = await fetch(`${GATEWAY}/api/activities/recent/private-1`);
+  assert.equal(r.status, 401, `got ${r.status}: ${(await r.text()).slice(0, 120)}`);
+});
+
+test("another signed-in user cannot read my history", async () => {
+  signIn("private-2");
+  await view(of("Fashion")[0].id);
+  const r = await fetch(`${GATEWAY}/api/activities/history/private-2`, { headers: { authorization: `Bearer ${tokenFor("intruder")}` } });
+  assert.equal(r.status, 403, `got ${r.status}`);
+});
+
+test("five home page loads in a minute stay under the gateway rate limit", async () => {
+  signIn("load-1");
+  await purchase("load-1", ...ids(of("Fashion").slice(60, 70)));
+  for (const p of of("Electronics").slice(60, 70)) await view(p.id);
+  calls.length = 0;
+  limiter.realistic = true;
+  try {
+    for (let i = 0; i < 5; i++)
+      await fe.fetchHomeRecommendations(12);
+  } finally {
+    limiter.realistic = false;
+  }
+  const limited = calls.filter((c) => c[2] === 429).length;
+  assert.equal(calls.length, 5, "one request per load");
+  assert.equal(limited, 0, `${limited} of ${calls.length} calls got 429 (${calls.length / 5} calls per load)`);
+});
+
+test("an expired session hides the rails instead of leaving the home page", async () => {
+  setToken("a.b.c");
+  window.location.href = "/";
+  assert.deepEqual(await fe.fetchHomeRecommendations(12), { recommended: [], recentlyViewed: [] });
+  assert.equal(window.location.href, "/");
+});
+
+test("tracking with an expired session does not interrupt the visitor", async () => {
+  setToken("a.b.c".replace("b", btoa(JSON.stringify({ userId: "expired-1" }))));
+  window.location.href = "/search";
+  await fe.trackActivity("search", { keyword: "iphone" });
+  assert.equal(window.location.href, "/search");
+});
+
+test("a refused also-bought rail does not send a guest to the login page", async () => {
+  setToken(null);
+  window.location.href = "/products/p1";
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => Response.json({ success: false }, { status: 401 }); // secrets that do not match
+  try {
+    assert.deepEqual(await fe.fetchAlsoBought("p1"), []);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.equal(window.location.href, "/products/p1");
+});

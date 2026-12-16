@@ -1,17 +1,14 @@
 import { Kafka, Consumer, logLevel } from "kafkajs";
 import { config } from "../config";
-import { redisService } from "./redis.service";
 
-const ACTIVITY_WEIGHT = {
-  view: 1,
-  search: 2,
-  click: 3,
-  buy: 5,
-};
+const PING_TIMEOUT_MS = 3000;
 
 class KafkaConsumerService {
   private kafka: Kafka;
   private consumer: Consumer;
+  // Health-check only: no retries and a short connect timeout, so a ping that
+  // loses the race cannot keep retrying (and leave a socket open) afterwards.
+  private pingKafka: Kafka;
   private connected = false;
 
   constructor() {
@@ -22,6 +19,13 @@ class KafkaConsumerService {
     });
     this.consumer = this.kafka.consumer({
       groupId: "inventory-group",
+    });
+    this.pingKafka = new Kafka({
+      clientId: "inventory-service-health",
+      brokers: [config.kafkaBroker],
+      logLevel: logLevel.NOTHING,
+      retry: { retries: 0 },
+      connectionTimeout: 2000,
     });
   }
 
@@ -58,16 +62,31 @@ class KafkaConsumerService {
     this.connected = false;
   }
 
+  // Was consumer.subscribe(), which kafkajs refuses while the consumer runs
+  // ("Cannot subscribe to topic while consumer is running") → /health always
+  // reported kafka:false. Ask the cluster for its metadata instead.
   async ping(): Promise<string> {
+    const admin = this.pingKafka.admin();
+    let timer: NodeJS.Timeout | undefined;
+    const conn = admin.connect().then(() => admin.describeCluster());
     try {
-      await this.consumer.subscribe({
-        topic: config.kafkaTopic,
-        fromBeginning: false,
-      });
+      await Promise.race([
+        conn,
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error("Kafka ping timeout")), PING_TIMEOUT_MS);
+        }),
+      ]);
       return "PONG";
     } catch (error) {
-      console.error("Kafka ping error:", error);
+      console.error("Kafka ping error:", (error as Error).message);
       throw error;
+    } finally {
+      clearTimeout(timer);
+      // Close only once connect has settled: disconnecting while it is still
+      // pending left a connection that completes late open (I2).
+      void conn
+        .catch(() => {})
+        .finally(() => admin.disconnect().catch(() => {}));
     }
   }
 }

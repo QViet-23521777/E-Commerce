@@ -1,0 +1,742 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thiết kế tracking và media</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* VOICE work: a technical design document for a student team, read and checked, not admired
+   IDEA an engineering datasheet: title strip, exact panels, one ruled grid
+   PICTURE the system architecture: browsers, named tunnel, gateway, three new services, Kafka/Redis/PG/OSRM, and the WebRTC paths that skip the tunnel
+   COLOUR white ground, black ink, cobalt #1240e0 marks everything new or chosen, pale #eef2ff zones; night #0a0d18
+   TYPE Space Grotesk 600 for headings + Inter for text
+   LAYOUT cobalt strip with title and verdict, then ranked choices, then the architecture full width; sections as datasheet panels; phone stacks */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d12,#e6e9f4);--mute:light-dark(#555c6b,#9aa3b8);--line:light-dark(#d3d8e4,#27304d);--pale:light-dark(#eef2ff,#121933);--acc:light-dark(#1240e0,#7d9cff);--strip:#1240e0}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;letter-spacing:-.02em;line-height:1.1;text-wrap:balance}
+h1{font-size:clamp(30px,4.4vw,48px);margin:0 0 14px}
+h2{font-size:clamp(24px,2.6vw,30px);margin:0 0 10px}
+h3{font-size:19px;margin:26px 0 8px}
+p{margin:0 0 12px;max-width:72ch}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.strip{background:var(--strip);color:#fff}
+.strip p{font-size:17px;color:#e4e9ff;max-width:80ch}
+.strip .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:12px;margin-top:22px;max-width:900px}
+.strip .figs div{border-top:1px solid #8fa6ff;padding-top:8px}
+.strip .figs b{display:block;font:600 28px/1.1 "Space Grotesk",sans-serif}
+.strip .figs span{font-size:14px;color:#dbe2ff}
+nav.scroll{display:flex;gap:6px;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg);white-space:nowrap}
+nav.scroll a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;padding:8px 12px;border-radius:6px}
+nav.scroll a:hover,nav.scroll a:focus-visible{background:var(--pale);outline:2px solid var(--acc);outline-offset:-2px}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+.scroll,pre{overflow-x:auto}
+section{border-bottom:1px solid var(--line)}
+.lead{font-size:17px;color:var(--mute)}
+.two{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(20px,3vw,40px);align-items:start}
+@media(max-width:860px){.two{grid-template-columns:minmax(0,1fr)}}
+figure{margin:0}
+figcaption{font-size:14px;color:var(--mute);margin-top:8px;max-width:80ch}
+svg.d{display:block;width:100%;height:auto;color:var(--ink);font-family:Inter,sans-serif}
+.dwide{min-width:760px}
+svg text{font-size:12px;fill:currentColor;paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+svg .t{font-size:13px;font-weight:600}
+svg .s{font-size:11px;fill:var(--mute)}
+svg .box{fill:var(--bg);stroke:currentColor;stroke-width:1.2}
+svg .new{fill:var(--pale);stroke:var(--acc);stroke-width:2}
+svg .ext{fill:none;stroke:currentColor;stroke-dasharray:5 4;stroke-width:1.2}
+svg .ln{stroke:currentColor;stroke-width:1.3;fill:none}
+svg .la{stroke:var(--acc);stroke-width:2;fill:none}
+svg .dash{stroke-dasharray:6 5}
+svg .accT{fill:var(--acc);font-weight:600}
+svg .nost{stroke:none}
+.panel{background:var(--pale);border-radius:8px;padding:16px 18px}
+ol.steps{margin:0;padding-left:1.4em}
+ol.steps li{margin-bottom:8px}
+code{font:14px/1.4 ui-monospace,Consolas,monospace;background:var(--pale);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+pre code{display:block;padding:14px;background:var(--pale)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;border-bottom:2px solid var(--ink);font-size:14px}
+td.n{white-space:nowrap}
+tr.pick td{background:var(--pale)}
+tr.pick td:first-child{box-shadow:inset 4px 0 0 var(--acc)}
+.rk{font:600 20px/1 "Space Grotesk",sans-serif;white-space:nowrap}
+.tag{display:inline-block;font-size:13px;padding:1px 8px;border-radius:99px;border:1px solid var(--acc);color:var(--acc);white-space:nowrap}
+.tag.old{border-color:var(--line);color:var(--mute)}
+.lv{white-space:nowrap}
+.lv i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:2px;background:var(--line)}
+.lv i.on{background:var(--acc)}
+.grp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:24px}
+.grp h4{font:600 16px "Space Grotesk",sans-serif;margin:0 0 6px}
+.er{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.er div{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.er h4{margin:0;padding:8px 12px;background:var(--pale);font:600 15px "Space Grotesk",sans-serif;border-bottom:1px solid var(--line)}
+.er h4 small{font:400 12px Inter,sans-serif;color:var(--mute);margin-left:6px}
+.er ul{list-style:none;margin:0;padding:8px 12px;font:13px/1.65 ui-monospace,Consolas,monospace}
+.er li b{color:var(--acc);font-weight:600}
+.er li i{color:var(--mute);font-style:normal}
+.phase{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}
+.phase div{border-top:4px solid var(--acc);background:var(--pale);border-radius:0 0 8px 8px;padding:14px 16px}
+.phase h3{margin:0 0 6px;font-size:17px}
+.phase p{font-size:14px;margin:0 0 6px}
+.phase ul{margin:0;padding-left:1.1em;font-size:14px}
+.note{font-size:14px;color:var(--mute)}
+.verdict{border-left:4px solid var(--acc);padding:4px 0 4px 16px;margin:18px 0 0}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0}.stack td::before{content:attr(data-l);color:var(--mute);flex:none;max-width:40%}tr.pick td:first-child{box-shadow:none}}
+@media(prefers-reduced-motion:no-preference){.pulse{animation:pl 1.8s ease-in-out infinite}@keyframes pl{50%{opacity:.35}}}
+</style>
+</head>
+<body>
+
+<header class="band strip">
+ <div class="wrap">
+  <h1>Theo dõi đơn hàng, gọi video và livestream</h1>
+  <p>Thêm ba service mới (<b>realtime</b>, <b>tracking</b>, <b>media</b>) vào kiến trúc hiện có. Server ra internet bằng <b>Tailscale Funnel</b> với địa chỉ cố định. Bản đồ dùng OpenStreetMap với OSRM tự chạy trong Docker. Gọi video 1-1 là WebRTC nối thẳng giữa hai máy. Livestream chạy được cả trên LiveKit tự chạy (khi học) lẫn LiveKit Cloud (khi demo cho người ngoài).</p>
+  <div class="figs">
+   <div><b>6</b><span>giai đoạn, làm theo thứ tự</span></div>
+   <div><b>3</b><span>service mới, port 3010–3012</span></div>
+   <div><b>2</b><span>vai trò mới: shipper, hub_staff</span></div>
+   <div><b>0đ</b><span>mọi thành phần đều miễn phí</span></div>
+  </div>
+ </div>
+</header>
+
+<nav class="scroll" aria-label="Mục lục">
+ <a href="#lua-chon">Lựa chọn</a><a href="#dia-chi">Địa chỉ cố định</a><a href="#kien-truc">Kiến trúc</a><a href="#services">Service</a><a href="#tracking">Theo dõi đơn</a><a href="#du-lieu">Dữ liệu</a><a href="#video">Gọi video</a><a href="#live">Livestream</a><a href="#realtime">Realtime</a><a href="#api">API và sự kiện</a><a href="#frontend">Frontend</a><a href="#lo-trinh">Lộ trình</a><a href="#rui-ro">Rủi ro</a>
+</nav>
+
+<section class="band" id="lua-chon">
+ <div class="wrap">
+  <h2>Chọn công nghệ: hạng 1 của mỗi nhóm là phương án dùng trong thiết kế</h2>
+  <p class="lead">Xếp từ nên dùng nhất đến kém nhất, theo ba tiêu chí: miễn phí, vừa sức một nhóm sinh viên, và chạy ổn khi demo cũng như khi dùng lâu dài. Dòng tô xanh, gắn nhãn "chọn", là phương án dự án dùng. Phần A chọn hạng 2 vì dự án chạy trên một máy cố định và dùng để học; phần D dùng cả hạng 1 và 2.</p>
+  <div class="grp" id="ranks"></div>
+  <div class="panel verdict">
+   <p style="margin:0 0 6px"><b>Lời khuyên:</b> làm theo đúng thứ tự: địa chỉ cố định, rồi realtime, theo dõi đơn, gọi video, cuối cùng là livestream.</p>
+   <p style="margin:0">Phần nào tự làm được (bản đồ, gọi video P2P) thì tự làm, vì đó là chỗ ghi điểm kỹ thuật. Chỉ phần quá nặng (livestream nhiều người xem) mới dùng dịch vụ ngoài. Nếu thiếu thời gian, cắt livestream trước: nó ít liên quan nhất tới lõi thương mại điện tử.</p>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="dia-chi">
+ <div class="wrap">
+  <h2>Địa chỉ cố định: chọn Tailscale Funnel vì chỉ dùng một máy, để học</h2>
+  <p class="lead">Tên miền riêng chỉ hơn khi phải đổi máy, chuyển lên VPS hoặc chạy thật lâu dài. Dự án chạy trên một máy cố định và dùng để học, nên Tailscale Funnel cho địa chỉ cố định, miễn phí mãi và cài nhanh nhất. Khi nào cần chạy thật thì chuyển sang tên miền riêng; code không phải sửa, chỉ đổi biến môi trường.</p>
+  <div class="scroll">
+  <table class="stack">
+   <thead><tr><th>Cách</th><th>Độ khó</th><th>Ổn định</th><th>Năm đầu</th><th>Từ năm thứ hai</th><th>Khi chuyển sang VPS</th></tr></thead>
+   <tbody>
+    <tr><td>Tên miền riêng + Cloudflare named tunnel</td><td><span class="lv"><i class="on"></i><i class="on"></i><i></i></span> 1 buổi</td><td><span class="lv"><i class="on"></i><i class="on"></i><i class="on"></i></span> cao</td><td>0đ nếu lấy từ GitHub Student Pack</td><td>Gia hạn tên miền: .com khoảng 250–300 nghìn/năm qua Cloudflare Registrar; .id.vn rẻ hơn</td><td>Giữ nguyên địa chỉ, chỉ chạy cloudflared ở máy mới</td></tr>
+    <tr class="pick"><td><b>Tailscale Funnel (đã chọn)</b></td><td><span class="lv"><i class="on"></i><i></i><i></i></span> vài lệnh</td><td><span class="lv"><i class="on"></i><i class="on"></i><i></i></span> khá</td><td>0đ</td><td>0đ</td><td>Địa chỉ gắn với tên máy và tài khoản Tailscale; đổi máy là đổi địa chỉ</td></tr>
+    <tr><td>ngrok, tên miền tĩnh miễn phí</td><td><span class="lv"><i class="on"></i><i></i><i></i></span> vài lệnh</td><td><span class="lv"><i class="on"></i><i></i><i></i></span> trung bình</td><td>0đ</td><td>0đ, nhưng gói free giới hạn dung lượng mỗi tháng và hay đổi điều khoản</td><td>Giữ được địa chỉ, nhưng vẫn là địa chỉ của ngrok</td></tr>
+    <tr><td>Quick tunnel (đang dùng)</td><td><span class="lv"><i class="on"></i><i></i><i></i></span> có sẵn</td><td><span class="lv"><i></i><i></i><i></i></span> thấp</td><td>0đ</td><td>0đ</td><td>Địa chỉ đổi mỗi lần khởi động; không dùng webhook được</td></tr>
+   </tbody>
+  </table>
+  </div>
+  <div class="two" style="margin-top:24px">
+   <div>
+    <h3 style="margin-top:0">Cài Tailscale Funnel cho dự án này</h3>
+    <ol class="steps">
+     <li>Cài Tailscale cho Windows, đăng nhập. Tailscale chạy như service, tự bật cùng máy.</li>
+     <li>Bật HTTPS và Funnel cho tailnet trong trang quản lý Tailscale.</li>
+     <li>Chạy <code>tailscale funnel --bg 3000</code> để mở gateway ra internet tại <code>https://&lt;tên-máy&gt;.&lt;tailnet&gt;.ts.net</code>. WebSocket đi qua được.</li>
+     <li>Đặt <code>NEXT_PUBLIC_API_URL</code> trên Vercel thành địa chỉ đó <b>một lần duy nhất</b>; bỏ <code>docker-compose.tunnel.yml</code> của quick tunnel.</li>
+    </ol>
+    <p class="note">Không đổi tên máy và không xoá máy khỏi tài khoản Tailscale, vì địa chỉ gắn với hai thứ đó. Funnel chỉ mở được cổng 443, 8443 và 10000, và chỉ chuyển TCP, không chuyển UDP.</p>
+   </div>
+   <div class="panel">
+    <h3 style="margin-top:0">Lợi ích thêm: tailnet nối thẳng các máy của bạn</h3>
+    <p>Điện thoại và laptop cài Tailscale, đăng nhập cùng tài khoản, sẽ thấy máy nhà như đang chung một mạng LAN, <b>kể cả UDP</b>. Nhờ vậy bạn thử được LiveKit tự chạy trên máy nhà từ điện thoại 4G (xem phần livestream).</p>
+    <p style="margin:0">Điểm yếu vẫn như mọi cách khác: máy nhà tắt hoặc mất mạng thì web ngừng hoạt động.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="kien-truc">
+ <div class="wrap">
+  <h2>Mọi thứ đi qua tunnel, trừ hình và tiếng</h2>
+  <p class="lead">Ba service mới dùng chung gateway, Kafka, Redis và Postgres với các service cũ. OSRM chạy cùng docker-compose. Hình và tiếng đi thẳng: giữa hai trình duyệt khi gọi, hoặc tới LiveKit khi livestream.</p>
+  <figure>
+   <div class="scroll">
+   <svg class="d dwide" viewBox="0 0 1080 660" role="img" aria-label="Sơ đồ kiến trúc: trình duyệt đi qua Tailscale Funnel tới gateway, gateway chia tới realtime, tracking, media và các service cũ; các service dùng Kafka, Redis, Postgres, OSRM; trình duyệt nối thẳng tới OSM tiles, TURN và LiveKit Cloud">
+    <defs>
+     <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+     <marker id="aa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--acc)"/></marker>
+    </defs>
+    <rect class="box" x="20" y="40" width="180" height="440" rx="8"/>
+    <text class="t" x="110" y="66" text-anchor="middle">Trình duyệt</text>
+    <text class="s" x="110" y="84" text-anchor="middle">Next.js trên Vercel</text>
+    <rect class="box" x="38" y="104" width="144" height="38" rx="6"/><text x="110" y="128" text-anchor="middle">Người mua</text>
+    <rect class="box" x="38" y="154" width="144" height="38" rx="6"/><text x="110" y="178" text-anchor="middle">Shop (seller)</text>
+    <rect class="new" x="38" y="204" width="144" height="38" rx="6"/><text class="nost" x="110" y="228" text-anchor="middle">Shipper · GPS</text>
+    <rect class="new" x="38" y="254" width="144" height="38" rx="6"/><text class="nost" x="110" y="278" text-anchor="middle">Nhân viên kho</text>
+    <rect class="box" x="38" y="304" width="144" height="38" rx="6"/><text x="110" y="328" text-anchor="middle">Admin</text>
+    <text class="s" x="110" y="380" text-anchor="middle">socket.io-client · Leaflet</text>
+    <text class="s" x="110" y="398" text-anchor="middle">RTCPeerConnection</text>
+    <text class="s" x="110" y="416" text-anchor="middle">livekit-client (live)</text>
+    <rect class="new" x="236" y="160" width="100" height="140" rx="8"/>
+    <text class="t nost" x="286" y="210" text-anchor="middle">Tailscale</text>
+    <text class="s nost" x="286" y="228" text-anchor="middle">Funnel</text>
+    <text class="s nost" x="286" y="262" text-anchor="middle">*.ts.net</text>
+    <text class="s nost" x="286" y="278" text-anchor="middle">cố định</text>
+    <line class="ln" x1="200" y1="230" x2="234" y2="230" marker-end="url(#ar)"/>
+    <text class="s" x="218" y="220" text-anchor="middle">HTTPS</text>
+    <text class="s" x="218" y="250" text-anchor="middle">WSS</text>
+    <rect class="box" x="370" y="140" width="140" height="180" rx="8"/>
+    <text class="t" x="440" y="176" text-anchor="middle">gateway</text>
+    <text class="s" x="440" y="194" text-anchor="middle">Hono · :3000</text>
+    <text x="440" y="236" text-anchor="middle">/api/* (HTTP)</text>
+    <text class="accT" x="440" y="258" text-anchor="middle">/socket.io (WS)</text>
+    <text class="s" x="440" y="290" text-anchor="middle">kiểm tra JWT</text>
+    <line class="ln" x1="336" y1="230" x2="368" y2="230" marker-end="url(#ar)"/>
+    <rect class="new" x="550" y="40" width="220" height="72" rx="8"/>
+    <text class="t nost" x="566" y="68">realtime-service</text><text class="s nost" x="566" y="88">:3010 · phòng, sự kiện, signaling</text>
+    <rect class="new" x="550" y="130" width="220" height="72" rx="8"/>
+    <text class="t nost" x="566" y="158">tracking-service</text><text class="s nost" x="566" y="178">:3011 · kho, lộ trình, GPS, giả lập</text>
+    <rect class="new" x="550" y="220" width="220" height="72" rx="8"/>
+    <text class="t nost" x="566" y="248">media-service</text><text class="s nost" x="566" y="268">:3012 · cuộc gọi, phiên live</text>
+    <rect class="box" x="550" y="320" width="220" height="44" rx="6"/><text x="566" y="347">payment · đơn hàng</text>
+    <rect class="box" x="550" y="376" width="220" height="44" rx="6"/><text x="566" y="403">chat</text>
+    <rect class="box" x="550" y="432" width="220" height="44" rx="6"/><text x="566" y="459">cart · promotion · mail</text>
+    <text class="s" x="660" y="500" text-anchor="middle">service hiện có, chỉ sửa nhẹ</text>
+    <path class="la" d="M510 185 C530 185 530 76 548 76" marker-end="url(#aa)"/>
+    <path class="ln" d="M510 222 C530 222 530 166 548 166" marker-end="url(#ar)"/>
+    <path class="ln" d="M510 262 C530 262 530 256 548 256" marker-end="url(#ar)"/>
+    <path class="ln" d="M510 300 C530 300 530 398 548 398" marker-end="url(#ar)"/>
+    <line class="ln" x1="770" y1="76" x2="805" y2="76"/><line class="ln" x1="770" y1="166" x2="805" y2="166"/><line class="ln" x1="770" y1="256" x2="805" y2="256"/><line class="ln" x1="770" y1="342" x2="805" y2="342"/><line class="ln" x1="770" y1="398" x2="805" y2="398"/><line class="ln" x1="770" y1="454" x2="805" y2="454"/>
+    <line class="ln" x1="805" y1="76" x2="805" y2="454" stroke-width="3"/>
+    <line class="ln" x1="805" y1="68" x2="838" y2="68" marker-end="url(#ar)"/>
+    <line class="ln" x1="805" y1="134" x2="838" y2="134" marker-end="url(#ar)"/>
+    <line class="ln" x1="805" y1="200" x2="838" y2="200" marker-end="url(#ar)"/>
+    <line class="ln" x1="805" y1="288" x2="838" y2="288" marker-end="url(#ar)"/>
+    <rect class="box" x="840" y="40" width="220" height="56" rx="8"/><text class="t" x="856" y="64">Kafka</text><text class="s" x="856" y="82">sự kiện nghiệp vụ</text>
+    <rect class="box" x="840" y="106" width="220" height="56" rx="8"/><text class="t" x="856" y="130">Redis</text><text class="s" x="856" y="148">pub/sub GPS, vị trí mới nhất</text>
+    <rect class="box" x="840" y="172" width="220" height="56" rx="8"/><text class="t" x="856" y="196">Postgres</text><text class="s" x="856" y="214">mỗi service một database</text>
+    <rect class="new" x="840" y="260" width="220" height="56" rx="8"/><text class="t nost" x="856" y="284">OSRM (Docker)</text><text class="s nost" x="856" y="302">đường đi, bản đồ Việt Nam</text>
+    <rect class="ext" x="240" y="540" width="150" height="44" rx="8"/><text class="t" x="315" y="567" text-anchor="middle">OSM tiles</text>
+    <rect class="ext" x="430" y="540" width="170" height="56" rx="8"/><text class="t" x="515" y="564" text-anchor="middle">STUN / TURN</text><text class="s" x="515" y="582" text-anchor="middle">miễn phí, gọi 1-1</text>
+    <rect class="ext" x="640" y="540" width="170" height="56" rx="8"/><text class="t" x="725" y="564" text-anchor="middle">LiveKit Cloud</text><text class="s" x="725" y="582" text-anchor="middle">live, hoặc tự chạy</text>
+    <path class="ln" d="M70 480 V562 H238" marker-end="url(#ar)"/>
+    <text class="s" x="155" y="554" text-anchor="middle">ảnh bản đồ</text>
+    <path class="la" d="M120 480 V614 H515 V598" marker-end="url(#aa)"/>
+    <path class="la" d="M170 480 V630 H725 V598" marker-end="url(#aa)"/>
+    <text class="accT" x="460" y="652" text-anchor="middle">WebRTC (UDP), không qua tunnel: gọi 1-1 nối thẳng hai máy, TURN khi mạng chặn; live qua LiveKit</text>
+    <text class="s" x="840" y="560">media cấp token live</text>
+    <text class="s" x="840" y="576">và khoá TURN tạm thời</text>
+   </svg>
+   </div>
+   <figcaption>Viền xanh là phần mới. Viền nét đứt là dịch vụ ngoài miễn phí. Funnel chuyển được WebSocket nên socket realtime đi chung đường với API. WebRTC cần UDP nên phải đi thẳng, không qua tunnel.</figcaption>
+  </figure>
+  <div class="two" style="margin-top:28px">
+   <div>
+    <h3>Ba nguyên tắc chọn đường đi</h3>
+    <ol class="steps">
+     <li><b>Sự kiện nghiệp vụ đi qua Kafka</b> (đơn được xác nhận, hàng vào kho, cuộc gọi bắt đầu): cần lưu lại, nhiều service cùng nghe, chậm vài trăm mili giây không sao.</li>
+     <li><b>GPS shipper và tin signaling của cuộc gọi đi qua Redis / socket trực tiếp</b>: cần nhanh, chỉ cần tin mới nhất. Đưa vào Kafka thì tốn mà không được gì.</li>
+     <li><b>Hình và tiếng không bao giờ đi qua backend</b>: gọi 1-1 nối thẳng hai trình duyệt, livestream đi qua LiveKit. Backend chỉ đổ chuông, chuyển tin signaling và cấp token.</li>
+    </ol>
+   </div>
+   <div class="panel">
+    <h3 style="margin-top:0">Vì sao tách realtime thành service riêng</h3>
+    <p>Chat, theo dõi đơn, cuộc gọi và livestream đều cần đẩy tin xuống cùng một trình duyệt. Một kết nối Socket.IO dùng chung tốt hơn mỗi tính năng mở một kết nối riêng.</p>
+    <p style="margin:0">Các service khác không cần biết WebSocket: chúng phát sự kiện lên Kafka hoặc Redis, realtime-service lo việc gửi tới đúng phòng.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="services">
+ <div class="wrap">
+  <h2>Mỗi service mới làm một việc rõ ràng</h2>
+  <div class="scroll">
+  <table class="stack">
+   <thead><tr><th>Service</th><th>Port</th><th>Chịu trách nhiệm</th><th>Lưu trữ</th><th>Nghe / phát</th></tr></thead>
+   <tbody>
+    <tr><td><span class="tag">realtime-service</span></td><td class="n">3010</td><td>Giữ kết nối Socket.IO, xác thực, cho vào phòng (<code>user:{id}</code>, <code>order:{id}</code>, <code>live:{id}</code>), chuyển sự kiện tới phòng, chuyển tin signaling WebRTC giữa hai người trong cùng cuộc gọi.</td><td>Redis (adapter Socket.IO, đếm người xem)</td><td>Nghe mọi topic mới và <code>chat-events</code>; nghe Redis kênh <code>gps:*</code></td></tr>
+    <tr><td><span class="tag">tracking-service</span></td><td class="n">3011</td><td>Danh sách kho, lập lộ trình (Dijkstra), gọi OSRM, tính ETA, nhận quét mã của nhân viên kho, nhận GPS shipper, chế độ giả lập.</td><td>Postgres <code>tracking</code>; Redis vị trí mới nhất</td><td>Nghe <code>order-events</code>; phát <code>tracking-events</code></td></tr>
+    <tr><td><span class="tag">media-service</span></td><td class="n">3012</td><td>Ghi nhận cuộc gọi và trạng thái, cấp khoá TURN tạm thời, quản lý phiên livestream, ghim sản phẩm, ký token LiveKit cho live, lưu chat live.</td><td>Postgres <code>media</code></td><td>Phát <code>media-events</code></td></tr>
+    <tr><td><span class="tag">osrm</span></td><td class="n">5000</td><td>Container <code>osrm/osrm-backend</code> với bản đồ Việt Nam đã xử lý sẵn. Chỉ tracking-service gọi tới, không mở ra ngoài.</td><td>File <code>.osrm</code> trên volume</td><td>Không</td></tr>
+    <tr><td><span class="tag old">payment-service</span></td><td class="n">3005</td><td>Phát sự kiện khi <code>fulfillment_status</code> đổi; cập nhật trạng thái khi tracking báo đã lấy hàng hoặc đã giao. Lưu toạ độ ghim lúc đặt hàng.</td><td>Thêm bảng outbox, cột toạ độ giao</td><td>Phát <code>order-events</code>; nghe <code>tracking-events</code></td></tr>
+    <tr><td><span class="tag old">chat-service</span></td><td class="n">3007</td><td>Bỏ hỏi liên tục 2 giây: lưu tin xong thì phát sự kiện.</td><td>Không đổi</td><td>Phát <code>chat-events</code></td></tr>
+    <tr><td><span class="tag old">user-service</span></td><td class="n">3001</td><td>Thêm vai trò <code>shipper</code>, <code>hub_staff</code>; nhân viên kho gắn với một kho.</td><td>Sửa CHECK của bảng roles</td><td>Không</td></tr>
+    <tr><td><span class="tag old">gateway</span></td><td class="n">3000</td><td>Thêm route <code>/api/tracking</code>, <code>/api/media</code>; chuyển tiếp WebSocket upgrade <code>/socket.io</code> tới 3010 sau khi kiểm tra JWT.</td><td>Không</td><td>Không</td></tr>
+   </tbody>
+  </table>
+  </div>
+  <p class="note" style="margin-top:10px">Port của service cũ lấy từ <code>docker-compose.yml</code> hiện tại; port 3010–3012 là đề xuất.</p>
+ </div>
+</section>
+
+<section class="band" id="tracking">
+ <div class="wrap">
+  <h2>Theo dõi đơn: các mốc giữa kho, GPS thật ở chặng cuối</h2>
+  <p class="lead">Một đơn đi xa được chia thành nhiều chặng. Giữa các kho, khách thấy mốc quét mã và một chấm vị trí ước tính. Ở chặng cuối, khách thấy chấm shipper di chuyển thật.</p>
+  <figure>
+   <div class="scroll">
+   <svg class="d dwide" id="journey" viewBox="0 0 1080 250" role="img" aria-label="Hành trình đơn từ shop ở Quận 7 tới khách ở Cầu Giấy qua 4 kho; hai chặng đầu đã xong, đơn đang bay từ trung tâm phân loại HCM ra Hà Nội"></svg>
+   </div>
+   <figcaption>Ví dụ: đơn từ shop ở Q.7 (HCM) tới khách ở Cầu Giấy (Hà Nội). Nét liền là chặng đã đi, nét đứt là chặng chưa tới. Chấm xanh nhấp nháy là vị trí ước tính, tính bằng thời gian đã đi chia cho thời gian dự kiến.</figcaption>
+  </figure>
+
+  <div class="two" style="margin-top:30px">
+   <div>
+    <h3>Trạng thái của một lô hàng (shipment)</h3>
+    <svg class="d" viewBox="0 0 640 230" role="img" aria-label="Máy trạng thái lô hàng: created, picked_up, in_transit lặp qua từng kho, out_for_delivery, delivered; nhánh failed_attempt quay lại out_for_delivery hoặc sang returned">
+     <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs>
+     <g id="sm"></g>
+    </svg>
+   </div>
+   <div>
+    <h3>Ánh xạ sang <code>fulfillment_status</code> của payment</h3>
+    <table>
+     <thead><tr><th>Lô hàng</th><th>Đơn hàng (payment)</th></tr></thead>
+     <tbody>
+      <tr><td>chưa có</td><td><code>to_confirm</code></td></tr>
+      <tr><td><code>created</code></td><td><code>processing</code></td></tr>
+      <tr><td><code>picked_up</code> … <code>out_for_delivery</code></td><td><code>shipped</code></td></tr>
+      <tr><td><code>delivered</code></td><td><code>delivered</code></td></tr>
+      <tr><td><code>returned</code></td><td><code>cancelled</code></td></tr>
+     </tbody>
+    </table>
+    <p class="note" style="margin-top:8px">Không cần sửa enum <code>fulfillment_status</code>. Chi tiết hành trình nằm hết trong tracking-service.</p>
+   </div>
+  </div>
+
+  <h3 style="margin-top:34px">Luồng sự kiện từ lúc shop xác nhận tới lúc khách thấy trên bản đồ</h3>
+  <div class="two">
+   <figure>
+    <div class="scroll"><svg class="d dwide" id="seqTrack" role="img" aria-label="Sơ đồ tuần tự theo dõi đơn hàng"></svg></div>
+   </figure>
+   <ol class="steps">
+    <li>Shop bấm xác nhận, payment đổi <code>fulfillment_status</code> thành <code>processing</code> và ghi sự kiện vào bảng outbox trong <b>cùng một transaction</b>.</li>
+    <li>Tiến trình outbox đẩy <code>order.processing</code> lên Kafka, kèm toạ độ khách đã ghim lúc đặt hàng.</li>
+    <li>Tracking tạo lô hàng: chọn kho, chạy Dijkstra, lấy đường đi từ OSRM cho các chặng đường bộ, tính ETA.</li>
+    <li>Nhân viên kho quét mã: tracking ghi <code>tracking_events</code>, cập nhật chặng, phát <code>tracking.event</code>.</li>
+    <li>Realtime đẩy sự kiện vào phòng <code>order:{id}</code>; trang của khách vẽ lại dòng thời gian và bản đồ.</li>
+    <li>Payment nghe cùng sự kiện để đổi sang <code>shipped</code> / <code>delivered</code>; mail-service gửi email.</li>
+    <li>Chặng cuối: điện thoại shipper gửi GPS mỗi 5–10 giây. Tracking lưu vị trí mới nhất vào Redis và publish <code>gps:{orderId}</code>, realtime đẩy tiếp. Cứ 30 giây mới ghi một điểm vào Postgres.</li>
+   </ol>
+  </div>
+
+  <div class="two" style="margin-top:30px">
+   <div>
+    <h3>Toạ độ nhà khách: chấm ghim lúc đặt hàng</h3>
+    <p>Ở bước thanh toán, khách chọn địa chỉ như bây giờ rồi <b>kéo ghim trên bản đồ Leaflet</b> tới đúng nhà (có nút "dùng vị trí hiện tại"). Toạ độ lưu cùng đơn và được dùng lại cho các đơn sau. Không cần dịch vụ đổi địa chỉ thành toạ độ, nên không bị giới hạn tần suất và không sai với địa chỉ hẻm, ngõ.</p>
+    <h3>Lập lộ trình qua nhiều kho</h3>
+    <ol class="steps">
+     <li>Chọn <b>kho lấy hàng</b> gần shop nhất và <b>kho giao</b> gần khách nhất (khoảng cách Haversine).</li>
+     <li>Nếu hai kho trùng nhau thì lộ trình chỉ có: lấy hàng → kho → giao.</li>
+     <li>Nếu khác nhau, chạy <b>Dijkstra</b> trên đồ thị <code>hub_links</code>, trọng số là <code>duration_min</code>. Đồ thị vài chục kho nên chạy trong bộ nhớ, không cần thư viện.</li>
+     <li>Mỗi cạnh trên đường ngắn nhất thành một dòng <code>shipment_legs</code>. Chặng đường bộ lấy polyline từ OSRM; polyline giữa hai kho được lưu trong <code>hub_links</code> và dùng chung cho mọi đơn. Chặng bay vẽ đường cong.</li>
+     <li>ETA = bây giờ + tổng <code>duration_min</code> + thời gian xử lý ở mỗi kho. Mỗi lần quét mã thì tính lại.</li>
+    </ol>
+   </div>
+   <div>
+    <h3>OSRM tự chạy trong Docker</h3>
+    <div class="panel">
+     <p>Tải <code>vietnam-latest.osm.pbf</code> từ Geofabrik, chạy ba lệnh xử lý của <code>osrm-backend</code> <b>một lần</b> (cần vài GB RAM), lưu kết quả trên volume. Từ đó container chỉ đọc file, khởi động trong vài giây.</p>
+     <p style="margin:0">Không giới hạn số lần gọi, không phụ thuộc server demo. Mỗi năm có thể tải bản đồ mới và xử lý lại.</p>
+    </div>
+    <h3>Vị trí ước tính giữa hai kho</h3>
+    <p><code>tỉ lệ = (bây giờ − departed_at) / planned_duration</code>, giới hạn từ 0 đến 0,95. Đặt chấm tại điểm <code>tỉ lệ × tổng chiều dài</code> dọc polyline. Phép tính chạy <b>trên trình duyệt</b> mỗi 30 giây, server không phải làm gì. Giới hạn 0,95 để chấm không chạm kho trước khi kho thật sự quét mã.</p>
+    <h3>Chế độ giả lập để demo</h3>
+    <p>Admin gọi <code>POST /api/tracking/shipments/:id/simulate</code> với <code>speed</code> (ví dụ 600 lần). Tracking chạy tác vụ nền sinh lần lượt các mốc quét mã, rồi sinh GPS giả dọc polyline ở chặng cuối. Mọi thứ đi đúng các đường thật, nên giả lập cũng là cách kiểm thử cả hệ thống.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="du-lieu">
+ <div class="wrap">
+  <h2>Dữ liệu: sáu bảng cho tracking, năm bảng cho media</h2>
+  <p class="lead">Mỗi service có database riêng, giống cách dự án đang làm. Id của service khác (đơn, người dùng, sản phẩm) chỉ lưu dạng text, không có khoá ngoại xuyên service.</p>
+  <h3>tracking-service</h3>
+  <div class="er" id="erTrack"></div>
+  <h3>media-service</h3>
+  <div class="er" id="erMedia"></div>
+  <h3>Sửa ở service cũ</h3>
+  <div class="er" id="erOld"></div>
+ </div>
+</section>
+
+<section class="band" id="video">
+ <div class="wrap">
+  <h2>Gọi video 1-1: hai trình duyệt nối thẳng, backend chỉ đổ chuông và chuyển tin</h2>
+  <p class="lead">Dùng WebRTC có sẵn trong trình duyệt (<code>RTCPeerConnection</code>), không qua dịch vụ trả phí nên không giới hạn số phút. Mở từ khung chat hoặc trang đơn hàng.</p>
+  <div class="two">
+   <figure>
+    <div class="scroll"><svg class="d dwide" id="seqCall" role="img" aria-label="Sơ đồ tuần tự cuộc gọi video P2P"></svg></div>
+   </figure>
+   <div>
+    <ol class="steps">
+     <li>A bấm gọi: media tạo <code>calls</code> trạng thái <code>ringing</code> và phát <code>call.ringing</code>; realtime đẩy <code>call:incoming</code> tới mọi tab của B.</li>
+     <li>B nhận: media đổi sang <code>accepted</code>; realtime báo <code>call:accepted</code> cho A.</li>
+     <li>Hai bên lấy danh sách máy chủ ICE từ <code>GET /api/media/ice-servers</code>: STUN của Google cộng khoá TURN tạm thời, hết hạn sau vài giờ. Khoá API của TURN chỉ nằm ở server.</li>
+     <li><b>Signaling</b>: A gửi <code>webrtc:offer</code>, B trả <code>webrtc:answer</code>, hai bên trao đổi <code>webrtc:ice</code>. Realtime chỉ chuyển tin giữa đúng hai người của một cuộc gọi đã <code>accepted</code>.</li>
+     <li>Hình và tiếng đi thẳng giữa hai máy. Khoảng 10–20% trường hợp mạng chặn kết nối thẳng thì tự đi vòng qua TURN.</li>
+     <li>Một bên cúp máy: <code>POST /end</code>, media ghi thời lượng.</li>
+    </ol>
+    <p><b>Trạng thái:</b> <code>ringing</code> → <code>accepted</code> → <code>ended</code>; hoặc <code>rejected</code>, <code>missed</code> (30 giây không ai nghe, key Redis có TTL), <code>cancelled</code> (A tắt trước). Một job dọn các cuộc gọi treo quá 2 giờ.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="live">
+ <div class="wrap">
+  <h2>Livestream: LiveKit nhân bản một luồng cho nhiều người xem</h2>
+  <p class="lead">Một người phát cho nhiều người thì nối thẳng không chịu nổi, nên phần này dùng LiveKit Cloud (gói miễn phí). Shop có token được phát, người xem chỉ được nhận. Chat, ghim sản phẩm và số người xem đi qua realtime-service.</p>
+  <div class="two">
+   <figure>
+    <svg class="d" id="liveFig" viewBox="0 0 620 360" role="img" aria-label="Shop phát lên LiveKit SFU, SFU gửi tới nhiều người xem; chat và ghim sản phẩm đi qua realtime-service; bấm mua đi vào giỏ hàng và thanh toán sẵn có"></svg>
+    <figcaption>Hình và tiếng đi theo đường xanh. Chat và sản phẩm ghim đi qua phòng <code>live:{id}</code>. Bấm mua dùng lại giỏ hàng và thanh toán hiện có.</figcaption>
+   </figure>
+   <div>
+    <ol class="steps">
+     <li>Shop tạo phiên (<code>scheduled</code>), bấm "Bắt đầu": media đổi sang <code>live</code>, cấp token <code>canPublish</code>. Trình duyệt của shop phát camera bằng livekit-client, không cần OBS.</li>
+     <li>Người xem mở <code>/live/:id</code>: lấy token chỉ <code>canSubscribe</code>, đồng thời vào phòng <code>live:{id}</code> trên socket.</li>
+     <li>Chat: realtime giới hạn 1 tin mỗi 2 giây mỗi người, lọc từ cấm, đẩy cho cả phòng; media lưu theo lô.</li>
+     <li>Shop ghim sản phẩm: media lưu <code>live_products</code>, phát <code>live.pinned</code>, thẻ sản phẩm hiện trên video của mọi người.</li>
+     <li>Mua trong live: thêm vào giỏ như bình thường, kèm voucher chỉ dùng trong phiên (promotion-service).</li>
+     <li>Đã có địa chỉ Funnel cố định nên <b>bật được webhook của LiveKit</b> (<code>POST /api/media/livekit/webhook</code>, kiểm tra chữ ký) để biết chính xác khi phòng kết thúc hoặc shop rớt mạng.</li>
+    </ol>
+   </div>
+  </div>
+  <h3 style="margin-top:30px">Chạy được cả hai chế độ: LiveKit Cloud và LiveKit tự chạy</h3>
+  <p>LiveKit server là mã nguồn mở, dùng <b>cùng một giao thức</b> với LiveKit Cloud. Code backend và frontend giống hệt nhau; chỉ đổi ba biến <code>LIVEKIT_URL</code>, <code>LIVEKIT_API_KEY</code>, <code>LIVEKIT_API_SECRET</code> là chuyển chế độ.</p>
+  <div class="scroll">
+  <table class="stack">
+   <thead><tr><th>Chế độ</th><th>Ai xem được</th><th>Cách chạy</th><th>Dùng khi</th></tr></thead>
+   <tbody>
+    <tr class="pick"><td><b>Tự chạy, cùng máy</b></td><td>Các tab trên chính máy nhà</td><td>Container <code>livekit/livekit-server --dev</code> trong docker-compose; frontend chạy <code>localhost</code>, nối <code>ws://localhost:7880</code></td><td>Học và viết code hằng ngày; không tốn phút, không cần mạng ngoài</td></tr>
+    <tr class="pick"><td><b>Tự chạy, qua tailnet</b></td><td>Điện thoại, laptop đã cài Tailscale cùng tài khoản</td><td>Đặt <code>rtc.node_ip</code> là IP tailnet của máy (100.x.y.z); dùng <code>tailscale serve</code> để có <code>wss://</code> cho cổng 7880, vì trang HTTPS không được nối <code>ws://</code></td><td>Thử thật trên điện thoại, kể cả 4G</td></tr>
+    <tr class="pick"><td><b>LiveKit Cloud</b></td><td>Bất kỳ ai có link</td><td>Tạo project trên LiveKit Cloud, đổi ba biến môi trường</td><td>Demo cho người ngoài (giảng viên, bạn bè); tốn phút của gói free</td></tr>
+   </tbody>
+  </table>
+  </div>
+  <p class="note" style="margin-top:10px">Không thể cho người ngoài internet xem live từ LiveKit chạy trên máy nhà: Funnel không chuyển UDP. Muốn tự chạy cho người ngoài thì phải có VPS với IP công khai.</p>
+ </div>
+</section>
+
+<section class="band" id="realtime">
+ <div class="wrap">
+  <h2>Realtime: ai được vào phòng nào</h2>
+  <p class="lead">Kiểm tra quyền khi <b>vào phòng</b>, không phải khi gửi từng tin. Client chỉ xin vào; server hỏi service sở hữu dữ liệu rồi mới cho.</p>
+  <div class="scroll">
+  <table class="stack">
+   <thead><tr><th>Phòng</th><th>Ai được vào</th><th>Kiểm tra bằng</th><th>Sự kiện nhận</th></tr></thead>
+   <tbody>
+    <tr><td><code>user:{id}</code></td><td>Chính người đó, tự vào khi kết nối</td><td>id trong JWT</td><td><code>call:incoming</code>, <code>call:accepted</code>, <code>call:ended</code>, <code>webrtc:offer</code>, <code>webrtc:answer</code>, <code>webrtc:ice</code>, <code>chat:message</code>, <code>order:updated</code></td></tr>
+    <tr><td><code>order:{id}</code></td><td>Người mua, shop của đơn, shipper được giao, admin</td><td>Hỏi tracking-service (cache Redis 5 phút)</td><td><code>tracking:event</code>, <code>tracking:gps</code>, <code>tracking:eta</code></td></tr>
+    <tr><td><code>live:{id}</code></td><td>Ai cũng xem được; phải đăng nhập mới chat</td><td>Phiên đang <code>live</code></td><td><code>live:chat</code>, <code>live:pinned</code>, <code>live:viewers</code>, <code>live:ended</code></td></tr>
+    <tr><td><code>hub:{hubId}</code></td><td>Nhân viên của kho đó</td><td>Kho gắn với tài khoản</td><td><code>hub:incoming</code> (hàng sắp tới)</td></tr>
+   </tbody>
+  </table>
+  </div>
+  <p class="note" style="margin-top:10px">Tin <code>webrtc:*</code> chỉ được chuyển khi người gửi và người nhận là hai bên của một cuộc gọi đang <code>accepted</code> (hỏi media-service, cache Redis). Khi chạy nhiều instance realtime, dùng <code>@socket.io/redis-adapter</code>. Khi client kết nối lại, gọi API lấy trạng thái mới nhất, vì tin đã lỡ không được gửi lại.</p>
+ </div>
+</section>
+
+<section class="band" id="api">
+ <div class="wrap">
+  <h2>API mới và sự kiện Kafka</h2>
+  <div class="two">
+   <div>
+    <h3>HTTP qua gateway</h3>
+    <div class="scroll">
+    <table class="stack" id="apiTbl">
+     <thead><tr><th>Phương thức và đường dẫn</th><th>Vai trò</th><th>Việc</th></tr></thead>
+     <tbody></tbody>
+    </table>
+    </div>
+   </div>
+   <div>
+    <h3>Kafka topic</h3>
+    <div class="scroll">
+    <table class="stack" id="topicTbl">
+     <thead><tr><th>Topic</th><th>Phát</th><th>Nghe</th><th>Loại sự kiện</th></tr></thead>
+     <tbody></tbody>
+    </table>
+    </div>
+    <p class="note" style="margin-top:10px">Khoá message là <code>orderId</code> hoặc <code>callId</code> để sự kiện của cùng một đơn luôn vào cùng partition, giữ đúng thứ tự. Mỗi sự kiện có <code>eventId</code>; bên nghe lưu id đã xử lý để bỏ qua bản trùng.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="frontend">
+ <div class="wrap">
+  <h2>Frontend: năm trang mới và một provider dùng chung</h2>
+  <div class="two">
+   <div class="scroll">
+    <table class="stack">
+     <thead><tr><th>Trang</th><th>Ai dùng</th><th>Nội dung</th></tr></thead>
+     <tbody>
+      <tr><td><code>/orders/[id]/tracking</code></td><td>Người mua, shop</td><td>Bản đồ Leaflet: kho, chặng, chấm ước tính, chấm shipper; dòng thời gian bên cạnh; ETA</td></tr>
+      <tr><td>Bước thanh toán (sửa)</td><td>Người mua</td><td>Bản đồ nhỏ để kéo ghim vị trí giao hàng</td></tr>
+      <tr><td><code>/shipper</code></td><td>Shipper</td><td>Đơn được giao; "Bắt đầu giao" bật GPS; "Đã giao", "Giao không được"</td></tr>
+      <tr><td><code>/hub</code></td><td>Nhân viên kho</td><td>Nhập mã đơn, bấm "Nhập kho" / "Xuất kho"; hàng sắp tới</td></tr>
+      <tr><td><code>/live</code>, <code>/live/[id]</code></td><td>Mọi người</td><td>Danh sách phiên đang live; trang xem: video, chat, sản phẩm ghim, nút mua</td></tr>
+      <tr><td><code>/seller/live/[id]</code></td><td>Shop</td><td>Xem trước camera, bắt đầu và kết thúc, ghim sản phẩm, đọc chat</td></tr>
+      <tr><td>Hộp thoại cuộc gọi</td><td>Mọi người</td><td>Trong layout gốc: cuộc gọi đến, đang đổ chuông, màn hình gọi video</td></tr>
+     </tbody>
+    </table>
+   </div>
+   <div>
+    <h3 style="margin-top:0">Thư viện cần thêm</h3>
+    <ul>
+     <li><code>socket.io-client</code>: một <code>SocketProvider</code> ở layout gốc, mọi trang dùng chung một kết nối.</li>
+     <li><code>leaflet</code> + <code>react-leaflet</code>: import động với <code>ssr: false</code> vì Leaflet cần <code>window</code>.</li>
+     <li><code>@mapbox/polyline</code>: giải mã polyline OSRM do tracking trả về.</li>
+     <li>Gọi video: <b>không cần thư viện</b>, dùng <code>RTCPeerConnection</code> có sẵn; gói gọn trong một hook <code>useCall</code>.</li>
+     <li><code>livekit-client</code> + <code>@livekit/components-react</code>: chỉ cho trang live.</li>
+    </ul>
+    <div class="panel">
+     <p style="margin:0">Trên điện thoại, trình duyệt <b>ngừng gửi GPS khi tắt màn hình hoặc chuyển app</b>. Trang shipper dùng Wake Lock API để giữ màn hình sáng và cảnh báo khi mất tín hiệu. Camera, micro và vị trí đều cần HTTPS; Vercel và Tailscale Funnel đã có.</p>
+    </div>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band" id="lo-trinh">
+ <div class="wrap">
+  <h2>Lộ trình: sáu giai đoạn, mỗi giai đoạn demo được</h2>
+  <p class="lead">Mỗi giai đoạn dùng lại phần của giai đoạn trước. Giai đoạn 0 và 1 là nền móng; giai đoạn 5 có thể cắt nếu thiếu thời gian.</p>
+  <div class="phase" id="phases"></div>
+ </div>
+</section>
+
+<section class="band" id="rui-ro">
+ <div class="wrap">
+  <h2>Rủi ro còn lại và cách xử lý</h2>
+  <div class="scroll">
+  <table class="stack">
+   <thead><tr><th>Rủi ro</th><th>Ảnh hưởng</th><th>Cách xử lý</th></tr></thead>
+   <tbody>
+    <tr><td>Máy nhà tắt, mất điện, mất mạng</td><td>Cả web ngừng hoạt động</td><td>Docker Desktop và Tailscale tự khởi động cùng Windows; Funnel bật bằng <code>--bg</code> nên tự chạy lại. Chấp nhận được vì chỉ dùng để học</td></tr>
+    <tr><td>Đổi tên máy, cài lại Windows hoặc xoá máy khỏi Tailscale</td><td>Địa chỉ <code>*.ts.net</code> đổi, frontend mất kết nối</td><td>Giữ nguyên tên máy; nếu lỡ đổi thì sửa <code>NEXT_PUBLIC_API_URL</code> trên Vercel một lần. Khi cần chạy thật thì chuyển sang tên miền riêng</td></tr>
+    <tr><td>Xử lý bản đồ OSRM cần nhiều RAM</td><td>Bước chuẩn bị bị dừng giữa chừng trên máy yếu</td><td>Chỉ dùng bản đồ Việt Nam; xử lý một lần rồi giữ file trên volume, không xử lý lại mỗi lần khởi động</td></tr>
+    <tr><td>TURN miễn phí có hạn mức dung lượng mỗi tháng</td><td>Một số cuộc gọi không nối được khi hết hạn mức</td><td>TURN chỉ dùng khi nối thẳng thất bại; giới hạn video 720p và 30 phút mỗi cuộc gọi; theo dõi dung lượng trên trang quản lý</td></tr>
+    <tr><td>Gói miễn phí LiveKit Cloud có hạn mức phút</td><td>Không live được khi hết</td><td>Hằng ngày dùng LiveKit tự chạy trên máy (không tốn phút); chỉ bật LiveKit Cloud khi demo cho người ngoài; giới hạn thời lượng phiên</td></tr>
+    <tr><td>Shipper gửi vị trí giả hoặc cho đơn không phải của mình</td><td>Bản đồ sai, lộ vị trí</td><td>Chỉ nhận GPS từ shipper được giao đơn khi lô hàng đang <code>out_for_delivery</code>; bỏ điểm nhảy quá 150 km/h</td></tr>
+    <tr><td>Lộ vị trí shipper sau khi giao</td><td>Quyền riêng tư</td><td>Ngừng nhận và phát GPS khi <code>delivered</code>; xoá điểm GPS cũ hơn 30 ngày</td></tr>
+    <tr><td>Ghi DB xong nhưng gửi Kafka lỗi (hoặc ngược lại)</td><td>Bản đồ và trạng thái đơn lệch nhau</td><td>Outbox pattern ở payment và tracking; bên nghe bỏ sự kiện trùng theo <code>eventId</code></td></tr>
+    <tr><td>Spam chat trong live</td><td>Phòng live không đọc được</td><td>Giới hạn tần suất theo người trong Redis; shop có nút tắt chat hoặc chặn người</td></tr>
+   </tbody>
+  </table>
+  </div>
+  <h3>Biến môi trường mới</h3>
+  <pre><code># tunnel (docker-compose.tunnel.yml)
+# Tailscale Funnel không cần biến môi trường: chạy một lần "tailscale funnel --bg 3000"
+
+# tracking-service
+OSRM_URL=http://osrm:5000            # container trong cùng mạng docker
+GPS_PERSIST_EVERY_SEC=30
+
+# media-service (không bao giờ đưa vào frontend)
+TURN_PROVIDER=metered                # hoặc cloudflare
+TURN_API_KEY=...
+# Chế độ tự chạy (học hằng ngày)
+LIVEKIT_URL=ws://localhost:7880      # hoặc wss://&lt;tên-máy&gt;.&lt;tailnet&gt;.ts.net:8443 qua tailscale serve
+LIVEKIT_API_KEY=devkey
+LIVEKIT_API_SECRET=secret
+# Chế độ LiveKit Cloud (demo cho người ngoài): chỉ thay ba dòng trên
+# LIVEKIT_URL=wss://&lt;project&gt;.livekit.cloud
+
+# frontend (Vercel)
+NEXT_PUBLIC_API_URL=https://&lt;tên-máy&gt;.&lt;tailnet&gt;.ts.net   # socket dùng chung, đường dẫn /socket.io
+# Không cần biến LiveKit ở frontend: API token trả về { token, url }, nên đổi chế độ chỉ sửa backend</code></pre>
+ </div>
+</section>
+
+<script>
+{
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const A='var(--acc)';
+const mk=id=>`<defs><marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker><marker id="${id}a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${A}"/></marker></defs>`;
+
+/* ranked choices */
+const ranks=[
+ ["A. Địa chỉ cố định cho server",[
+  ["Tên miền riêng + Cloudflare named tunnel","Địa chỉ của bạn, giữ được khi chuyển máy hay lên VPS","Tốn khoảng 1 buổi cài; có thể tốn phí gia hạn từ năm thứ hai. Chuyển sang khi cần chạy thật"],
+  ["Tailscale Funnel","Miễn phí mãi, vài lệnh là xong","Địa chỉ dài, gắn với tên máy và tài khoản Tailscale"],
+  ["ngrok, tên miền tĩnh","Dễ cài","Giới hạn dung lượng, phải gửi thêm header, điều khoản hay đổi"],
+  ["Quick tunnel (hiện tại)","Đang có sẵn","URL đổi mỗi lần khởi động, không dùng webhook được"]]],
+ ["B1. Hiển thị bản đồ",[
+  ["Leaflet + OpenStreetMap","Miễn phí, không cần khoá API","Giao diện bản đồ đơn giản hơn Google"],
+  ["Google Maps","Đẹp, quen thuộc","Cần thẻ tín dụng, có thể tốn tiền"]]],
+ ["B2. Toạ độ nhà khách",[
+  ["Khách kéo ghim trên bản đồ lúc đặt hàng","Chính xác, không phụ thuộc dịch vụ nào","Thêm một bước khi thanh toán"],
+  ["Nút \"dùng vị trí hiện tại\"","Một chạm là xong","Chỉ đúng khi khách đang ở nhà; dùng kèm cách trên"],
+  ["Photon / Nominatim đổi chữ thành toạ độ","Không bắt khách làm gì","Hay sai với địa chỉ Việt Nam, giới hạn tần suất"]]],
+ ["B3. Vẽ đường đi giữa các kho",[
+  ["OSRM tự chạy trong Docker","Không giới hạn, nhanh","Cần vài GB RAM cho lần xử lý bản đồ đầu tiên"],
+  ["Server demo OSRM công khai","Không phải cài gì","Giới hạn tần suất, có thể ngừng bất cứ lúc nào"],
+  ["Đường thẳng giữa các điểm","Dễ nhất","Trông không giống đường thật"]]],
+ ["B4. Đẩy cập nhật xuống trình duyệt",[
+  ["Socket.IO (WebSocket)","Hai chiều, dùng chung cho chat, cuộc gọi, live","Thêm một service cần vận hành"],
+  ["SSE","Đơn giản","Chỉ một chiều, không làm signaling cho cuộc gọi được"],
+  ["Hỏi server liên tục (như chat hiện tại)","Không cần gì mới","Chậm, tốn tài nguyên"]]],
+ ["C. Gọi video 1-1",[
+  ["WebRTC P2P + STUN Google + TURN miễn phí","Không giới hạn phút; thể hiện hiểu công nghệ khi bảo vệ","Tự viết phần kết nối, vài trăm dòng"],
+  ["LiveKit Cloud","Dễ làm nhất","Giới hạn phút mỗi tháng"],
+  ["Agora / Daily / Stream","Gói free tương tự","Khó chuyển sang tự host về sau"],
+  ["Nhúng Jitsi công khai","Nhanh","Giao diện không phải của bạn, giới hạn khi nhúng"]]],
+ ["D. Livestream",[
+  ["LiveKit Cloud (gói free)","Nhiều người xem, dễ làm","Giới hạn phút mỗi tháng"],
+  ["LiveKit tự chạy (máy nhà khi học, VPS khi cần người ngoài xem)","Không giới hạn, cùng code với Cloud","Trên máy nhà chỉ xem được từ máy mình và các máy trong tailnet"],
+  ["WebRTC P2P từ shop tới từng người xem","Miễn phí hoàn toàn","Chỉ chịu được khoảng 3–5 người xem"],
+  ["OBS → RTMP → HLS","Phát được rất nhiều người","Trễ 5–20 giây, không hợp bán hàng tương tác"]]]
+];
+/* chosen rows per group: A uses rank 2 (one fixed machine, for learning); D uses ranks 1 and 2 */
+const picks={0:[1],6:[0,1]};
+document.getElementById('ranks').innerHTML=ranks.map(([g,rows],gi)=>{const p=picks[gi]||[0];return `<div><h4>${esc(g)}</h4><div class="scroll"><table class="stack"><thead><tr><th>Hạng</th><th>Cách</th><th>Ưu</th><th>Nhược</th></tr></thead><tbody>${rows.map((r,i)=>{const on=p.includes(i);return `<tr${on?' class="pick"':''}><td class="rk">${i+1}</td><td>${on?'<b>'+esc(r[0])+'</b> <span class="tag">chọn</span>':esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`}).join('')}</tbody></table></div></div>`}).join('');
+
+/* journey */
+const stops=[["Shop","Q.7, HCM","08:10"],["Kho lấy hàng","Q.7","10:40"],["TT phân loại","Tân Bình, HCM","14:05"],["TT phân loại","Long Biên, HN","dự kiến 21:30"],["Kho giao","Cầu Giấy","dự kiến 07:00"],["Khách","Cầu Giấy, HN","dự kiến 11:00"]];
+const legs=[["xe máy","done"],["xe tải","done"],["máy bay","now"],["xe tải","todo"],["shipper · GPS","todo"]];
+{
+ const s=document.getElementById('journey'),x0=70,x1=1010,step=(x1-x0)/(stops.length-1),y=110;
+ let h=mk('jm');
+ legs.forEach((l,i)=>{const a=x0+i*step,b=a+step,m=(a+b)/2;
+  const cls=l[1]==='done'?'la':(l[1]==='now'?'la dash':'ln dash');
+  if(l[0]==='máy bay')h+=`<path class="${cls}" d="M${a} ${y} Q${m} ${y-70} ${b} ${y}"/>`;
+  else h+=`<line class="${cls}" x1="${a}" y1="${y}" x2="${b}" y2="${y}"/>`;
+  h+=`<text class="s" x="${m}" y="${l[0]==='máy bay'?y-46:y-12}" text-anchor="middle">${esc(l[0])}</text>`;
+  if(l[1]==='now'){const t=.45,px=(1-t)*(1-t)*a+2*(1-t)*t*m+t*t*b,py=(1-t)*(1-t)*y+2*(1-t)*t*(y-70)+t*t*y;
+   h+=`<circle class="pulse" cx="${px}" cy="${py}" r="13" fill="${A}" opacity=".25"/><circle cx="${px}" cy="${py}" r="7" fill="${A}"/><text class="accT" x="${px}" y="${py-20}" text-anchor="middle">ước tính 45%</text>`;}
+ });
+ stops.forEach((p,i)=>{const x=x0+i*step,done=i<=2;
+  h+=`<circle cx="${x}" cy="${y}" r="10" fill="${done?A:'var(--bg)'}" stroke="${done?A:'currentColor'}" stroke-width="2"/>`;
+  h+=`<text class="t" x="${x}" y="${y+36}" text-anchor="middle">${esc(p[0])}</text><text class="s" x="${x}" y="${y+54}" text-anchor="middle">${esc(p[1])}</text><text x="${x}" y="${y+76}" text-anchor="middle" ${done?'':'class="s"'}>${esc(p[2])}</text>`;
+ });
+ h+=`<text class="s" x="${x0}" y="236">Đã quét: 3 mốc · Đang ở chặng 3/5 · ETA giao: 11:00 ngày mai</text>`;
+ s.innerHTML=h;
+}
+
+/* state machine */
+{
+ const g=document.getElementById('sm');
+ const N={created:[20,40],picked_up:[150,40],in_transit:[280,40],out_for_delivery:[410,40],delivered:[540,40],failed_attempt:[410,150],returned:[540,150]};
+ const w=96,hh=34;let h='';
+ const c=k=>[N[k][0]+w/2,N[k][1]+hh/2];
+ [["created","picked_up"],["picked_up","in_transit"],["in_transit","out_for_delivery"],["out_for_delivery","delivered"],["failed_attempt","returned"]].forEach(([a,b])=>{const [ax,ay]=c(a),[bx,by]=c(b);h+=`<line class="ln" x1="${ax+w/2}" y1="${ay}" x2="${bx-w/2-2}" y2="${by}" marker-end="url(#ar2)"/>`;});
+ const [ox,oy]=c('out_for_delivery');
+ h+=`<line class="ln" x1="${ox-14}" y1="${oy+hh/2}" x2="${ox-14}" y2="148" marker-end="url(#ar2)"/><line class="ln" x1="${ox+14}" y1="150" x2="${ox+14}" y2="${oy+hh/2+2}" marker-end="url(#ar2)"/>`;
+ h+=`<text class="s" x="${ox-20}" y="${oy+68}" text-anchor="end">giao không được</text><text class="s" x="${ox+20}" y="${oy+68}">thử lại (tối đa 3)</text>`;
+ const [ix,iy]=c('in_transit');
+ h+=`<path class="la" d="M${ix-22} ${iy-hh/2} C${ix-22} ${iy-50} ${ix+22} ${iy-50} ${ix+22} ${iy-hh/2-2}" marker-end="url(#ar2)"/><text class="accT" x="${ix}" y="${iy-44}" text-anchor="middle">nhập kho / xuất kho</text>`;
+ Object.entries(N).forEach(([k,[x,y]])=>{h+=`<rect class="${k==='in_transit'?'new':'box'}" x="${x}" y="${y}" width="${w}" height="${hh}" rx="6"/><text class="nost" x="${x+w/2}" y="${y+21}" text-anchor="middle" style="font-size:11.5px">${k}</text>`;});
+ h+=`<text class="s" x="20" y="215">Mỗi lần nhập/xuất kho là một dòng tracking_events; current_leg tăng khi xuất kho.</text>`;
+ g.innerHTML=h;
+}
+
+/* sequence renderer */
+function seq(id,actors,steps){
+ const s=document.getElementById(id),cw=150,x0=80,top=64,row=44,H=top+steps.length*row+20,W=x0*2+cw*(actors.length-1);
+ s.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ const X=i=>x0+i*cw;let h=mk(id+'m');
+ actors.forEach((a,i)=>{h+=`<line class="ln dash" x1="${X(i)}" y1="${top-10}" x2="${X(i)}" y2="${H-8}" stroke-opacity=".45"/><rect class="${a[1]?'new':(a[2]?'ext':'box')}" x="${X(i)-64}" y="10" width="128" height="40" rx="6"/><text class="t nost" x="${X(i)}" y="35" text-anchor="middle">${esc(a[0])}</text>`;});
+ steps.forEach((st,k)=>{const [f,t,label,kind]=st,y=top+18+k*row;const cls=kind==='a'?'la':(kind==='d'?'ln dash':'ln');const m=kind==='a'?`url(#${id}ma)`:`url(#${id}m)`;
+  h+=`<circle cx="18" cy="${y-4}" r="10" fill="var(--pale)"/><text class="nost" x="18" y="${y}" text-anchor="middle" style="font-size:11px;font-weight:600">${k+1}</text>`;
+  if(f===t){h+=`<path class="${cls}" d="M${X(f)} ${y-8} h34 v18 h-30" marker-end="${m}"/><text x="${X(f)+42}" y="${y+4}">${esc(label)}</text>`;}
+  else{const a=X(f),b=X(t),d=b>a?-3:3;h+=`<line class="${cls}" x1="${a}" y1="${y}" x2="${b+d}" y2="${y}" marker-end="${m}"/><text x="${(a+b)/2}" y="${y-7}" text-anchor="middle">${esc(label)}</text>`;}
+ });
+ s.innerHTML=h;
+}
+seq('seqTrack',[["Shop"],["payment"],["Kafka"],["tracking",1],["realtime",1],["Người mua"]],[
+ [0,1,"xác nhận đơn"],[1,2,"order.processing"],[2,3,"nghe sự kiện"],[3,3,"lập lộ trình, ETA"],[3,2,"tracking.event"],[2,4,"nghe sự kiện","a"],[4,5,"order:{id} cập nhật","a"],[2,1,"đổi fulfillment","d"],[3,4,"Redis gps:{id}","a"]]);
+seq('seqCall',[["Người gọi A"],["media",1],["realtime",1],["Người nghe B"],["TURN",0,1]],[
+ [0,1,"POST /calls"],[1,2,"call.ringing"],[2,3,"call:incoming","a"],[3,1,"POST /accept"],[1,2,"call.accepted"],[2,0,"call:accepted","a"],[0,2,"webrtc:offer, ice","a"],[2,3,"chuyển tiếp","a"],[3,2,"webrtc:answer, ice","a"],[2,0,"chuyển tiếp","a"],[0,3,"hình, tiếng nối thẳng P2P","a"],[3,4,"chỉ khi mạng chặn","d"]]);
+
+/* live figure */
+{
+ const s=document.getElementById('liveFig');let h=mk('lv');
+ h+=`<rect class="new" x="10" y="60" width="120" height="70" rx="8"/><text class="t nost" x="70" y="92" text-anchor="middle">Shop</text><text class="s nost" x="70" y="110" text-anchor="middle">camera, canPublish</text>`;
+ h+=`<rect class="ext" x="230" y="50" width="150" height="90" rx="8"/><text class="t" x="305" y="88" text-anchor="middle">LiveKit SFU</text><text class="s" x="305" y="106" text-anchor="middle">nhân bản luồng</text>`;
+ h+=`<line class="la" x1="130" y1="95" x2="228" y2="95" marker-end="url(#lvma)"/><text class="accT" x="179" y="84" text-anchor="middle">1 luồng</text>`;
+ for(let i=0;i<5;i++){const y=22+i*34;h+=`<line class="la" x1="380" y1="95" x2="478" y2="${y+12}" marker-end="url(#lvma)"/><rect class="box" x="480" y="${y}" width="120" height="26" rx="5"/><text x="540" y="${y+17}" text-anchor="middle">Người xem ${i+1}</text>`;}
+ h+=`<rect class="new" x="230" y="220" width="150" height="70" rx="8"/><text class="t nost" x="305" y="250" text-anchor="middle">realtime</text><text class="s nost" x="305" y="268" text-anchor="middle">phòng live:{id}</text>`;
+ h+=`<path class="ln" d="M70 130 V255 H228" marker-end="url(#lvm)"/><text x="150" y="246" text-anchor="middle">ghim sản phẩm</text>`;
+ h+=`<path class="ln" d="M380 255 H540 V192" marker-end="url(#lvm)"/><path class="ln" d="M520 192 V235 H382" marker-end="url(#lvm)"/><text x="470" y="275" text-anchor="middle">chat, số người xem</text>`;
+ h+=`<rect class="box" x="430" y="310" width="170" height="40" rx="6"/><text x="515" y="335" text-anchor="middle">giỏ hàng → thanh toán</text><path class="ln dash" d="M590 192 V308" marker-end="url(#lvm)"/><text class="s" x="584" y="300" text-anchor="end">bấm mua</text>`;
+ s.innerHTML=h;
+}
+
+/* ER */
+const er=(id,tables)=>{document.getElementById(id).innerHTML=tables.map(t=>`<div><h4>${esc(t[0])}<small>${esc(t[1])}</small></h4><ul>${t[2].map(([n,ty,k])=>`<li>${k?'<b>'+esc(n)+'</b>':esc(n)} <i>${esc(ty)}</i></li>`).join('')}</ul></div>`).join('');};
+er('erTrack',[
+ ["hubs","danh sách kho, seed sẵn",[["id","uuid","pk"],["code","text unique"],["name","text"],["type","pickup | sorting | delivery"],["region","north | central | south"],["province","text"],["lat, lng","double"],["handling_min","int, thời gian xử lý"]]],
+ ["hub_links","cạnh của đồ thị kho",[["id","uuid","pk"],["from_hub_id","→ hubs","fk"],["to_hub_id","→ hubs","fk"],["mode","road | air"],["duration_min","int, trọng số Dijkstra"],["distance_km","int"],["polyline","text, lưu từ OSRM"]]],
+ ["shipments","một lô hàng cho một đơn",[["id","uuid","pk"],["order_id","text unique, từ payment"],["buyer_id, seller_id","text"],["origin_lat, origin_lng","double"],["dest_lat, dest_lng, dest_address","double, text"],["status","created … delivered | returned"],["current_leg_seq","int"],["shipper_id","text null"],["eta","timestamptz"],["attempts","int, mặc định 0"]]],
+ ["shipment_legs","các chặng theo thứ tự",[["id","uuid","pk"],["shipment_id","→ shipments","fk"],["seq","int, unique theo lô"],["from_hub_id, to_hub_id","null = shop / khách"],["mode","road | air | last_mile"],["status","pending | in_transit | done"],["planned_min","int"],["departed_at, arrived_at","timestamptz null"],["polyline","text"]]],
+ ["tracking_events","nhật ký quét mã, chỉ thêm",[["id","uuid","pk"],["event_id","uuid unique"],["shipment_id","→ shipments","fk"],["leg_seq","int"],["type","picked_up | arrived_hub | departed_hub | out_for_delivery | delivered | failed_attempt | returned"],["hub_id","→ hubs, null"],["actor_id, actor_role","text"],["note","text"],["occurred_at","timestamptz"]]],
+ ["shipper_locations","GPS chặng cuối, 30 giây một điểm",[["id","bigserial","pk"],["shipment_id","→ shipments","fk"],["shipper_id","text"],["lat, lng, accuracy_m","double"],["recorded_at","timestamptz, index"]]]
+]);
+er('erMedia',[
+ ["calls","cuộc gọi 1-1",[["id","uuid","pk"],["caller_id, callee_id","text"],["context_type, context_id","conversation | order"],["status","ringing | accepted | rejected | missed | cancelled | ended"],["used_turn","boolean, để theo dõi hạn mức"],["created_at, answered_at, ended_at","timestamptz"],["duration_sec","int"]]],
+ ["live_sessions","phiên livestream",[["id","uuid","pk"],["seller_id","text"],["title, cover_url","text"],["status","scheduled | live | ended"],["room_name","text unique"],["scheduled_at, started_at, ended_at","timestamptz"],["peak_viewers","int"]]],
+ ["live_products","sản phẩm trong phiên",[["live_id","→ live_sessions","fk"],["product_id","text"],["voucher_code","text null"],["pinned_at","timestamptz null"],["sort","int"]]],
+ ["live_messages","chat live, lưu theo lô",[["id","bigserial","pk"],["live_id","→ live_sessions","fk"],["user_id","text"],["body","text, ≤ 200 ký tự"],["created_at","timestamptz"]]],
+ ["processed_events","chống xử lý trùng",[["event_id","uuid","pk"],["processed_at","timestamptz"]]]
+]);
+er('erOld',[
+ ["payment: outbox","mới",[["id","bigserial","pk"],["event_id","uuid unique"],["topic, key","text"],["payload","jsonb"],["created_at, sent_at","timestamptz"]]],
+ ["payment: payments","thêm cột",[["ship_lat, ship_lng","double, ghim lúc đặt hàng"]]],
+ ["user: roles","sửa CHECK",[["name","+ shipper, hub_staff"],["users.hub_id","text null, cho hub_staff"]]],
+ ["tracking: outbox","giống payment",[["id","bigserial","pk"],["event_id","uuid unique"],["topic, key, payload","…"]]]
+]);
+
+/* api */
+const api=[
+ ["GET /api/tracking/orders/:orderId","người mua, shop, admin","Lô hàng, các chặng, sự kiện, vị trí mới nhất"],
+ ["GET /api/tracking/hubs","mọi người","Danh sách kho để vẽ bản đồ"],
+ ["POST /api/tracking/scan","hub_staff","{ orderId, action: arrive | depart }"],
+ ["GET /api/tracking/shipper/jobs","shipper","Đơn đang được giao cho mình"],
+ ["POST /api/tracking/shipments/:id/assign","admin, hub_staff","Giao đơn cho shipper"],
+ ["POST /api/tracking/shipments/:id/location","shipper","{ lat, lng, accuracy } mỗi 5–10 giây"],
+ ["POST /api/tracking/shipments/:id/deliver","shipper","{ result: delivered | failed, note }"],
+ ["POST /api/tracking/shipments/:id/simulate","admin","{ speed } chạy giả lập"],
+ ["POST /api/media/calls","đã đăng nhập","{ calleeId, contextType, contextId } → { callId }"],
+ ["POST /api/media/calls/:id/accept | reject | end","người trong cuộc gọi","Đổi trạng thái"],
+ ["GET /api/media/ice-servers","người trong cuộc gọi","STUN + khoá TURN tạm thời"],
+ ["POST /api/media/lives","seller","Tạo phiên"],
+ ["POST /api/media/lives/:id/start | end","seller","Bắt đầu (trả token phát) / kết thúc"],
+ ["GET /api/media/lives/:id/token","mọi người","Token chỉ xem"],
+ ["POST /api/media/lives/:id/pin","seller","{ productId }"],
+ ["POST /api/media/livekit/webhook","LiveKit","Kiểm tra chữ ký; phòng kết thúc, shop rớt mạng"]
+];
+document.querySelector('#apiTbl tbody').innerHTML=api.map(r=>`<tr><td><code>${esc(r[0])}</code></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('');
+const topics=[
+ ["order-events","payment","tracking, realtime","order.processing, order.cancelled"],
+ ["tracking-events","tracking","payment, realtime, mail","shipment.created, tracking.event, shipment.delivered, eta.changed"],
+ ["media-events","media","realtime, activity","call.ringing, call.accepted, call.ended, live.started, live.pinned, live.ended"],
+ ["chat-events","chat","realtime","message.created"]
+];
+document.querySelector('#topicTbl tbody').innerHTML=topics.map(r=>`<tr><td><code>${esc(r[0])}</code></td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${esc(r[3])}</td></tr>`).join('');
+
+/* phases */
+const ph=[
+ ["0. Địa chỉ cố định","Cài Tailscale, bật Funnel cho gateway, bỏ quick tunnel.",["Cập nhật NEXT_PUBLIC_API_URL trên Vercel một lần","Docker, Tailscale tự khởi động"],"Xong khi: khởi động lại máy mà địa chỉ không đổi."],
+ ["1. Nền realtime","realtime-service, gateway chuyển WS, SocketProvider ở frontend.",["Chat bỏ hỏi liên tục, dùng chat-events","Phòng user:{id}","Redis adapter"],"Xong khi: tin chat tới ngay, không còn setInterval 2 giây."],
+ ["2. Lõi theo dõi đơn","tracking-service, các bảng, seed ~15 kho, Dijkstra, outbox ở payment.",["Vai trò hub_staff, trang /hub","Dòng thời gian trên trang đơn"],"Xong khi: quét mã ở /hub thì trang đơn của khách cập nhật ngay."],
+ ["3. Bản đồ và GPS","OSRM trong Docker, Leaflet, ghim lúc đặt hàng, chấm ước tính, giả lập.",["Vai trò shipper, trang /shipper","Kiểm tra tốc độ và quyền"],"Xong khi: bấm giả lập, xem trọn một đơn HCM → HN chạy trên bản đồ."],
+ ["4. Gọi video 1-1","Signaling qua realtime, hook useCall, TURN miễn phí, hộp thoại cuộc gọi.",["Gọi từ khung chat","missed sau 30 giây"],"Xong khi: một máy wifi và một điện thoại 4G gọi thấy nhau."],
+ ["5. Livestream","LiveKit tự chạy trong Docker để viết code; LiveKit Cloud để demo. Phiên live, ghim sản phẩm, chat live, voucher live.",["Đổi chế độ bằng biến môi trường","Đếm người xem, mua ngay trong live"],"Xong khi: shop live trên điện thoại, người xem bấm mua được. Có thể cắt nếu thiếu thời gian."]
+];
+document.getElementById('phases').innerHTML=ph.map(p=>`<div><h3>${esc(p[0])}</h3><p>${esc(p[1])}</p><ul>${p[2].map(x=>`<li>${esc(x)}</li>`).join('')}</ul><p style="margin-top:8px"><b>${esc(p[3])}</b></p></div>`).join('');
+
+/* label stacked table cells for phones */
+for(const c of document.querySelectorAll('table.stack td')){c.dataset.l=c.closest('table').rows[0].cells[c.cellIndex]?.textContent||'';}
+}
+</script>
+</body>
+</html>

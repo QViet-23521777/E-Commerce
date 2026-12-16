@@ -1,0 +1,290 @@
+import { apiRequest } from "./api";
+import type { ShipperProfile, StaffAssignment } from "./staff";
+
+export type ScanType =
+  | "picked_up"
+  | "arrived_hub"
+  | "departed_hub"
+  | "out_for_delivery"
+  | "delivered"
+  | "failed_attempt"
+  | "customs_cleared";
+
+export type ShipmentStatus =
+  | "created"
+  | "picked_up"
+  | "in_transit"
+  | "at_hub"
+  | "in_customs"
+  | "out_for_delivery"
+  | "delivered"
+  | "cancelled";
+
+export interface TrackingPoint {
+  lat: number;
+  lng: number;
+}
+
+export interface TrackingLeg {
+  seq: number;
+  from: string;
+  to: string;
+  mode: "road" | "air" | "sea" | "last_mile";
+  status: "pending" | "in_transit" | "done";
+  plannedMin: number;
+  departedAt: string | null;
+  arrivedAt: string | null;
+  fromPoint: TrackingPoint | null;
+  toPoint: TrackingPoint | null;
+  shape: "path" | "straight" | "arc";
+  /** Encoded polyline (precision 5) when shape is "path". */
+  polyline: string | null;
+}
+
+export interface TrackingEvent {
+  type: ScanType;
+  hubName: string | null;
+  occurredAt: string;
+  note: string | null;
+}
+
+export interface TrackingView {
+  orderId: string;
+  status: ShipmentStatus;
+  eta: string | null;
+  currentLegSeq: number;
+  /** Simulation speed multiplier (1 = real time). */
+  speed: number;
+  lastLocation: { lat: number; lng: number; at: string } | null;
+  legs: TrackingLeg[];
+  events: TrackingEvent[];
+}
+
+/** Payload of the "tracking:event" socket event. */
+export interface TrackingPush {
+  orderId: string;
+  scan: ScanType;
+  hubName: string | null;
+  shipmentStatus: ShipmentStatus;
+  eta: string | null;
+  occurredAt: string;
+}
+
+export interface HubShipment {
+  orderId: string;
+  status: ShipmentStatus;
+  nextActions: ScanType[];
+  /** Recipient name and "line1, city"; null for parcels created before they were recorded. */
+  recipient?: string | null;
+  address?: string | null;
+  /** The shipper carrying it, once out for delivery. */
+  shipperId?: string | null;
+  createdAt?: string;
+}
+
+export interface MyHub {
+  hub: { code: string; name: string };
+  shipments: HubShipment[];
+  /** User ids of the shippers assigned to this hub. */
+  shippers: string[];
+  /** The same shippers with name and email; absent from an older backend. */
+  shipperProfiles?: ShipperProfile[];
+}
+
+export interface ShipperJob {
+  orderId: string;
+  status: ShipmentStatus;
+  destAddress: string | null;
+  dest: TrackingPoint | null;
+  eta: string | null;
+}
+
+export interface ShipperMe {
+  hub: { code: string; name: string };
+  jobs: ShipperJob[];
+}
+
+export interface AdminHub {
+  code: string;
+  name: string;
+  type: "pickup" | "sorting" | "delivery" | "customs";
+  province: string | null;
+  country: string;
+  staff: string[];
+}
+
+export const SCAN_LABEL: Record<ScanType, string> = {
+  picked_up: "Đã lấy hàng",
+  arrived_hub: "Đến kho",
+  departed_hub: "Rời kho",
+  out_for_delivery: "Đang giao",
+  delivered: "Đã giao",
+  failed_attempt: "Giao không thành công",
+  customs_cleared: "Đã thông quan",
+};
+
+export const STATUS_LABEL: Record<ShipmentStatus, string> = {
+  created: "Đã tạo vận đơn",
+  picked_up: "Đã lấy hàng",
+  in_transit: "Đang vận chuyển",
+  at_hub: "Tại kho",
+  in_customs: "Đang thông quan",
+  out_for_delivery: "Đang giao",
+  delivered: "Đã giao",
+  cancelled: "Đã hủy",
+};
+
+/** Payload of the "tracking:gps" socket event. */
+export interface TrackingGps {
+  orderId: string;
+  lat: number;
+  lng: number;
+  at: string;
+}
+
+export const SCAN_TYPES: ScanType[] = [
+  "picked_up",
+  "arrived_hub",
+  "departed_hub",
+  "out_for_delivery",
+  "delivered",
+  "failed_attempt",
+  "customs_cleared",
+];
+
+type DataResponse<T> = { success: boolean; data: T };
+
+/** null only when the order has no shipment (404); any other failure throws. */
+export async function fetchTracking(orderId: string): Promise<TrackingView | null> {
+  try {
+    const res = await apiRequest<DataResponse<TrackingView>>(
+      `/api/tracking/orders/${encodeURIComponent(orderId)}`,
+      { method: "GET" },
+    );
+    return res.data ?? null;
+  } catch (e) {
+    if ((e as { status?: number })?.status === 404) return null;
+    throw e;
+  }
+}
+
+/** null when the account is not assigned to a hub (403). */
+export async function fetchMyHub(): Promise<MyHub | null> {
+  try {
+    const res = await apiRequest<DataResponse<MyHub>>("/api/hub/me", {
+      method: "GET",
+    });
+    return res.data ?? null;
+  } catch (e) {
+    if ((e as { status?: number })?.status === 403) return null;
+    throw e;
+  }
+}
+
+/** Throws `{ status, message }` on refusal (403 / 409). */
+export async function scanParcel(
+  orderId: string,
+  type: ScanType,
+  note?: string,
+  shipperId?: string,
+): Promise<TrackingView> {
+  const res = await apiRequest<DataResponse<TrackingView>>("/api/hub/scan", {
+    method: "POST",
+    body: {
+      orderId,
+      type,
+      ...(note ? { note } : {}),
+      ...(shipperId ? { shipperId } : {}),
+    },
+  });
+  return res.data;
+}
+
+/** null when the account is not a shipper (403). */
+export async function fetchShipperJobs(): Promise<ShipperMe | null> {
+  try {
+    const res = await apiRequest<DataResponse<ShipperMe>>("/api/shipper/me", {
+      method: "GET",
+    });
+    return res.data ?? null;
+  } catch (e) {
+    if ((e as { status?: number })?.status === 403) return null;
+    throw e;
+  }
+}
+
+/** Throws `{ status }` on refusal; 422 means the point was out of range or too fast. */
+export async function sendLocation(
+  orderId: string,
+  p: { lat: number; lng: number; accuracy?: number },
+): Promise<boolean> {
+  const res = await apiRequest<DataResponse<{ accepted: boolean }>>(
+    `/api/shipper/orders/${encodeURIComponent(orderId)}/location`,
+    { method: "POST", body: p },
+  );
+  return !!res.data?.accepted;
+}
+
+export async function completeJob(
+  orderId: string,
+  result: "delivered" | "failed",
+  note?: string,
+): Promise<TrackingView> {
+  const res = await apiRequest<DataResponse<TrackingView>>(
+    `/api/shipper/orders/${encodeURIComponent(orderId)}/complete`,
+    { method: "POST", body: { result, ...(note ? { note } : {}) } },
+  );
+  return res.data;
+}
+
+export async function fetchAdminHubs(): Promise<AdminHub[]> {
+  const res = await apiRequest<DataResponse<AdminHub[]>>("/api/tracking/admin/hubs", {
+    method: "GET",
+  });
+  return res.data ?? [];
+}
+
+/** Every hub staff member and shipper with their hub (admin only). */
+export async function fetchAdminStaff(): Promise<StaffAssignment[]> {
+  const res = await apiRequest<DataResponse<StaffAssignment[]>>("/api/tracking/admin/staff", {
+    method: "GET",
+  });
+  return res.data ?? [];
+}
+
+export async function assignHubStaff(userId: string, hubCode: string): Promise<void> {
+  await apiRequest(`/api/tracking/admin/hub-staff/${encodeURIComponent(userId)}`, {
+    method: "PUT",
+    body: { hubCode },
+  });
+}
+
+export async function removeHubStaff(userId: string): Promise<void> {
+  await apiRequest(`/api/tracking/admin/hub-staff/${encodeURIComponent(userId)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function assignShipper(userId: string, hubCode: string): Promise<void> {
+  await apiRequest(`/api/tracking/admin/shippers/${encodeURIComponent(userId)}`, {
+    method: "PUT",
+    body: { hubCode },
+  });
+}
+
+export async function removeShipper(userId: string): Promise<void> {
+  await apiRequest(`/api/tracking/admin/shippers/${encodeURIComponent(userId)}`, {
+    method: "DELETE",
+  });
+}
+
+export async function simulate(
+  orderId: string,
+  speed: number,
+): Promise<{ started: boolean; speed: number }> {
+  const res = await apiRequest<DataResponse<{ started: boolean; speed: number }>>(
+    `/api/tracking/admin/shipments/${encodeURIComponent(orderId)}/simulate`,
+    { method: "POST", body: { speed } },
+  );
+  return res.data;
+}

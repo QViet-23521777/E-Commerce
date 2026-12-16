@@ -1,0 +1,664 @@
+import { randomUUID } from "crypto";
+import { and, asc, eq, inArray, isNotNull, notInArray } from "drizzle-orm";
+import { getDb } from "../db/client";
+import {
+  ScanType,
+  SCAN_TYPES,
+  hubLinks,
+  hubStaff,
+  hubs,
+  outbox,
+  shipmentLegs,
+  shipments,
+  shippers,
+  trackingEvents,
+} from "../db/schema";
+import { LatLng, routePolyline } from "../geo/osrm";
+import { LegShape, legShape } from "../geo/shape";
+import { Edge } from "../routing/dijkstra";
+import { HubRef, matchHub } from "../routing/match";
+import { userProfile } from "../lookup/users";
+import { PlannedLeg, computeEta, planRoute } from "../routing/plan";
+import { sellerAddress } from "../lookup/seller";
+import { getGpsStore } from "../gps/store";
+
+export type OrderProcessing = {
+  eventId: string;
+  type: "order.processing";
+  orderId: string;
+  buyerId: string;
+  sellerIds: string[];
+  shipping: {
+    fullName: string;
+    phone: string;
+    line1: string;
+    city: string;
+    lat?: number | null;
+    lng?: number | null;
+  };
+  occurredAt: string;
+};
+
+export type TrackingEventMessage = {
+  eventId: string;
+  type: "tracking.event";
+  orderId: string;
+  buyerId: string;
+  sellerIds: string[];
+  scan: ScanType;
+  hubName: string | null;
+  shipmentStatus: string;
+  eta: string | null;
+  occurredAt: string;
+};
+
+export type TrackingView = {
+  orderId: string;
+  status: string;
+  eta: string | null;
+  currentLegSeq: number;
+  speed: number;
+  lastLocation: { lat: number; lng: number; at: string } | null;
+  legs: {
+    seq: number;
+    from: string;
+    to: string;
+    mode: string;
+    status: string;
+    plannedMin: number;
+    departedAt: string | null;
+    arrivedAt: string | null;
+    fromPoint: LatLng | null;
+    toPoint: LatLng | null;
+    shape: LegShape;
+    polyline: string | null;
+  }[];
+  events: { type: string; hubName: string | null; occurredAt: string; note: string | null }[];
+};
+
+export class ScanError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+export const isScanType = (v: unknown): v is ScanType =>
+  typeof v === "string" && (SCAN_TYPES as readonly string[]).includes(v);
+
+let nowFn: (() => Date) | null = null;
+// Test hook: freeze the clock.
+export const setNow = (fn: (() => Date) | null) => {
+  nowFn = fn;
+};
+export const now = () => (nowFn ? nowFn() : new Date());
+
+let onDeliveredFn: ((orderId: string) => unknown) | null = null;
+/** Runs after a delivered scan commits; index.ts clears the shipper's last GPS point here. */
+export const setOnDelivered = (fn: ((orderId: string) => unknown) | null) => {
+  onDeliveredFn = fn;
+};
+
+type Db = ReturnType<typeof getDb>;
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+type LegRow = typeof shipmentLegs.$inferSelect;
+type ShipmentRow = typeof shipments.$inferSelect;
+
+const SELLER = "Người bán";
+const RECIPIENT = "Người nhận";
+
+const toHubRef = (h: typeof hubs.$inferSelect): HubRef => ({
+  id: h.id,
+  code: h.code,
+  type: h.type as HubRef["type"],
+  country: h.country,
+  provinceKeys: h.provinceKeys,
+  handlingMin: h.handlingMin,
+  lat: h.lat,
+  lng: h.lng,
+});
+
+const loadHubs = async (db: Db | Tx) => (await db.select().from(hubs)).map((h) => ({ row: h, ref: toHubRef(h) }));
+
+const linkKey = (from: string, to: string) => `${from}>${to}`;
+
+const inRange = (v: unknown, max: number): v is number =>
+  typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= max;
+
+/** The buyer's map pin, when the order carries a usable one. */
+const pinOf = (shipping: OrderProcessing["shipping"]): LatLng | null =>
+  inRange(shipping.lat, 90) && inRange(shipping.lng, 180) ? { lat: shipping.lat, lng: shipping.lng } : null;
+
+const asPlanned = (legs: LegRow[]): PlannedLeg[] =>
+  legs.map((l) => ({
+    seq: l.seq,
+    fromHubId: l.fromHubId,
+    toHubId: l.toHubId,
+    mode: l.mode as PlannedLeg["mode"],
+    plannedMin: l.plannedMin,
+  }));
+
+export const createShipmentForOrder = async (e: OrderProcessing): Promise<{ created: boolean }> => {
+  const db = getDb();
+  const address = e.sellerIds.length > 0 ? await sellerAddress(e.sellerIds[0]) : "";
+  const all = await loadHubs(db);
+  const refs = all.map((h) => h.ref);
+  const pickup = matchHub([address], refs);
+  const delivery = matchHub([e.shipping.city, e.shipping.line1], refs, "HCM-Q7", {
+    vnOnly: true,
+    near: pinOf(e.shipping) ?? undefined,
+  });
+  const links = await db.select().from(hubLinks);
+  const edges: Edge[] = links.map((l) => ({
+    from: l.fromHubId,
+    to: l.toHubId,
+    mode: l.mode as Edge["mode"],
+    durationMin: l.durationMin,
+  }));
+  const legs = planRoute(pickup, delivery, edges);
+  const at = now();
+  const eta = computeEta(at, legs, 1, new Map(refs.map((h) => [h.id, h])));
+  const pickupRow = all.find((h) => h.ref.id === pickup.id)!.row;
+  const deliveryRow = all.find((h) => h.ref.id === delivery.id)!.row;
+  const pin = pinOf(e.shipping);
+  const dest = pin ?? { lat: deliveryRow.lat, lng: deliveryRow.lng };
+  const linkLines = new Map(links.map((l) => [linkKey(l.fromHubId, l.toHubId), l.polyline]));
+  // OSRM runs before the transaction so no row lock is held over HTTP.
+  const lastMileLine =
+    pin && deliveryRow.country === "VN" ? ((await routePolyline(deliveryRow, pin))?.polyline ?? null) : null;
+  const legLine = (l: PlannedLeg): string | null => {
+    if (l.mode === "last_mile") return lastMileLine;
+    if (!l.fromHubId || !l.toHubId) return null;
+    return linkLines.get(linkKey(l.fromHubId, l.toHubId)) ?? null;
+  };
+
+  return db.transaction(async (tx) => {
+    const inserted = await tx
+      .insert(shipments)
+      .values({
+        orderId: e.orderId,
+        buyerId: e.buyerId,
+        sellerIds: e.sellerIds,
+        originLat: pickupRow.lat,
+        originLng: pickupRow.lng,
+        destLat: dest.lat,
+        destLng: dest.lng,
+        destAddress: [e.shipping.line1, e.shipping.city].filter(Boolean).join(", "),
+        recipientName: e.shipping.fullName || null,
+        status: "created",
+        currentLegSeq: 1,
+        eta,
+      })
+      .onConflictDoNothing({ target: shipments.orderId })
+      .returning({ id: shipments.id });
+    if (inserted.length === 0) return { created: false };
+    await tx.insert(shipmentLegs).values(
+      legs.map((l) => ({
+        shipmentId: inserted[0].id,
+        seq: l.seq,
+        fromHubId: l.fromHubId,
+        toHubId: l.toHubId,
+        mode: l.mode,
+        plannedMin: l.plannedMin,
+        polyline: legLine(l),
+      })),
+    );
+    return { created: true };
+  });
+};
+
+export const cancelShipmentForOrder = async (orderId: string): Promise<"cancelled" | "too_late"> =>
+  getDb().transaction(async (tx) => {
+    // Placeholder first so a concurrent create sees the row; DO NOTHING keeps an existing one.
+    await tx
+      .insert(shipments)
+      .values({ orderId, status: "cancelled" })
+      .onConflictDoNothing({ target: shipments.orderId });
+    const [s] = await tx.select().from(shipments).where(eq(shipments.orderId, orderId)).for("update");
+    if (s.status === "cancelled") return "cancelled";
+    if (s.status !== "created") return "too_late";
+    await tx.update(shipments).set({ status: "cancelled" }).where(eq(shipments.id, s.id));
+    return "cancelled";
+  });
+
+// The hub where the next scan must happen, or null when no scan is possible.
+const expectedHub = (s: ShipmentRow, legs: LegRow[]): string | null => {
+  const cur = legs.find((l) => l.seq === s.currentLegSeq);
+  const next = legs.find((l) => l.seq === s.currentLegSeq + 1);
+  switch (s.status) {
+    case "created":
+      return legs.find((l) => l.seq === 1)?.toHubId ?? null;
+    case "picked_up":
+    case "in_transit":
+      return cur && cur.status === "in_transit" && cur.mode !== "last_mile" ? cur.toHubId : null;
+    case "in_customs":
+      return cur?.toHubId ?? null;
+    case "at_hub":
+      return next?.fromHubId ?? null;
+    case "out_for_delivery":
+      return cur?.fromHubId ?? null;
+    default:
+      return null;
+  }
+};
+
+// Scan types this hub may record right now. Once a shipper has the parcel,
+// only that shipper (or the simulator) closes the last mile, not hub staff.
+const allowedActions = (
+  s: ShipmentRow,
+  legs: LegRow[],
+  hubId: string | null,
+  role: ScanActor["role"],
+): ScanType[] => {
+  const hub = expectedHub(s, legs);
+  if (!hub || hub !== hubId) return [];
+  switch (s.status) {
+    case "created":
+      return ["picked_up"];
+    case "picked_up":
+    case "in_transit":
+      return ["arrived_hub"];
+    case "in_customs":
+      return ["customs_cleared"];
+    case "at_hub": {
+      const next = legs.find((l) => l.seq === s.currentLegSeq + 1)!;
+      return [next.mode === "last_mile" ? "out_for_delivery" : "departed_hub"];
+    }
+    case "out_for_delivery":
+      return role === "hub_staff" && s.shipperId ? [] : ["delivered", "failed_attempt"];
+    default:
+      return [];
+  }
+};
+
+export type ScanActor = { id: string; role: "hub_staff" | "shipper" | "system"; hubId: string | null };
+
+export const scan = async (input: {
+  orderId: string;
+  type: ScanType;
+  actorId: string;
+  note?: string;
+  shipperId?: string;
+}): Promise<TrackingView> => {
+  const [staff] = await getDb()
+    .select({ hubId: hubStaff.hubId })
+    .from(hubStaff)
+    .where(eq(hubStaff.userId, input.actorId));
+  if (!staff) throw new ScanError(403, "Bạn không phải nhân viên của kho nào");
+  return applyScan({
+    orderId: input.orderId,
+    type: input.type,
+    actor: { id: input.actorId, role: "hub_staff", hubId: staff.hubId },
+    note: input.note,
+    shipperId: input.shipperId,
+  });
+};
+
+/** Locks the shipment and applies one scan. A `system` actor scans at the hub the next action expects. */
+export const applyScan = async (input: {
+  orderId: string;
+  type: ScanType;
+  actor: ScanActor;
+  note?: string;
+  shipperId?: string;
+}): Promise<TrackingView> => {
+  const db = getDb();
+  const delivered = await db.transaction(async (tx) => {
+    const [s] = await tx
+      .select()
+      .from(shipments)
+      .where(eq(shipments.orderId, input.orderId))
+      .for("update");
+    if (!s) throw new ScanError(404, "Không tìm thấy đơn hàng");
+    const legs = await tx
+      .select()
+      .from(shipmentLegs)
+      .where(eq(shipmentLegs.shipmentId, s.id))
+      .orderBy(asc(shipmentLegs.seq));
+
+    if (s.status === "cancelled") throw new ScanError(409, "Đơn hàng đã bị huỷ");
+    const hubId = input.actor.role === "system" ? expectedHub(s, legs) : input.actor.hubId;
+    if (
+      input.actor.role === "hub_staff" &&
+      s.status === "out_for_delivery" &&
+      s.shipperId &&
+      (input.type === "delivered" || input.type === "failed_attempt")
+    ) {
+      throw new ScanError(409, "Đơn đang do shipper giao, chỉ shipper xác nhận được");
+    }
+    if (!hubId || !allowedActions(s, legs, hubId, input.actor.role).includes(input.type)) {
+      throw new ScanError(409, "Thao tác quét không hợp lệ với trạng thái hiện tại của đơn hàng");
+    }
+
+    let shipperId = s.shipperId;
+    if (input.type === "out_for_delivery" && input.shipperId !== undefined) {
+      const [shipper] = await tx.select().from(shippers).where(eq(shippers.userId, input.shipperId));
+      if (!shipper || shipper.hubId !== hubId) throw new ScanError(400, "Shipper không thuộc kho này");
+      shipperId = shipper.userId;
+    } else if (input.type === "out_for_delivery" && input.actor.role !== "system" && shipperId) {
+      // Re-dispatch after a failed attempt reuses the old shipper only while they still work at this hub.
+      const [shipper] = await tx.select().from(shippers).where(eq(shippers.userId, shipperId));
+      if (!shipper || shipper.hubId !== hubId) shipperId = null;
+    }
+    // Staff hand the parcel to a person; only the simulator delivers without one.
+    if (input.type === "out_for_delivery" && input.actor.role !== "system" && !shipperId) {
+      throw new ScanError(400, "Hãy chọn shipper để giao đơn này");
+    }
+
+    const hubMap = new Map((await loadHubs(tx)).map((h) => [h.ref.id, h]));
+    const refs = new Map([...hubMap].map(([id, h]) => [id, h.ref]));
+    const at = now();
+    const seq = s.currentLegSeq;
+    const legAt = (n: number) => legs.find((l) => l.seq === n)!;
+    const setLeg = (n: number, v: Partial<typeof shipmentLegs.$inferInsert>) =>
+      tx.update(shipmentLegs).set(v).where(and(eq(shipmentLegs.shipmentId, s.id), eq(shipmentLegs.seq, n)));
+
+    let status: string = s.status;
+    let newSeq = seq;
+    let attempts = s.attempts;
+    switch (input.type) {
+      case "picked_up":
+        await setLeg(1, { status: "in_transit", departedAt: at });
+        status = "picked_up";
+        break;
+      case "arrived_hub":
+        await setLeg(seq, { status: "done", arrivedAt: at });
+        status = refs.get(hubId)?.type === "customs" ? "in_customs" : "at_hub";
+        break;
+      case "customs_cleared":
+        status = "at_hub";
+        break;
+      case "departed_hub":
+      case "out_for_delivery":
+        newSeq = seq + 1;
+        await setLeg(newSeq, { status: "in_transit", departedAt: at });
+        status = input.type === "departed_hub" ? "in_transit" : "out_for_delivery";
+        break;
+      case "delivered":
+        await setLeg(seq, { status: "done", arrivedAt: at });
+        status = "delivered";
+        break;
+      case "failed_attempt":
+        await setLeg(seq, { status: "pending", departedAt: null });
+        newSeq = seq - 1;
+        attempts += 1;
+        status = "at_hub";
+        break;
+    }
+
+    let eta: Date;
+    if (status === "delivered") {
+      eta = at;
+    } else if (status === "at_hub" || status === "in_customs") {
+      // Waiting at the hub that ends leg newSeq: its handling time, then the legs after it.
+      const here = legAt(newSeq).toHubId;
+      const handling = here ? (refs.get(here)?.handlingMin ?? 0) : 0;
+      eta = computeEta(new Date(at.getTime() + handling * 60_000), asPlanned(legs), newSeq + 1, refs);
+    } else {
+      eta = computeEta(at, asPlanned(legs), newSeq, refs);
+    }
+
+    await tx
+      .update(shipments)
+      .set({ status, currentLegSeq: newSeq, attempts, eta, shipperId })
+      .where(eq(shipments.id, s.id));
+
+    const eventId = randomUUID();
+    await tx.insert(trackingEvents).values({
+      eventId,
+      shipmentId: s.id,
+      legSeq: seq,
+      type: input.type,
+      hubId,
+      actorId: input.actor.id,
+      actorRole: input.actor.role,
+      note: input.note ?? null,
+      occurredAt: at,
+    });
+    const message: TrackingEventMessage = {
+      eventId,
+      type: "tracking.event",
+      orderId: s.orderId,
+      buyerId: s.buyerId,
+      sellerIds: s.sellerIds,
+      scan: input.type,
+      hubName: hubMap.get(hubId)?.row.name ?? null,
+      shipmentStatus: status,
+      eta: eta.toISOString(),
+      occurredAt: at.toISOString(),
+    };
+    await tx.insert(outbox).values({ topic: "tracking-events", key: s.orderId, payload: message });
+    return status === "delivered";
+  });
+
+  if (delivered && onDeliveredFn) {
+    try {
+      await onDeliveredFn(input.orderId);
+    } catch (err) {
+      console.error(`[tracking] onDelivered failed for order ${input.orderId}:`, (err as Error).message);
+    }
+  }
+  const view = await buildView(input.orderId, input.actor.role === "hub_staff" ? { staffHubId: input.actor.hubId ?? "" } : "party");
+  return view!;
+};
+
+// "party" is the buyer or a seller; staff are other hub staff, who see the exact buyer spot only at the last-mile hub.
+type Viewer = "party" | { staffHubId: string };
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** Staff whose hub is not the last-mile leg's from-hub get a coarse location and address. */
+const seesCoarseBuyerSpot = (viewer: Viewer, legs: { mode: string; fromHubId: string | null }[]): boolean => {
+  if (viewer === "party") return false;
+  const lastMile = legs.find((l) => l.mode === "last_mile");
+  return lastMile?.fromHubId !== viewer.staffHubId;
+};
+
+/** The city/province: the trimmed last comma-separated part; "" when there is no comma or that part is empty, so no street leaks. */
+export const coarseAddress = (address: string | null): string | null => {
+  if (address === null) return null;
+  const parts = address.split(",");
+  return parts.length > 1 ? parts[parts.length - 1].trim() : "";
+};
+
+// The shipper's live point, for the buyer and sellers only, while the parcel is out for delivery.
+const lastLocationOf = async (s: ShipmentRow, viewer: Viewer): Promise<TrackingView["lastLocation"]> => {
+  if (viewer !== "party" || s.status !== "out_for_delivery") return null;
+  try {
+    const p = await getGpsStore().getLast(s.orderId);
+    return p ? { lat: p.lat, lng: p.lng, at: p.at } : null;
+  } catch (err) {
+    console.error(`[tracking] gps last point unavailable for order ${s.orderId}:`, (err as Error).message);
+    return null;
+  }
+};
+
+// A staff viewer is hub staff who are neither buyer nor seller; they never see lastLocation.
+const buildView = async (orderId: string, viewer: Viewer): Promise<TrackingView | null> => {
+  const db = getDb();
+  const [s] = await db.select().from(shipments).where(eq(shipments.orderId, orderId));
+  if (!s) return null;
+  const hubRows = new Map((await db.select().from(hubs)).map((h) => [h.id, h]));
+  const point = (id: string | null): LatLng | null => {
+    const h = id ? hubRows.get(id) : undefined;
+    return h ? { lat: h.lat, lng: h.lng } : null;
+  };
+  const legs = await db
+    .select()
+    .from(shipmentLegs)
+    .where(eq(shipmentLegs.shipmentId, s.id))
+    .orderBy(asc(shipmentLegs.seq));
+  const coarse = seesCoarseBuyerSpot(viewer, legs);
+  const dest =
+    s.destLat !== null && s.destLng !== null
+      ? coarse
+        ? { lat: round2(s.destLat), lng: round2(s.destLng) }
+        : { lat: s.destLat, lng: s.destLng }
+      : null;
+  // Legs stored before the link backfill finished fall back to the link's road polyline.
+  const linkLines = new Map(
+    (
+      await db
+        .select({ from: hubLinks.fromHubId, to: hubLinks.toHubId, polyline: hubLinks.polyline })
+        .from(hubLinks)
+        .where(isNotNull(hubLinks.polyline))
+    ).map((l) => [linkKey(l.from, l.to), l.polyline]),
+  );
+  const events = await db
+    .select()
+    .from(trackingEvents)
+    .where(eq(trackingEvents.shipmentId, s.id))
+    .orderBy(asc(trackingEvents.occurredAt), asc(trackingEvents.id));
+  return {
+    orderId: s.orderId,
+    status: s.status,
+    eta: s.eta ? s.eta.toISOString() : null,
+    currentLegSeq: s.currentLegSeq,
+    speed: s.simSpeed ?? 1,
+    lastLocation: await lastLocationOf(s, viewer),
+    legs: legs.map((l) => {
+      // The last-mile polyline ends at the exact pin, so coarse viewers get none (toHubId is null: no link fallback).
+      const polyline =
+        coarse && l.mode === "last_mile"
+          ? null
+          : (l.polyline ?? (l.fromHubId && l.toHubId ? (linkLines.get(linkKey(l.fromHubId, l.toHubId)) ?? null) : null));
+      return {
+        seq: l.seq,
+        from: l.fromHubId ? (hubRows.get(l.fromHubId)?.name ?? "") : SELLER,
+        to: l.toHubId ? (hubRows.get(l.toHubId)?.name ?? "") : RECIPIENT,
+        mode: l.mode,
+        status: l.status,
+        plannedMin: l.plannedMin,
+        departedAt: l.departedAt ? l.departedAt.toISOString() : null,
+        arrivedAt: l.arrivedAt ? l.arrivedAt.toISOString() : null,
+        fromPoint: point(l.fromHubId),
+        toPoint: l.toHubId ? point(l.toHubId) : dest,
+        shape: legShape(l.mode, polyline),
+        polyline,
+      };
+    }),
+    events: events.map((ev) => ({
+      type: ev.type,
+      hubName: ev.hubId ? (hubRows.get(ev.hubId)?.name ?? null) : null,
+      occurredAt: ev.occurredAt.toISOString(),
+      note: ev.note,
+    })),
+  };
+};
+
+export const getTrackingForUser = async (orderId: string, userId: string): Promise<TrackingView | null> => {
+  const db = getDb();
+  const [s] = await db.select().from(shipments).where(eq(shipments.orderId, orderId));
+  if (!s) return null;
+  let viewer: Viewer = "party";
+  if (s.buyerId !== userId && !s.sellerIds.includes(userId)) {
+    const [staff] = await db.select().from(hubStaff).where(eq(hubStaff.userId, userId));
+    if (!staff) return null;
+    viewer = { staffHubId: staff.hubId };
+  }
+  return buildView(orderId, viewer);
+};
+
+/** One parcel on a hub's list: enough for staff to recognise it and act on it. */
+export type HubShipmentItem = {
+  orderId: string;
+  status: string;
+  nextActions: ScanType[];
+  recipient: string | null;
+  address: string | null;
+  shipperId: string | null;
+  createdAt: string;
+};
+
+export const listHubShipments = async (
+  userId: string,
+): Promise<{
+  hub: { code: string; name: string };
+  shipments: HubShipmentItem[];
+  shippers: string[];
+  /** The same shippers with name and email from user-service (null when unknown). */
+  shipperProfiles: { userId: string; name: string | null; email: string | null }[];
+} | null> => {
+  const db = getDb();
+  const [row] = await db
+    .select({ hubId: hubStaff.hubId, code: hubs.code, name: hubs.name })
+    .from(hubStaff)
+    .innerJoin(hubs, eq(hubs.id, hubStaff.hubId))
+    .where(eq(hubStaff.userId, userId));
+  if (!row) return null;
+
+  const open = await db
+    .select()
+    .from(shipments)
+    .where(notInArray(shipments.status, ["delivered", "cancelled"]))
+    .orderBy(asc(shipments.createdAt), asc(shipments.id));
+  const legs = open.length
+    ? await db.select().from(shipmentLegs).where(inArray(shipmentLegs.shipmentId, open.map((s) => s.id)))
+    : [];
+
+  const out: HubShipmentItem[] = [];
+  for (const s of open) {
+    const mine = legs.filter((l) => l.shipmentId === s.id);
+    const touches = mine.some(
+      (l) =>
+        (l.seq === s.currentLegSeq || l.seq === s.currentLegSeq + 1) &&
+        (l.fromHubId === row.hubId || l.toHubId === row.hubId),
+    );
+    if (touches) {
+      out.push({
+        orderId: s.orderId,
+        status: s.status,
+        nextActions: allowedActions(s, mine, row.hubId, "hub_staff"),
+        recipient: s.recipientName ?? null,
+        address: seesCoarseBuyerSpot({ staffHubId: row.hubId }, mine)
+          ? coarseAddress(s.destAddress ?? null)
+          : (s.destAddress ?? null),
+        shipperId: s.shipperId ?? null,
+        createdAt: s.createdAt.toISOString(),
+      });
+    }
+  }
+  const staffShippers = await db
+    .select({ userId: shippers.userId })
+    .from(shippers)
+    .where(eq(shippers.hubId, row.hubId))
+    .orderBy(asc(shippers.userId));
+  const ids = staffShippers.map((r) => r.userId);
+  const shipperProfiles = await Promise.all(
+    ids.map(async (id) => {
+      const p = await userProfile(id);
+      return { userId: id, name: p?.name ?? null, email: p?.email ?? null };
+    }),
+  );
+  return { hub: { code: row.code, name: row.name }, shipments: out, shippers: ids, shipperProfiles };
+};
+
+export const assignHubStaff = async (userId: string, hubCode: string): Promise<void> => {
+  const db = getDb();
+  const [hub] = await db.select({ id: hubs.id }).from(hubs).where(eq(hubs.code, hubCode));
+  if (!hub) throw new ScanError(404, "Không tìm thấy kho");
+  await db
+    .insert(hubStaff)
+    .values({ userId, hubId: hub.id })
+    .onConflictDoUpdate({ target: hubStaff.userId, set: { hubId: hub.id } });
+};
+
+export const removeHubStaff = async (userId: string): Promise<void> => {
+  await getDb().delete(hubStaff).where(eq(hubStaff.userId, userId));
+};
+
+export const listHubs = async () => {
+  const db = getDb();
+  const all = await db.select().from(hubs).orderBy(asc(hubs.code));
+  const staff = await db.select().from(hubStaff);
+  return all.map((h) => ({
+    code: h.code,
+    name: h.name,
+    type: h.type,
+    province: h.province,
+    country: h.country,
+    staff: staff.filter((s) => s.hubId === h.id).map((s) => s.userId),
+  }));
+};

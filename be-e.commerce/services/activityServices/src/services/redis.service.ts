@@ -55,6 +55,11 @@ class RedisServices {
     this.eventQueue.delete(userId);
   }
 
+  /** Puts events a flush could not store back, ahead of any that came since. */
+  requeue(userId: string, events: UserActivity[]): void {
+    this.eventQueue.set(userId, [...events, ...this.getQueue(userId)]);
+  }
+
   private async pushActivity(
     userId: string,
     activity: Omit<UserActivity, "timestamp" | "count">,
@@ -108,6 +113,15 @@ class RedisServices {
       { activity: "click", productId },
       this.TTL_WEEK,
     );
+  }
+
+  /** Removes the user's cached history and counters. */
+  async deleteHistory(userId: string): Promise<void> {
+    await this.client.unlink(this.activityKey(userId));
+    const literal = userId.replace(/[\\*?[\]]/g, "\\$&"); // SCAN takes a glob
+    for await (const keys of this.client.scanStream({ match: `activity_count:${literal}:*`, count: 500 })) {
+      if (keys.length > 0) await this.client.unlink(...(keys as string[]));
+    }
   }
 
   async getFullHistory(userId: string): Promise<UserActivity[]> {

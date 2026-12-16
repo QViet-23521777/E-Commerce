@@ -1,0 +1,184 @@
+.agents/
+.agents/skills/brandkit/SKILL.md
+.agents/skills/design-md/README.md
+.agents/skills/design-md/SKILL.md
+.agents/skills/design-md/examples/DESIGN.md
+.agents/skills/design-taste-frontend/SKILL.md
+.agents/skills/emil-design-eng/SKILL.md
+.agents/skills/high-end-visual-design/SKILL.md
+.agents/skills/image-to-code/SKILL.md
+.agents/skills/imagegen-frontend-mobile/SKILL.md
+.agents/skills/imagegen-frontend-web/SKILL.md
+.agents/skills/impeccable/SKILL.md
+.agents/skills/impeccable/reference/adapt.md
+.agents/skills/impeccable/reference/animate.md
+.agents/skills/impeccable/reference/audit.md
+.agents/skills/impeccable/reference/bolder.md
+.agents/skills/impeccable/reference/brand.md
+.agents/skills/impeccable/reference/clarify.md
+.agents/skills/impeccable/reference/cognitive-load.md
+.agents/skills/impeccable/reference/color-and-contrast.md
+.agents/skills/impeccable/reference/colorize.md
+.agents/skills/impeccable/reference/craft.md
+.agents/skills/impeccable/reference/critique.md
+.agents/skills/impeccable/reference/delight.md
+.agents/skills/impeccable/reference/distill.md
+.agents/skills/impeccable/reference/document.md
+.agents/skills/impeccable/reference/extract.md
+.agents/skills/impeccable/reference/harden.md
+.agents/skills/impeccable/reference/heuristics-scoring.md
+.agents/skills/impeccable/reference/interaction-design.md
+.agents/skills/impeccable/reference/layout.md
+.agents/skills/impeccable/reference/live.md
+.agents/skills/impeccable/reference/motion-design.md
+.agents/skills/impeccable/reference/onboard.md
+.agents/skills/impeccable/reference/optimize.md
+.agents/skills/impeccable/reference/overdrive.md
+.agents/skills/impeccable/reference/personas.md
+.agents/skills/impeccable/reference/polish.md
+.agents/skills/impeccable/reference/product.md
+.agents/skills/impeccable/reference/quieter.md
+.agents/skills/impeccable/reference/responsive-design.md
+.agents/skills/impeccable/reference/shape.md
+.agents/skills/impeccable/reference/spatial-design.md
+.agents/skills/impeccable/reference/teach.md
+.agents/skills/impeccable/reference/typeset.md
+.agents/skills/impeccable/reference/typography.md
+.agents/skills/impeccable/reference/ux-writing.md
+.agents/skills/impeccable/scripts/cleanup-deprecated.mjs
+.agents/skills/impeccable/scripts/command-metadata.json
+.agents/skills/impeccable/scripts/design-parser.mjs
+.agents/skills/impeccable/scripts/detect-csp.mjs
+.agents/skills/impeccable/scripts/impeccable-paths.mjs
+.agents/skills/impeccable/scripts/is-generated.mjs
+.agents/skills/impeccable/scripts/live-accept.mjs
+.agents/skills/impeccable/scripts/live-browser-session.js
+.agents/skills/impeccable/scripts/live-browser.js
+.agents/skills/impeccable/scripts/live-complete.mjs
+.agents/skills/impeccable/scripts/live-completion.mjs
+.agents/skills/impeccable/scripts/live-inject.mjs
+.agents/skills/impeccable/scripts/live-poll.mjs
+.agents/skills/impeccable/scripts/live-resume.mjs
+.agents/skills/impeccable/scripts/live-server.mjs
+.agents/skills/impeccable/scripts/live-session-store.mjs
+.agents/skills/impeccable/scripts/live-status.mjs
+.agents/skills/impeccable/scripts/live-wrap.mjs
+.agents/skills/impeccable/scripts/live.mjs
+.agents/skills/impeccable/scripts/load-context.mjs
+.agents/skills/impeccable/scripts/modern-screenshot.umd.js
+.agents/skills/impeccable/scripts/pin.mjs
+.agents/skills/industrial-brutalist-ui/SKILL.md
+.agents/skills/minimalist-ui/SKILL.md
+.agents/skills/react-components/package-lock.json
+.agents/skills/react-components/package.json
+.agents/skills/react-components/README.md
+.agents/skills/react-components/SKILL.md
+.agents/skills/react-components/examples/gold-standard-card.tsx
+.agents/skills/react-components/resources/architecture-checklist.md
+.agents/skills/react-components/resources/component-template.tsx
+.agents/skills/react-components/resources/stitch-api-reference.md
+.agents/skills/react-components/resources/style-guide.json
+.agents/skills/react-components/scripts/fetch-stitch.sh
+.agents/skills/react-components/scripts/validate.js
+.agents/skills/redesign-existing-projects/SKILL.md
+.agents/skills/stitch-design-taste/DESIGN.md
+.agents/skills/stitch-design-taste/SKILL.md
+skills-lock.json
+docs/superpowers/plans/2026-05-26-auth-integration.md
+MD log/fix 1 - after first priority 1 implement.md
+MD log/INTEGRATION_STATUS.md
+MD log/INTEGRATION_SUMMARY.md
+MD log/intergrate.md
+MD log/SETUP.MD
+MD _log/fix 1 - after first priority 1 implement.md
+MD _log/INTEGRATION_STATUS.md
+MD _log/INTEGRATION_SUMMARY.md
+MD _log/intergrate.md
+MD _log/SETUP.MD
+DOCCS/ADD_Marketplace_fixed.docx
+DOCCS/arch_attributes_fixed.docx
+DOCCS/ASR_Marketplace_fixed.docx
+DOCCS/E-commerce_Platform_BRD_fixed.docx
+DOCCS/SRS_fixed.docx
+DOCCS/utility_tree_fixed.docx
+log/{93861CD5-F2A7-4474-9F0D-1EFA85C15336}.png
+log/cart.png
+log/changepassword.png
+log/fe-dev-p5.log
+log/fix 1 - after first priority 1 implement.md
+log/FIX 2.md
+log/fix 3.md
+log/fix 4 - priority 2.md
+log/INTEGRATION_STATUS.md
+log/INTEGRATION_SUMMARY.md
+log/intergrate.md
+log/Ordering and Paying.md
+log/SESSION 2026-05-29 - Admin Auth Feature.md
+log/SESSION 2026-05-29 - Priority 3 and 4.md
+log/SESSION 2026-05-29 - Priority 5.md
+log/SESSION 2026-05-30 - Ordering and Paying Implementation.md
+log/SESSION 2026-05-30 - Shop and Product Dataset + Image URL.md
+log/SESSION 2026-05-30 - Shop Ownership and Product Approval.md
+log/SETUP.MD
+log/TestCredentials.md
+docs/superpowers/specs/2026-05-30-buyer-shop-chat-design.md
+docs/superpowers/specs/2026-05-30-shop-seed-and-image-url-design.md
+log/PLAN 2026-05-31 - Next Feature Recommendation.md
+log/SEED ACCOUNTS - Shops.md
+log/SESSION 2026-05-30 - Shop Seed, Ratings, Image-URL, Owned Filter.md
+log/SESSION 2026-05-31 - Buyer-Shop Chat + Seed Login Fix.md
+log/SESSION 2026-05-31 - Persistent Header + Logo Redesign.md
+DOCCS/BRD.md
+DOCCS/SRS.md
+log/2026-06-02-real-momo-payment.md
+log/api_smoke.mjs
+log/backfillLoyaltyPoints.mongo.js
+log/FEATURE_IMPLEMENTATION_PLAN_2026-06-03.md
+log/FEATURE_SUGGESTIONS_2026-06-03.md
+log/MANUAL_TEST_PLAN_2026-06-03_RECS_SEARCH_REVIEWS_CART.md
+log/MANUAL_TEST_PLAN_2026-06-03.md
+log/MANUAL_TEST_PLAN.md
+log/SESSION_2026-06-02_CART_SERVICE.md
+log/SESSION_2026-06-02_DEMOCK_SUPPORT_SERVICE.md
+log/SESSION_2026-06-02_FIXES.md
+log/SESSION_2026-06-02_MANUAL_TEST_PLAN_RUN.md
+log/SESSION_2026-06-03_LOYALTY_POINTS.md
+log/SESSION_2026-06-03_PROFILE_DEMOCK.md
+log/SESSION_2026-06-03_RECS_SEARCH_REVIEWS_CART_QA.md
+log/SESSION_2026-06-03_RECS_SEARCH_REVIEWS_CART.md
+log/SESSION_2026-06-04_SELLER_ORDER_VISIBILITY_FIX.md
+log/SESSION_2026-06-04_SHOP_PORTAL_ROLE_GATE.md
+log/smoke_loyalty_points.mjs
+log/smoke_profile_demock.mjs
+log/smoke_recs_search_reviews_cart.mjs
+log/TEST_PLAN_FULL_2026-06-04.md
+log/TONG HOP THAY DOI BACKEND.md
+log/UIUX_SCREENSHOT_SECTIONS.md
+log/UIUX_SODO_LIENKET.md
+log/verify_accounts.mjs
+log/verify_categories.mjs
+log/WEBSITE_DEMO_PLAN.md
+
+# --- Claude Code, graphify, tài liệu kế hoạch (chỉ dùng cục bộ) ---
+**/CLAUDE.md
+**/.claude/
+**/graphify-out/
+**/docs/superpowers/
+**/docs/codebase-map/
+.pg-baseline/
+.pg-after/
+
+# --- file sinh ra khi build/cài đặt, cấu hình editor cá nhân ---
+**/node_modules/
+**/dist/
+.vscode/
+
+# --- biến môi trường (chỉ commit file .example) ---
+**/.env
+**/.env.local
+!**/.env.example
+**/.env.docker
+!**/.env.docker.example
+
+# Last Cloudflare tunnel URL, written by be-e.commerce/scripts/start-public.ps1
+be-e.commerce/.tunnel-url

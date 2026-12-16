@@ -1,0 +1,50 @@
+# Public access through a Cloudflare quick tunnel, no VPS or domain needed.
+# Layer on top of the production files:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml -f docker-compose.tunnel.yml up -d --build
+#   docker compose logs cloudflared | grep trycloudflare.com     # the public URL
+#
+# The URL is random and changes every time the cloudflared container restarts.
+#
+# cloudflared sits on its own network with a fixed address. The gateway trusts
+# the CF-Connecting-IP header (the visitor's real address) only from that
+# address, so rate limits apply per visitor instead of to everyone at once.
+# cloudflared must run here, never on the host: from the host every visitor
+# would arrive as the Docker bridge address that ADMIN_ALLOWED_IPS lists.
+
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:2026.12.0
+    container_name: ecommerce-cloudflared
+    command: tunnel --no-autoupdate --url http://gateway:3000
+    depends_on:
+      gateway:
+        condition: service_healthy
+    networks:
+      tunnel-net:
+        ipv4_address: 172.29.250.10
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  gateway:
+    networks:
+      - ecommerce-net
+      - tunnel-net
+    environment:
+      TRUSTED_PROXY_IPS: 172.29.250.10
+      # Admins sign in from anywhere through the tunnel; the password and the
+      # emailed OTP (5-minute code, 5 guesses) protect the admin routes instead.
+      ADMIN_IP_WHITELIST_ENABLED: "false"
+
+networks:
+  tunnel-net:
+    driver: bridge
+    ipam:
+      config:
+        # .0-.15; Docker hands out .1-.7 on its own, so the fixed .10 never collides.
+        - subnet: 172.29.250.0/28
+          ip_range: 172.29.250.0/29

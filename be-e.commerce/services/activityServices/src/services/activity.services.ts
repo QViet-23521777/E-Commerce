@@ -1,66 +1,22 @@
-import { UserActivityModel } from "../model/activity.model";
+import { deleteHistory, saveEvents } from "./activity.store";
 import { redisService } from "./redis.service";
 import { kafkaService } from "./kafka.service";
 import { ActivityType, UserActivity } from "./redis.service";
-
-const INVENTORY_URL =
-  process.env.PRODUCT_SERVICE_URL || "http://localhost:3000";
-const RECOMMEND_COOLDOWN_MS = 60 * 1000;
-
-const lastRecommendCall = new Map<string, number>();
-
-const shouldCallRecommend = (userId: string): boolean => {
-  const last = lastRecommendCall.get(userId) ?? 0;
-  return Date.now() - last > RECOMMEND_COOLDOWN_MS;
-};
-
-const callRecommend = async (userId: string, events: UserActivity[]) => {
-  console.log("Should call recommend for userId?", userId, "events:", events);
-  const shouldCall = shouldCallRecommend(userId);
-  console.log("shouldCallRecommend result:", shouldCall); // do colldown nên bị null
-  if (!shouldCall) {
-    return null;
-  }
-  const hasSignal = events.some(
-    (e) =>
-      e.activity === "view" ||
-      e.activity === "click" ||
-      e.activity === "buy" ||
-      e.activity === "search",
-  );
-  if (!hasSignal) return null;
-
-  lastRecommendCall.set(userId, Date.now());
-
-  try {
-    const res = await fetch(
-      `${INVENTORY_URL}/api/products/recommend/${userId}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userId, events }),
-      },
-    );
-
-    const text = await res.text();
-    if (!text) return null;
-    return JSON.parse(text);
-  } catch (err) {
-    console.warn("⚠️ Recommend service unavailable, skipping");
-    return null;
-  }
-};
 
 const flushBatch = async (userId: string) => {
   const queue = redisService.getQueue(userId);
   if (queue.length === 0) return { flushed: 0 };
 
   const flushedCount = queue.length;
+  // Emptied before the write so events arriving meanwhile are not stored twice.
   redisService.clearQueue(userId);
 
-  await UserActivityModel.insertMany(
-    queue.map((event) => ({ ...event, userId })),
-  );
+  try {
+    await saveEvents(userId, queue);
+  } catch (error) {
+    redisService.requeue(userId, queue);
+    throw error;
+  }
   for (const event of queue) {
     switch (event.activity) {
       case "view":
@@ -85,8 +41,6 @@ const flushBatch = async (userId: string) => {
     `Flushed ${flushedCount} events for userId ${userId}, queue: `,
     queue,
   ); //ở đây có nhưng vào services thì không track được
-  const recommendData = await callRecommend(userId, queue);
-  console.log("Recommend data:", recommendData);
   try {
     await kafkaService.publishActivity({
       userId,
@@ -98,10 +52,17 @@ const flushBatch = async (userId: string) => {
     console.warn("⚠️ Kafka unavailable, skipping publish");
   }
 
-  return {
-    flushed: flushedCount,
-    recommendData,
-  };
+  return { flushed: flushedCount };
+};
+
+/** For flushes nobody asked for: the events stay queued, so a failure can wait. */
+const tryFlush = async (userId: string) => {
+  try {
+    return (await flushBatch(userId)).flushed;
+  } catch (error) {
+    console.error("[activity] flush failed:", error instanceof Error ? error.message : error);
+    return 0;
+  }
 };
 
 export const addActivity = async (data: {
@@ -120,13 +81,14 @@ export const addActivity = async (data: {
     };
   }
 
-  const queue = redisService.getQueue(data.userId);
-
-  if (queue.length >= 20) {
+  // Full means earlier flushes failed: try again before refusing the event.
+  if (redisService.getQueue(data.userId).length >= 20) await tryFlush(data.userId);
+  const queueSize = redisService.getQueue(data.userId).length;
+  if (queueSize >= 20) {
     return {
       queued: false,
       message: "Queue đã đầy 20 events, vui lòng flush trước",
-      queueSize: queue.length,
+      queueSize,
     };
   }
 
@@ -141,13 +103,12 @@ export const addActivity = async (data: {
   const shouldFlush = redisService.addToQueue(data.userId, event);
 
   if (shouldFlush) {
-    const result = await flushBatch(data.userId);
+    const flushed = await tryFlush(data.userId);
     return {
       queued: true,
-      message: "Đủ 10 events → đã flush",
-      flushed: result.flushed,
+      message: flushed ? "Đủ 10 events → đã flush" : "Đã thêm vào queue, sẽ flush lại sau",
+      flushed,
       queueSize: redisService.getQueue(data.userId).length,
-      recommendData: result.recommendData,
     };
   }
 
@@ -171,7 +132,6 @@ export const flushActivity = async (userId: string) => {
     success: true,
     message: `Đã flush ${result.flushed} events`,
     flushed: result.flushed,
-    data: result.recommendData ?? null,
   };
 };
 
@@ -184,14 +144,7 @@ export const getQueueStatus = async (userId: string) => {
   };
 };
 
-export const getActivityHistory = async (
-  userId: string,
-  limit: number = 20,
-) => {
-  return await UserActivityModel.find({ userId })
-    .sort({ createdAt: -1 })
-    .limit(limit);
-};
+export { getActivityHistory } from "./activity.store";
 
 export const getRecentActivities = async (userId: string) => {
   const [views, searches, purchases, clicks] = await Promise.all([
@@ -202,6 +155,16 @@ export const getRecentActivities = async (userId: string) => {
   ]);
 
   return { userId, views, searches, purchases, clicks };
+};
+
+export { getAlsoBought } from "./activity.store";
+
+/** A deleted account leaves nothing here: queue first, so no flush can write it back. */
+export const eraseUser = async (userId: string): Promise<number> => {
+  redisService.clearQueue(userId);
+  const erased = await deleteHistory(userId);
+  await redisService.deleteHistory(userId);
+  return erased;
 };
 
 export const clearActivity = async (userId: string) => {

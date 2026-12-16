@@ -2,13 +2,14 @@
 import "dotenv/config";
 import { Hono } from "hono";
 import { serve } from "@hono/node-server";
-import { swaggerUI } from "@hono/swagger-ui";
 import userRoutes from "./routes/userRoutes";
-import { connectDatabase } from "./config/database";
+import { pingDb } from "./db/client";
+import { runMigrations } from "./db/migrate";
 import adminRoutes from "./routes/admin.routes";
 import sellerRoutes from "./routes/seller.routes";
+import staffRoutes from "./routes/staff.routes";
+import internalRoutes from "./routes/internal.routes";
 import actionPermission from "./routes/action.permission.routes";
-import { openapiSpec } from "./openapi";
 const app = new Hono();
 
 app.use("*", async (c, next) => {
@@ -20,20 +21,27 @@ app.route("/api/users", userRoutes);
 app.route("/api/admin", adminRoutes);
 app.route("/api/sellers", sellerRoutes);
 app.route("/api/permissions", actionPermission);
+app.route("/api/staff", staffRoutes);
+// Service-to-service only; the gateway has no route to it.
+app.route("/internal", internalRoutes);
 
-app.get("/openapi.json", (c) => c.json(openapiSpec));
-app.get("/docs", swaggerUI({ url: "/openapi.json" }));
-app.get("/health", (c) => {
+app.get("/health", async (c) => {
   return c.json({
     service: "User Service",
-    status: "ok",
+    // Was always "ok"; now reflects whether Postgres answers.
+    status: (await pingDb()) ? "ok" : "error",
     timestamp: new Date().toISOString(),
   });
 });
 
 const port = parseInt(process.env.PORT || "3001");
 
-connectDatabase().then(() => {
-  console.log(`User service is running on http://localhost:${port}`);
-  serve({ fetch: app.fetch.bind(app), port });
-});
+runMigrations()
+  .then(() => {
+    serve({ fetch: app.fetch.bind(app), port });
+    console.log(`User service is running on http://localhost:${port}`);
+  })
+  .catch((error) => {
+    console.error("Startup error:", error);
+    process.exit(1);
+  });
