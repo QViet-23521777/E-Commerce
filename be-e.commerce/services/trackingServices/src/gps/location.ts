@@ -73,6 +73,7 @@ export const acceptLocation = async (
   const point: GpsPoint = { lat: p.lat, lng: p.lng, accuracy, at: at.toISOString() };
   try {
     await store.setLast(orderId, point);
+    if (!opts.simulated) await store.setDriver(shipperId, point);
     await store.publish(orderId, {
       orderId,
       buyerId: s.buyerId,

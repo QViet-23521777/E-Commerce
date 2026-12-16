@@ -11,6 +11,7 @@ import { backfillLastMilePolylines, backfillLinkPolylines, guardedBackfill, star
 import trackingRoutes, { internalRoutes } from "./routes/tracking.routes";
 import { RedisGpsStore, getGpsStore, setGpsStore } from "./gps/store";
 import { clearLastPoint, sweepOldLocations } from "./gps/location";
+import { ensureDriverCodes } from "./dispatch/drivers";
 import { setOnDelivered } from "./services/shipments";
 
 if (process.env.REDIS_URL) {
@@ -74,6 +75,7 @@ const port = parseInt(String(config.port), 10);
 
 runMigrations()
   .then(() => seedHubs(getDb()))
+  .then(ensureDriverCodes)
   .then(() => {
     console.log("Connected to PostgreSQL");
     console.log(`Tracking service is running on http://localhost:${port}`);
