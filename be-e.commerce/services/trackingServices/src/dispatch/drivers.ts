@@ -1,7 +1,7 @@
 import { and, asc, count, eq, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { dispatchItems, dispatchOffers, dispatches, shipmentLegs, shipments, shippers } from "../db/schema";
-import { GpsPoint, getGpsStore } from "../gps/store";
+import { GpsPoint, GpsStore, getGpsStore } from "../gps/store";
 import { ScanError, now } from "../services/shipments";
 import { Db, Tx, addLog } from "./log";
 import type { DriverKind } from "./rules";
@@ -39,6 +39,16 @@ export const heldLegs = async (db: Db | Tx, userIds?: string[]) => {
     .orderBy(asc(shipments.createdAt), asc(shipments.id));
 };
 
+/** Drivers already bringing something to this hub by road. */
+export const driversHeadingTo = async (db: Db | Tx, hubId: string): Promise<string[]> =>
+  (
+    await db
+      .selectDistinct({ userId: shipmentLegs.carrierId })
+      .from(shipmentLegs)
+      .innerJoin(shipments, eq(shipments.id, shipmentLegs.shipmentId))
+      .where(and(heldWhere(), eq(shipmentLegs.toHubId, hubId), eq(shipmentLegs.mode, "road")))
+  ).map((r) => r.userId!);
+
 export const heldCounts = async (db: Db | Tx, userIds?: string[]): Promise<Map<string, number>> => {
   if (userIds?.length === 0) return new Map();
   const found = await db
@@ -50,14 +60,19 @@ export const heldCounts = async (db: Db | Tx, userIds?: string[]): Promise<Map<s
   return new Map(found.map((r) => [r.userId!, r.n]));
 };
 
-/** Next free temporary code. Holds a lock until the transaction ends so two drivers never get the same one. */
+/**
+ * Lowest unused temporary code. Drivers may pick any code, so counting up from
+ * the highest would let one of them break everyone after. Holds a lock until
+ * the transaction ends so two drivers never get the same one.
+ */
 export const nextCode = async (tx: Tx, kind: DriverKind): Promise<string> => {
   await tx.execute(sql`SELECT pg_advisory_xact_lock(${CODE_LOCK})`);
-  const pattern = `^${PREFIX[kind]}-([0-9]{3,6})$`;
-  const { rows } = await tx.execute<{ n: number | null }>(
-    sql`SELECT max(substring(code from ${pattern})::int) AS n FROM shippers WHERE code ~ ${pattern}`,
-  );
-  return `${PREFIX[kind]}-${String((rows[0]?.n ?? 0) + 1).padStart(3, "0")}`;
+  const { rows } = await tx.execute<{ code: string }>(sql`
+    SELECT code FROM (
+      SELECT n, ${PREFIX[kind]}::text || '-' || lpad(n::text, greatest(3, length(n::text)), '0') AS code
+      FROM generate_series(1, (SELECT count(*) + 1 FROM shippers)) n
+    ) c WHERE NOT EXISTS (SELECT 1 FROM shippers s WHERE s.code = c.code) ORDER BY n LIMIT 1`);
+  return rows[0].code;
 };
 
 /** Gives a code to every driver without one (rows written by an older image). */
@@ -213,18 +228,21 @@ export const saveDriverLocation = async (
   }
 };
 
-let storeDown = false;
+// A hanging Redis costs a second per call, so after a failure it rests a while.
+const STORE_REST_MS = 5_000;
+let resting: { store: GpsStore; until: number } | null = null;
 
 /** Positions from the last ten minutes. Without Redis nobody has one, and offers go out unranked. */
 export const driverLocations = async (userIds: string[]): Promise<Map<string, GpsPoint>> => {
-  if (userIds.length === 0) return new Map();
+  const store = getGpsStore();
+  if (userIds.length === 0 || (resting?.store === store && Date.now() < resting.until)) return new Map();
   try {
-    const found = await getGpsStore().getDrivers(userIds);
-    storeDown = false;
+    const found = await store.getDrivers(userIds);
+    resting = null;
     return found;
   } catch (err) {
-    if (!storeDown) console.error("[tracking] driver positions unavailable:", (err as Error).message);
-    storeDown = true;
+    if (resting?.store !== store) console.error("[tracking] driver positions unavailable:", (err as Error).message);
+    resting = { store, until: Date.now() + STORE_REST_MS };
     return new Map();
   }
 };

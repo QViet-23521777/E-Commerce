@@ -45,9 +45,9 @@ export const assignShipper = async (
   if (created) return;
 
   await lockDriver(userId, async (tx, driver) => {
+    // Moving gives parcels back first; a refusal below undoes that too.
+    if (driver.hubId !== hub.id) await releaseDriver(tx, userId);
     await checkDriverChange(tx, driver, opts);
-    const moved = driver.hubId !== hub.id;
-    if (moved) await releaseDriver(tx, userId);
     await tx
       .update(shippers)
       .set({ hubId: hub.id, kind: opts.kind ?? driver.kind, capacity: opts.capacity ?? driver.capacity })

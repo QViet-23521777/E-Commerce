@@ -323,6 +323,8 @@ export const applyScan = async (input: {
   actor: ScanActor;
   note?: string;
   shipperId?: string;
+  /** Who should be carrying the leg this scan starts; refused when that changed meanwhile. */
+  carrierId?: string;
   /** Airline or shipping line and its number, for a departure by air or sea. */
   transport?: { company?: string; ref?: string };
   /** The caller records one log line for many parcels. */
@@ -360,6 +362,9 @@ export const applyScan = async (input: {
     const departing = input.type === "picked_up" || input.type === "departed_hub" || input.type === "out_for_delivery";
     const leg = legs.find((l) => l.seq === (departing && input.type !== "picked_up" ? s.currentLegSeq + 1 : s.currentLegSeq))!;
     const byAirOrSea = leg.mode === "air" || leg.mode === "sea";
+    if (departing && input.carrierId !== undefined && leg.carrierId !== input.carrierId) {
+      throw new ScanError(409, "Người chở kiện này vừa thay đổi");
+    }
     if (departing && input.actor.role !== "system") {
       if (input.actor.role === "shipper" && leg.carrierId !== input.actor.id) throw new ScanError(403, "Bạn không chở kiện này");
       if (input.type === "out_for_delivery") {

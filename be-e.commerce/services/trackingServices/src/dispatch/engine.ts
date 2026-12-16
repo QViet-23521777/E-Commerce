@@ -4,8 +4,8 @@ import { dispatchItems, dispatchOffers, dispatches, hubStaff, hubs, shipmentLegs
 import { haversineKm } from "../gps/location";
 import { ScanError, now } from "../services/shipments";
 import { dispatchConfig } from "./config";
-import { driverLocations, heldCounts, heldLegs, isUniqueViolation } from "./drivers";
-import { Db, Tx, addLog } from "./log";
+import { driverLocations, driversHeadingTo, heldCounts, isUniqueViolation } from "./drivers";
+import { Db, Tx, addLog, changedWithin } from "./log";
 import { Candidate, LegKind, mayCarry, pickNext } from "./rules";
 
 // Row locks always go dispatch, driver, parcels. See lockDriver for the other entry.
@@ -80,9 +80,7 @@ const loadCandidates = async (tx: Tx, d: DispatchRow): Promise<Candidate[]> => {
   const toward =
     d.legKind === "last_mile"
       ? new Set<string>()
-      : new Set(
-          (await heldLegs(tx)).flatMap(({ leg }) => (leg.mode === "road" && leg.toHubId === d.toHubId ? [leg.carrierId!] : [])),
-        );
+      : new Set(await driversHeadingTo(tx, d.toHubId!));
   const drivers = await tx
     .select()
     .from(shippers)
@@ -140,8 +138,15 @@ const offerNext = async (tx: Tx, d: DispatchRow): Promise<void> => {
     // one right now just means the loop tries again in a second.
     const [driver] = await tx.select().from(shippers).where(eq(shippers.userId, pick.userId)).for("update", { skipLocked: true });
     if (!driver) return;
+    // They may have changed between the choice and the lock.
+    const chosen = candidates.find((c) => c.userId === pick.userId)!;
+    const same =
+      driver.onDuty &&
+      (driver.hubId === d.hubId) === chosen.ownHub &&
+      driver.kind === chosen.kind &&
+      driver.capacity === chosen.capacity;
     const at = now();
-    const [offer] = driver.onDuty
+    const [offer] = same
       ? await tx
           .insert(dispatchOffers)
           .values({
@@ -465,14 +470,30 @@ const tickOne = (id: string): Promise<OfferRow | null> =>
     return null;
   });
 
-/** Moves every open dispatch on. One failing dispatch does not hold up the others. */
-export const tickDispatches = async (): Promise<void> => {
-  const open = await getDb()
-    .select({ id: dispatches.id })
-    .from(dispatches)
-    .where(inArray(dispatches.status, ["offering", "waiting"]))
-    .orderBy(asc(dispatches.createdAt), asc(dispatches.id));
-  for (const { id } of open) {
+/**
+ * Dispatches with something to do now, offers that ran out first. Those waiting
+ * for a free driver are left out unless asked for: nothing changes for them
+ * until a driver does.
+ */
+export const dueDispatches = async (includeWaiting: boolean): Promise<string[]> => {
+  const at = now();
+  const auto = new Date(at.getTime() - dispatchConfig().autoAcceptMs);
+  const { rows } = await getDb().execute<{ id: string }>(sql`
+    SELECT d.id FROM dispatches d
+    LEFT JOIN dispatch_offers o ON o.dispatch_id = d.id AND o.status = 'open'
+    LEFT JOIN shippers s ON s.user_id = o.driver_id
+    WHERE d.status IN ('offering', 'waiting') AND (
+      (o.id IS NULL AND (d.status = 'offering' OR ${includeWaiting}))
+      OR o.expires_at <= ${at.toISOString()}::timestamptz
+      OR (s.auto_accept AND o.created_at <= ${auto.toISOString()}::timestamptz)
+      OR NOT EXISTS (SELECT 1 FROM dispatch_items i WHERE i.dispatch_id = d.id AND i.active))
+    ORDER BY o.expires_at NULLS LAST, d.created_at, d.id`);
+  return rows.map((r) => r.id);
+};
+
+/** Moves dispatches on. One failing dispatch does not hold up the others. */
+export const tickDispatches = async (includeWaiting = true): Promise<void> => {
+  for (const id of await dueDispatches(includeWaiting)) {
     try {
       const auto = await tickOne(id);
       if (auto) await acceptOffer(auto.id, auto.driverId);
@@ -482,13 +503,18 @@ export const tickDispatches = async (): Promise<void> => {
   }
 };
 
+const WAKE_MS = 3_000;
+const WAITING_EVERY = 30;
+
 /** Runs the loop until stopped; a slow pass delays the next one instead of overlapping it. */
 export const startDispatchLoop = (everyMs = 1000): (() => Promise<void>) => {
   let stopped = false;
   let timer: NodeJS.Timeout | null = null;
   let running: Promise<void> = Promise.resolve();
+  let pass = 0;
   const loop = () => {
-    running = tickDispatches()
+    // Those waiting get a look soon after any change, and now and then regardless.
+    running = tickDispatches(changedWithin(WAKE_MS) || pass++ % WAITING_EVERY === 0)
       .catch((err) => console.error("[tracking] dispatch loop failed:", (err as Error).message))
       .then(() => {
         if (!stopped) timer = setTimeout(loop, everyMs);

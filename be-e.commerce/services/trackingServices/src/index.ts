@@ -12,6 +12,7 @@ import trackingRoutes, { internalRoutes } from "./routes/tracking.routes";
 import { RedisGpsStore, getGpsStore, setGpsStore } from "./gps/store";
 import { clearLastPoint, sweepOldLocations } from "./gps/location";
 import { ensureDriverCodes } from "./dispatch/drivers";
+import { reconcileDispatches } from "./dispatch/reconcile";
 import { startDispatchLoop } from "./dispatch/engine";
 import { setOnDelivered } from "./services/shipments";
 
@@ -77,7 +78,12 @@ const port = parseInt(String(config.port), 10);
 
 runMigrations()
   .then(() => seedHubs(getDb()))
-  .then(ensureDriverCodes)
+  .then(async () => {
+    // Repairs after a rollback; parcels can still be scanned if one of them fails.
+    for (const repair of [reconcileDispatches, ensureDriverCodes]) {
+      await repair().catch((err) => console.error(`[tracking] ${repair.name} failed:`, (err as Error).message));
+    }
+  })
   .then(() => {
     console.log("Connected to PostgreSQL");
     console.log(`Tracking service is running on http://localhost:${port}`);

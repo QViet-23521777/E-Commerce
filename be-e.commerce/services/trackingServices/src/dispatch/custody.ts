@@ -61,7 +61,14 @@ export const releaseShipment = async (tx: Tx, shipmentId: string): Promise<void>
 export const releaseDriver = async (tx: Tx, driverId: string): Promise<void> => {
   await closeOffersOf(tx, driverId);
   // All of their parcels in one ordered go, so no other multi-parcel lock can cross ours.
-  const ids = [...new Set((await heldLegs(tx, [driverId])).map((h) => h.shipment.id))];
+  // Parcels reported arrived are no longer held, yet releaseUndeparted locks them too.
+  const inDispatch = await tx
+    .select({ id: dispatchItems.shipmentId })
+    .from(dispatchItems)
+    .innerJoin(dispatches, eq(dispatches.id, dispatchItems.dispatchId))
+    .where(and(eq(dispatches.driverId, driverId), eq(dispatches.status, "accepted"), eq(dispatchItems.active, true)));
+  const held = (await heldLegs(tx, [driverId])).map((h) => h.shipment.id);
+  const ids = [...new Set([...held, ...inDispatch.map((i) => i.id)])];
   if (ids.length > 0) {
     await tx
       .select({ id: shipments.id })
@@ -237,7 +244,7 @@ export const handOver = async (
       orderId,
       type: SCAN_FOR[d.legKind],
       actor: { id: staffId, role: "hub_staff", hubId: staff.hubId },
-      shipperId: d.legKind === "last_mile" ? (d.driverId ?? undefined) : undefined,
+      carrierId: d.driverId!,
       quiet: true,
     });
   });

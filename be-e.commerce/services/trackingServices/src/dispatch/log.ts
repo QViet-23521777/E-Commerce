@@ -38,6 +38,10 @@ export type DispatchEventMessage = {
   occurredAt: string;
 };
 
+let changedAt = 0;
+/** Whether anything about drivers or dispatches changed lately, as far as this process knows. */
+export const changedWithin = (ms: number): boolean => Date.now() - changedAt < ms;
+
 /** Records what happened and queues the push, both in the caller's transaction. */
 export const addLog = async (
   tx: Tx,
@@ -51,6 +55,7 @@ export const addLog = async (
     notifyUserIds?: string[];
   },
 ): Promise<void> => {
+  changedAt = Date.now();
   const hubIds = [...new Set([e.hubId, ...(e.notifyHubIds ?? [])])].filter((h): h is string => !!h);
   const staff = await tx.select({ userId: hubStaff.userId }).from(hubStaff).where(inArray(hubStaff.hubId, hubIds));
   const people = [e.driverId, ...staff.map((s) => s.userId), ...(e.notifyUserIds ?? [])];
