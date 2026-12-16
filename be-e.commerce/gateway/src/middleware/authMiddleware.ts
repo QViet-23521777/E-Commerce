@@ -60,6 +60,10 @@ export const authenticate = authenticateAs(
   "Staff accounts cannot use this API",
 );
 
+/** MoMo calls without an account; a signed-in buyer (mock payments) is verified and identified. */
+export const authenticateIfPresent = (c: Context, next: Next) =>
+  c.req.header("Authorization") === undefined ? next() : authenticate(c, next);
+
 /** One staff portal: only tokens carrying exactly `role`. */
 export const authenticateStaff = (role: StaffRole) =>
   authenticateAs((r) => r === role, "Forbidden: this account does not belong to this portal");

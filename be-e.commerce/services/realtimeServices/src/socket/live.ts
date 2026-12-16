@@ -43,11 +43,13 @@ export function createLiveRooms(io: Server, deps: LiveDeps, throttleMs = DEFAULT
     st.timer = null;
     if (st.refresh) clearTimeout(st.refresh);
     st.refresh = null;
-    const count = (await io.in(liveRoom(id)).fetchSockets()).length;
-    if (count === 0) {
+    const sockets = await io.in(liveRoom(id)).fetchSockets();
+    if (sockets.length === 0) {
       states.delete(id);
       return;
     }
+    // The seller's own studio sits in the room too (chat, pins) but is not a viewer.
+    const count = sockets.filter((s) => !s.data.userId || s.data.userId !== s.data.liveSellerId).length;
     // Keep the Redis key alive while the room stays non-empty, even with no join/leave.
     st.refresh = setTimeout(() => void recount(id, st).catch(() => {}), refreshMs);
     st.refresh.unref?.();

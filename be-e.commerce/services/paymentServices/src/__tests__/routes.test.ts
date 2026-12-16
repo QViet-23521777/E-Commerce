@@ -85,3 +85,46 @@ test("admin credit with a NUL userId is 400", async () => {
   assert.equal(res.status, 400);
   assert.equal((await json(res)).message, "Invalid userId");
 });
+
+test("a mock momo order is only confirmed by the signed-in buyer who owns it", async () => {
+  inv = mockInventory({ inventories: { inv1: { price: 50000, name: "Cup", sellerId: "s1", quantity: 5 } } });
+  const created = await app.request("/api/payments/momo/create", {
+    method: "POST",
+    headers: H("u1"),
+    body: JSON.stringify({ items: [{ productId: "inv1", quantity: 1 }] }),
+  });
+  const order = (await json(created)).data;
+  const ipn = (user?: string) =>
+    app.request("/api/payments/momo/ipn", {
+      method: "POST",
+      headers: H(user),
+      body: JSON.stringify({
+        orderId: order.orderId, requestId: order.requestId, amount: order.amount,
+        partnerCode: order.partnerCode, resultCode: 0, message: "ok", transId: 1,
+      }),
+    });
+  const status = async () =>
+    (await json(await app.request(`/api/payments/${order.orderId}`, { headers: H("u1") }))).data.status;
+
+  assert.equal((await ipn()).status, 401);
+  assert.equal((await ipn("u2")).status, 400);
+  assert.equal(await status(), "pending");
+  assert.equal((await ipn("u1")).status, 204);
+  assert.equal(await status(), "paid");
+});
+
+test("a real momo callback needs no user, only its signature", async () => {
+  const keep = { ...process.env };
+  Object.assign(process.env, { MOMO_MOCK: "false", MOMO_ACCESS_KEY: "a", MOMO_SECRET_KEY: "s" });
+  try {
+    const res = await app.request("/api/payments/momo/ipn", {
+      method: "POST", headers: H(), body: JSON.stringify({ orderId: "x", signature: "bad" }),
+    });
+    assert.equal(res.status, 400);
+    assert.equal((await json(res)).message, "Invalid MoMo IPN signature");
+  } finally {
+    process.env.MOMO_MOCK = keep.MOMO_MOCK;
+    for (const k of ["MOMO_ACCESS_KEY", "MOMO_SECRET_KEY"])
+      if (keep[k] === undefined) delete process.env[k]; else process.env[k] = keep[k];
+  }
+});

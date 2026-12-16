@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import {
   authenticate,
+  authenticateIfPresent,
   injectInternalSecret,
 } from "../middleware/authMiddleware";
 import { Request } from "../utils/proxy";
@@ -12,7 +13,7 @@ router.post("/momo/create", authenticate, (c) =>
   Request(c, `${BASE}/api/payments/momo/create`, "POST"),
 );
 
-router.post("/momo/ipn", injectInternalSecret, (c) =>
+router.post("/momo/ipn", authenticateIfPresent, injectInternalSecret, (c) =>
   Request(c, `${BASE}/api/payments/momo/ipn`, "POST"),
 );
 
