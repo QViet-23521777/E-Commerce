@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { UserPlus, Users, Pencil, Trash2, X } from "lucide-react";
 import { createStaffAccount, fetchAccounts, type Account } from "@/lib/accounts";
+import { DEFAULT_CAPACITY, KIND_LABEL, fetchAllDrivers, type DriverCard, type DriverKind } from "@/lib/dispatch";
 import {
   assignHubStaff,
   assignShipper,
@@ -28,8 +29,10 @@ const BTN =
 const ICON_BTN =
   "p-2 rounded-lg border-2 border-transparent text-deep-navy hover:border-deep-navy/30 disabled:opacity-50";
 
-const assign = (role: StaffRole, userId: string, hubCode: string) =>
-  role === "hub_staff" ? assignHubStaff(userId, hubCode) : assignShipper(userId, hubCode);
+/** Vehicle details of a new driver; hub staff have none, and moving someone keeps theirs. */
+type Vehicle = { kind: DriverKind; capacity: number };
+const assign = (role: StaffRole, userId: string, hubCode: string, vehicle?: Vehicle) =>
+  role === "hub_staff" ? assignHubStaff(userId, hubCode) : assignShipper(userId, hubCode, vehicle);
 const unassign = (role: StaffRole, userId: string) =>
   role === "hub_staff" ? removeHubStaff(userId) : removeShipper(userId);
 
@@ -50,6 +53,44 @@ function RoleSelect({ value, onChange }: { value: StaffRole; onChange: (r: Staff
   );
 }
 
+/** Shipper or truck, and how many parcels they can hold. */
+function VehicleFields({ value, onChange }: { value: Vehicle; onChange: (v: Vehicle) => void }) {
+  return (
+    <>
+      <select
+        value={value.kind}
+        onChange={(e) => {
+          const kind = e.target.value as DriverKind;
+          onChange({ kind, capacity: DEFAULT_CAPACITY[kind] });
+        }}
+        aria-label="Loại người chở"
+        className={INPUT}
+      >
+        {(Object.keys(KIND_LABEL) as DriverKind[]).map((k) => (
+          <option key={k} value={k}>
+            {KIND_LABEL[k]}
+          </option>
+        ))}
+      </select>
+      <label className="flex items-center gap-2 text-sm text-on-surface-variant">
+        <input
+          type="number"
+          min={1}
+          max={1000}
+          value={value.capacity || ""}
+          onChange={(e) => onChange({ ...value, capacity: Math.trunc(Number(e.target.value)) })}
+          aria-label="Sức chở"
+          className={`${INPUT} w-24`}
+        />
+        kiện
+      </label>
+    </>
+  );
+}
+
+const NEW_VEHICLE: Vehicle = { kind: "shipper", capacity: DEFAULT_CAPACITY.shipper };
+const vehicleProblem = (v: Vehicle) => (v.capacity >= 1 && v.capacity <= 1000 ? null : "Sức chở cần từ 1 đến 1000 kiện.");
+
 function HubSelect({ hubs, value, onChange }: { hubs: AdminHub[]; value: string; onChange: (c: string) => void }) {
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)} className={INPUT}>
@@ -69,6 +110,7 @@ function CreateStaffForm({ hubs, onDone }: { hubs: AdminHub[]; onDone: () => Pro
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<StaffRole>("shipper");
+  const [vehicle, setVehicle] = useState<Vehicle>(NEW_VEHICLE);
   const [hubCode, setHubCode] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -83,7 +125,9 @@ function CreateStaffForm({ hubs, onDone }: { hubs: AdminHub[]; onDone: () => Pro
           ? "Mật khẩu cần ít nhất 8 ký tự."
           : !hubCode
             ? "Chọn kho làm việc."
-            : null;
+            : role === "shipper"
+              ? vehicleProblem(vehicle)
+              : null;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -93,7 +137,7 @@ function CreateStaffForm({ hubs, onDone }: { hubs: AdminHub[]; onDone: () => Pro
     let created: { id: string; email: string } | null = null;
     try {
       created = await createStaffAccount({ name: name.trim(), email: email.trim(), password, role });
-      await assign(role, created.id, hubCode);
+      await assign(role, created.id, hubCode, vehicle);
       setMsg({
         ok: true,
         text: `Đã tạo ${created.email} (${STAFF_ROLE_LABEL[role]}). Người này đăng nhập ở trang ${LOGIN_PAGE[role]} bằng mật khẩu vừa đặt.`,
@@ -125,6 +169,7 @@ function CreateStaffForm({ hubs, onDone }: { hubs: AdminHub[]; onDone: () => Pro
         <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email đăng nhập" type="email" className={INPUT} autoComplete="off" />
         <input value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Mật khẩu (≥ 8 ký tự)" type="text" className={INPUT} autoComplete="new-password" />
         <RoleSelect value={role} onChange={setRole} />
+        {role === "shipper" && <VehicleFields value={vehicle} onChange={setVehicle} />}
         <div className="sm:col-span-2">
           <HubSelect hubs={hubs} value={hubCode} onChange={setHubCode} />
         </div>
@@ -151,17 +196,20 @@ function AssignExistingForm({
   const [hubCode, setHubCode] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [vehicle, setVehicle] = useState<Vehicle>(NEW_VEHICLE);
   const picked = candidates.find((a) => a.email === email.trim().toLowerCase());
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (!picked) return setMsg({ ok: false, text: "Chọn một tài khoản có trong danh sách gợi ý." });
     if (!hubCode) return setMsg({ ok: false, text: "Chọn kho làm việc." });
+    const role = picked.role as StaffRole;
+    const problem = role === "shipper" ? vehicleProblem(vehicle) : null;
+    if (problem) return setMsg({ ok: false, text: problem });
     setBusy(true);
     setMsg(null);
-    const role = picked.role as StaffRole;
     try {
-      await assign(role, picked.id, hubCode);
+      await assign(role, picked.id, hubCode, vehicle);
       setMsg({ ok: true, text: `Đã gán ${picked.email} làm ${STAFF_ROLE_LABEL[role]}.` });
       setEmail("");
       await onDone();
@@ -202,6 +250,11 @@ function AssignExistingForm({
             <p className="text-xs text-on-surface-variant">Mọi tài khoản nhân sự đều đã có kho.</p>
           )
         )}
+        {picked?.role === "shipper" && (
+          <div className="flex flex-wrap gap-2">
+            <VehicleFields value={vehicle} onChange={setVehicle} />
+          </div>
+        )}
         <HubSelect hubs={hubs} value={hubCode} onChange={setHubCode} />
       </div>
       <button type="submit" disabled={busy} className={`${BTN} mt-3`}>
@@ -212,9 +265,21 @@ function AssignExistingForm({
   );
 }
 
-function StaffRowView({ row, hubs, onDone }: { row: StaffRow; hubs: AdminHub[]; onDone: () => Promise<void> }) {
+function StaffRowView({
+  row,
+  current,
+  hubs,
+  onDone,
+}: {
+  row: StaffRow;
+  /** Kind and capacity of a driver; undefined for hub staff. */
+  current?: Vehicle;
+  hubs: AdminHub[];
+  onDone: () => Promise<void>;
+}) {
   const [editing, setEditing] = useState(false);
   const [hubCode, setHubCode] = useState(row.hubCode);
+  const [vehicle, setVehicle] = useState<Vehicle | undefined>(current);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -232,7 +297,11 @@ function StaffRowView({ row, hubs, onDone }: { row: StaffRow; hubs: AdminHub[]; 
     }
   }
 
-  const save = () => run(() => assign(row.role, row.userId, hubCode));
+  const save = () => {
+    const problem = vehicle ? vehicleProblem(vehicle) : null;
+    if (problem) return setError(problem);
+    void run(() => assign(row.role, row.userId, hubCode, vehicle));
+  };
 
   const remove = () => {
     const who = row.email ?? row.userId;
@@ -267,7 +336,10 @@ function StaffRowView({ row, hubs, onDone }: { row: StaffRow; hubs: AdminHub[]; 
       {editing ? (
         <>
           <td className="p-3">
-            <HubSelect hubs={hubs} value={hubCode} onChange={setHubCode} />
+            <div className="flex flex-wrap gap-2">
+              <HubSelect hubs={hubs} value={hubCode} onChange={setHubCode} />
+              {vehicle && <VehicleFields value={vehicle} onChange={setVehicle} />}
+            </div>
           </td>
           <td className="p-3 whitespace-nowrap">
             <button onClick={save} disabled={busy || !hubCode} className={BTN}>
@@ -290,9 +362,24 @@ function StaffRowView({ row, hubs, onDone }: { row: StaffRow; hubs: AdminHub[]; 
         <>
           <td className="p-3">
             {row.hubName} <span className="font-mono text-xs text-on-surface-variant">({row.hubCode})</span>
+            {current && (
+              <div className="text-xs text-on-surface-variant">
+                {KIND_LABEL[current.kind]} · {current.capacity} kiện
+              </div>
+            )}
           </td>
           <td className="p-3 whitespace-nowrap">
-            <button onClick={() => setEditing(true)} disabled={busy} className={ICON_BTN} aria-label="Đổi kho" title="Đổi kho">
+            <button
+              onClick={() => {
+                setHubCode(row.hubCode);
+                setVehicle(current);
+                setEditing(true);
+              }}
+              disabled={busy}
+              className={ICON_BTN}
+              aria-label="Sửa"
+              title="Sửa"
+            >
               <Pencil className="w-4 h-4" />
             </button>
             <button onClick={remove} disabled={busy} className={ICON_BTN} aria-label="Gỡ khỏi kho" title="Gỡ khỏi kho">
@@ -309,15 +396,17 @@ function StaffRowView({ row, hubs, onDone }: { row: StaffRow; hubs: AdminHub[]; 
 export default function StaffPanel({ hubs, onChange }: { hubs: AdminHub[]; onChange?: () => void }) {
   const [assignments, setAssignments] = useState<StaffAssignment[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [vehicles, setVehicles] = useState<Map<string, Vehicle>>(new Map());
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
 
   // Fetch only; callers decide when to store, so the mount effect sets state
   // asynchronously (after the promise) rather than inside the effect body.
-  const fetchAll = useCallback(() => Promise.all([fetchAdminStaff(), fetchAccounts()]), []);
-  const store = useCallback(([a, u]: [StaffAssignment[], Account[]]) => {
+  const fetchAll = useCallback(() => Promise.all([fetchAdminStaff(), fetchAccounts(), fetchAllDrivers()]), []);
+  const store = useCallback(([a, u, d]: [StaffAssignment[], Account[], DriverCard[]]) => {
     setAssignments(a);
     setAccounts(u);
+    setVehicles(new Map(d.map((x) => [x.userId, { kind: x.kind, capacity: x.capacity }])));
     setError("");
   }, []);
   const fail = useCallback((e: unknown) => setError(errText(e, "Không tải được danh sách nhân sự.")), []);
@@ -375,7 +464,7 @@ export default function StaffPanel({ hubs, onChange }: { hubs: AdminHub[]; onCha
           </thead>
           <tbody>
             {shown.map((r) => (
-              <StaffRowView key={`${r.role}:${r.userId}`} row={r} hubs={hubs} onDone={refresh} />
+              <StaffRowView key={`${r.role}:${r.userId}`} row={r} current={vehicles.get(r.userId)} hubs={hubs} onDone={refresh} />
             ))}
             {shown.length === 0 && (
               <tr>

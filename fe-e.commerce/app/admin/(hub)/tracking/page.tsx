@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { fetchAdminHubs, simulate, type AdminHub } from "@/lib/tracking";
+import AdminDispatch from "@/components/dispatch/AdminDispatch";
 import StaffPanel from "@/components/StaffPanel";
 
 const INPUT =
@@ -48,6 +49,8 @@ export default function AdminTrackingPage() {
     <div className="p-6 sm:p-10 max-w-[1100px]">
       <h1 className="text-2xl font-bold text-on-surface mb-6">Vận chuyển</h1>
       {error && <p className="text-sm text-error mb-4">{error}</p>}
+
+      <AdminDispatch onChange={load} />
 
       <div className="border-2 border-deep-navy rounded-xl bg-surface-container-lowest overflow-x-auto mb-6">
         <table className="w-full text-sm">
