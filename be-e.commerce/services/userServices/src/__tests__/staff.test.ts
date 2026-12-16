@@ -13,6 +13,7 @@ import adminRoutes from "../routes/admin.routes";
 import internalRoutes from "../routes/internal.routes";
 import staffRoutes from "../routes/staff.routes";
 import userRoutes from "../routes/userRoutes";
+import { convertStaffRoles } from "../scripts/convertStaffRoles";
 import { seedRoles } from "../scripts/seed.role";
 import { createStaffAccount } from "../services/admin.services";
 import { getRoleId, isStaffRole } from "../services/role.services";
@@ -194,4 +195,69 @@ test("POST /api/admin/staff-accounts needs a staff role", async () => {
   assert.equal(((await ok.json()) as any).data.role, "shipper");
   const roleId = await getRoleId("shipper" as RoleName);
   assert.equal((await getDb().select().from(users))[0].roleId, roleId);
+});
+
+test("convertStaffRoles moves buyer accounts only, and only with apply", async () => {
+  const buyer = async (email: string) => {
+    await registerUser({ name: "Old Staff", email, password: PASSWORD });
+    const [u] = await getDb()
+      .update(users)
+      .set({ refreshToken: "old-session", twoFactorEnabled: true })
+      .where(eq(users.email, email))
+      .returning();
+    return u;
+  };
+  const kho = await buyer("kho@x.vn");
+  const ship = await buyer("ship@x.vn");
+  const both = await buyer("both@x.vn");
+  const bystander = await buyer("buyer@x.vn");
+  const special = [];
+  for (const role of ["seller", "admin", "superadmin"] as const) {
+    const u = await buyer(`${role}@x.vn`);
+    await getDb().update(users).set({ roleId: (await getRoleId(role))! }).where(eq(users.id, u.id));
+    special.push(u.id);
+  }
+  const otherStaff = await makeStaff("shipper", "s3@x.vn");
+  const missing = "01a25bf4-1b56-71b5-a8ae-c7e38da0d653";
+  const input = {
+    // Upper case and repeats are the same account; the last one is listed for the wrong role.
+    hubStaff: [kho.id, kho.id.toUpperCase(), both.id, ...special, missing, "not-a-uuid", otherStaff.id],
+    shippers: [ship.id, both.id],
+  };
+  const all = async () => getDb().select().from(users).orderBy(users.id);
+  const before = await all();
+  const expected = [
+    { id: kho.id, email: "kho@x.vn", result: "convert" },
+    { id: both.id, email: "both@x.vn", result: "both_roles" },
+    { id: special[0], email: "seller@x.vn", result: "not_buyer" },
+    { id: special[1], email: "admin@x.vn", result: "not_buyer" },
+    { id: special[2], email: "superadmin@x.vn", result: "not_buyer" },
+    { id: missing, email: null, result: "not_found" },
+    { id: "not-a-uuid", email: null, result: "not_found" },
+    { id: otherStaff.id, email: "s3@x.vn", result: "not_buyer" },
+    { id: ship.id, email: "ship@x.vn", result: "convert" },
+  ];
+  assert.deepEqual(await convertStaffRoles(input, false), expected);
+  assert.deepEqual(await all(), before);
+
+  assert.deepEqual(await convertStaffRoles(input, true), expected);
+  const after = new Map((await all()).map((u) => [u.id, u]));
+  for (const [id, role] of [[kho.id, "hub_staff"], [ship.id, "shipper"]] as const) {
+    const u = after.get(id)!;
+    assert.equal(u.roleId, await getRoleId(role));
+    assert.equal(u.refreshToken, null);
+    assert.equal(u.twoFactorEnabled, false);
+  }
+  for (const u of before) {
+    if (u.id !== kho.id && u.id !== ship.id) assert.deepEqual(after.get(u.id), u);
+  }
+  assert.ok(after.has(bystander.id));
+  assert.ok((await staffLogin("hub_staff", "kho@x.vn", PASSWORD)).tokens);
+
+  const again = await convertStaffRoles(input, true);
+  assert.deepEqual(
+    again.filter((r) => r.result === "already").map((r) => r.id),
+    [kho.id, ship.id],
+  );
+  assert.equal(again.some((r) => r.result === "convert"), false);
 });
