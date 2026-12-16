@@ -4,7 +4,7 @@ import { USER_TABLES, resetTables, setupTestDb, teardownTestDb } from "./helpers
 process.env.INTERNAL_SECRET = "test-secret";
 process.env.MAIL_SERVICE_URL = "http://127.0.0.1:1";
 
-import { after, before, beforeEach, test } from "node:test";
+import { after, before, beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
@@ -18,6 +18,7 @@ import { seedRoles } from "../scripts/seed.role";
 import { seedPermissions } from "../scripts/seed.user_permision";
 import { createSellerAccount, verifySeller } from "../services/seller.services";
 import { setRessetPasswordToken } from "../services/userServices";
+import { mailClient } from "../utils/mailClient";
 
 before(setupTestDb);
 beforeEach(async () => {
@@ -176,4 +177,25 @@ test("an admin at the buyer login gets 403 ADMIN_ACCOUNT", async () => {
   const res = await app.request("/api/users/login", json({ email: "boss@example.com", password: "Passw0rd!x" }, S));
   assert.equal(res.status, 403);
   assert.equal(((await res.json()) as any).message, "ADMIN_ACCOUNT");
+});
+
+test("applying to sell survives a mail service that is down", async () => {
+  const stray: unknown[] = [];
+  const onStray = (e: unknown) => stray.push(e);
+  process.on("unhandledRejection", onStray);
+  const send = mock.method(mailClient, "sendSellerAccountVerificationEmail", async () => {
+    throw new Error("mail is down");
+  });
+  try {
+    const { data }: any = await (await register("new.shop@x.com")).json();
+    const res = await app.request("/api/sellers/create", json({ userId: data.id, address: "A", phone: "P" }));
+    assert.equal(res.status, 200);
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(send.mock.callCount(), 1);
+    // In production an unhandled rejection ends the process for everyone.
+    assert.deepEqual(stray, []);
+  } finally {
+    send.mock.restore();
+    process.off("unhandledRejection", onStray);
+  }
 });

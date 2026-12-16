@@ -38,7 +38,7 @@ export const createSeller = async (c: Context) => {
       user.email,
       otp,
       new Date(Date.now() + 15 * 60 * 1000).toISOString(),
-    );
+    ).catch(() => {});
     return c.json(
       {
         success: true,
