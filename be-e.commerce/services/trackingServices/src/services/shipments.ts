@@ -1,7 +1,11 @@
 import { randomUUID } from "crypto";
 import { and, asc, eq, inArray, isNotNull, notInArray } from "drizzle-orm";
+import { dispatchConfig } from "../dispatch/config";
+import { cleanTransport, releaseShipment } from "../dispatch/custody";
+import { LogType, addLog } from "../dispatch/log";
 import { getDb } from "../db/client";
 import {
+  dispatchItems,
   ScanType,
   SCAN_TYPES,
   hubLinks,
@@ -220,6 +224,7 @@ export const cancelShipmentForOrder = async (orderId: string): Promise<"cancelle
     if (s.status === "cancelled") return "cancelled";
     if (s.status !== "created") return "too_late";
     await tx.update(shipments).set({ status: "cancelled" }).where(eq(shipments.id, s.id));
+    await releaseShipment(tx, s.id);
     return "cancelled";
   });
 
@@ -281,6 +286,7 @@ export const scan = async (input: {
   actorId: string;
   note?: string;
   shipperId?: string;
+  transport?: { company?: string; ref?: string };
 }): Promise<TrackingView> => {
   const [staff] = await getDb()
     .select({ hubId: hubStaff.hubId })
@@ -293,7 +299,17 @@ export const scan = async (input: {
     actor: { id: input.actorId, role: "hub_staff", hubId: staff.hubId },
     note: input.note,
     shipperId: input.shipperId,
+    transport: input.transport,
   });
+};
+
+const LOG_FOR_SCAN: Partial<Record<ScanType, LogType>> = {
+  picked_up: "handed_over",
+  departed_hub: "handed_over",
+  out_for_delivery: "handed_over",
+  arrived_hub: "arrived",
+  delivered: "delivered",
+  failed_attempt: "failed",
 };
 
 /** Locks the shipment and applies one scan. A `system` actor scans at the hub the next action expects. */
@@ -303,6 +319,10 @@ export const applyScan = async (input: {
   actor: ScanActor;
   note?: string;
   shipperId?: string;
+  /** Airline or shipping line and its number, for a departure by air or sea. */
+  transport?: { company?: string; ref?: string };
+  /** The caller records one log line for many parcels. */
+  quiet?: boolean;
 }): Promise<TrackingView> => {
   const db = getDb();
   const delivered = await db.transaction(async (tx) => {
@@ -332,19 +352,30 @@ export const applyScan = async (input: {
       throw new ScanError(409, "Thao tác quét không hợp lệ với trạng thái hiện tại của đơn hàng");
     }
 
-    let shipperId = s.shipperId;
-    if (input.type === "out_for_delivery" && input.shipperId !== undefined) {
-      const [shipper] = await tx.select().from(shippers).where(eq(shippers.userId, input.shipperId));
-      if (!shipper || shipper.hubId !== hubId) throw new ScanError(400, "Shipper không thuộc kho này");
-      shipperId = shipper.userId;
-    } else if (input.type === "out_for_delivery" && input.actor.role !== "system" && shipperId) {
-      // Re-dispatch after a failed attempt reuses the old shipper only while they still work at this hub.
-      const [shipper] = await tx.select().from(shippers).where(eq(shippers.userId, shipperId));
-      if (!shipper || shipper.hubId !== hubId) shipperId = null;
+    // The leg this scan starts or ends.
+    const departing = input.type === "picked_up" || input.type === "departed_hub" || input.type === "out_for_delivery";
+    const leg = legs.find((l) => l.seq === (departing && input.type !== "picked_up" ? s.currentLegSeq + 1 : s.currentLegSeq))!;
+    const byAirOrSea = leg.mode === "air" || leg.mode === "sea";
+    if (departing && input.actor.role !== "system") {
+      if (input.actor.role === "shipper" && leg.carrierId !== input.actor.id) throw new ScanError(403, "Bạn không chở kiện này");
+      if (input.type === "out_for_delivery") {
+        if (!leg.carrierId) throw new ScanError(400, "Hãy giao đơn cho shipper trước");
+        if (input.shipperId !== undefined && input.shipperId !== leg.carrierId) {
+          throw new ScanError(409, "Shipper khác đã nhận đơn này");
+        }
+      } else if (!leg.carrierId && !byAirOrSea && dispatchConfig().requireCarrier) {
+        throw new ScanError(409, "Chưa có người nhận chở kiện này");
+      }
     }
-    // Staff hand the parcel to a person; only the simulator delivers without one.
-    if (input.type === "out_for_delivery" && input.actor.role !== "system" && !shipperId) {
-      throw new ScanError(400, "Hãy chọn shipper để giao đơn này");
+    let shipperId = s.shipperId;
+    if (input.type === "out_for_delivery") shipperId = leg.carrierId;
+    if (input.type === "failed_attempt") shipperId = null;
+    // Leaving without a carrier ends any search for one; finishing the leg ends the job.
+    if (input.type !== "customs_cleared" && (!departing || !leg.carrierId)) {
+      await tx
+        .update(dispatchItems)
+        .set({ active: false })
+        .where(and(eq(dispatchItems.shipmentId, s.id), eq(dispatchItems.active, true)));
     }
 
     const hubMap = new Map((await loadHubs(tx)).map((h) => [h.ref.id, h]));
@@ -355,6 +386,8 @@ export const applyScan = async (input: {
     const setLeg = (n: number, v: Partial<typeof shipmentLegs.$inferInsert>) =>
       tx.update(shipmentLegs).set(v).where(and(eq(shipmentLegs.shipmentId, s.id), eq(shipmentLegs.seq, n)));
 
+    // Kept when the driver already reported arriving.
+    const carrierDone = leg.carrierId ? (leg.carrierDoneAt ?? at) : null;
     let status: string = s.status;
     let newSeq = seq;
     let attempts = s.attempts;
@@ -364,7 +397,7 @@ export const applyScan = async (input: {
         status = "picked_up";
         break;
       case "arrived_hub":
-        await setLeg(seq, { status: "done", arrivedAt: at });
+        await setLeg(seq, { status: "done", arrivedAt: at, carrierDoneAt: carrierDone });
         status = refs.get(hubId)?.type === "customs" ? "in_customs" : "at_hub";
         break;
       case "customs_cleared":
@@ -373,15 +406,19 @@ export const applyScan = async (input: {
       case "departed_hub":
       case "out_for_delivery":
         newSeq = seq + 1;
-        await setLeg(newSeq, { status: "in_transit", departedAt: at });
+        await setLeg(newSeq, {
+          status: "in_transit",
+          departedAt: at,
+          ...(byAirOrSea && input.transport ? cleanTransport(input.transport) : {}),
+        });
         status = input.type === "departed_hub" ? "in_transit" : "out_for_delivery";
         break;
       case "delivered":
-        await setLeg(seq, { status: "done", arrivedAt: at });
+        await setLeg(seq, { status: "done", arrivedAt: at, carrierDoneAt: carrierDone });
         status = "delivered";
         break;
       case "failed_attempt":
-        await setLeg(seq, { status: "pending", departedAt: null });
+        await setLeg(seq, { status: "pending", departedAt: null, carrierId: null, carrierDoneAt: null });
         newSeq = seq - 1;
         attempts += 1;
         status = "at_hub";
@@ -430,6 +467,16 @@ export const applyScan = async (input: {
       occurredAt: at.toISOString(),
     };
     await tx.insert(outbox).values({ topic: "tracking-events", key: s.orderId, payload: message });
+    const logType = LOG_FOR_SCAN[input.type];
+    if (logType && !input.quiet) {
+      await addLog(tx, {
+        type: logType,
+        hubId,
+        driverId: leg.carrierId,
+        notifyHubIds: [leg.fromHubId, leg.toHubId],
+        data: { orderId: s.orderId },
+      });
+    }
     return status === "delivered";
   });
 

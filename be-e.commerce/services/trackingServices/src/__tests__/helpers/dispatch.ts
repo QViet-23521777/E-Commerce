@@ -5,6 +5,7 @@ import { getGpsStore } from "../../gps/store";
 import { setSellerAddressLookup } from "../../lookup/seller";
 import { applyScan, createShipmentForOrder, now } from "../../services/shipments";
 import { DriverRow } from "../../dispatch/drivers";
+import { acceptOffer, createDispatch } from "../../dispatch/engine";
 import type { ScanType } from "../../db/schema";
 
 export const rows = async (q: string) => (await getDb().execute(sql.raw(q))).rows as any[];
@@ -81,6 +82,15 @@ export const load = async (id: string, n: number, toHub = "BMT"): Promise<void> 
 /** Everything a driver held is finished. */
 export const unload = (id: string) =>
   getDb().execute(sql`UPDATE shipment_legs SET carrier_done_at = now() WHERE carrier_id = ${id}`);
+
+/** The staff member's parcels, offered to and accepted by `driver` of the same hub. */
+export const giveTo = async (driver: string, orderIds: string[], staff: string, hub: string): Promise<string> => {
+  await makeDriver(driver, hub);
+  await getDb().execute(sql`UPDATE shippers SET on_duty = true WHERE user_id = ${driver}`);
+  const d = await createDispatch(staff, orderIds, driver);
+  await acceptOffer((await openOffer(d.id))!.id, driver);
+  return d.id;
+};
 
 export const openOffer = async (
   dispatchId: string,

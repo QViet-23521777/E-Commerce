@@ -24,6 +24,7 @@ import {
 } from "../services/shipments";
 import { internalRoutes } from "../routes/tracking.routes";
 import { completeDelivery } from "../services/shippers";
+import { giveTo } from "./helpers/dispatch";
 
 const offline = (async () => {
   throw new Error("OSRM is offline in tests");
@@ -69,18 +70,16 @@ const rows = async (q: string) => (await getDb().execute(sql.raw(q))).rows as an
 const STAFF = "staff1";
 const doScan = async (orderId: string, hub: string, type: any, note?: string) => {
   await assignHubStaff(STAFF, hub);
-  // Handing a parcel out needs a shipper of that hub.
-  let shipperId: string | undefined;
+  // Handing a parcel out needs a shipper of that hub who accepted it.
   if (type === "out_for_delivery") {
-    shipperId = `ship-${hub}`;
-    await getDb().execute(sql`INSERT INTO shippers (user_id, hub_id)
-      SELECT ${shipperId}, id FROM hubs WHERE code = ${hub} ON CONFLICT (user_id) DO NOTHING`);
+    const [s] = await rows(`SELECT status FROM shipments WHERE order_id = '${orderId}'`);
+    if (s.status === "at_hub") await giveTo(`ship-${hub}`, [orderId], STAFF, hub);
   }
   // Once a parcel is out with a shipper, only that shipper closes the last mile.
   if (type === "delivered" || type === "failed_attempt") {
     return completeDelivery(orderId, `ship-${hub}`, type === "delivered" ? "delivered" : "failed", note);
   }
-  return scan({ orderId, type, actorId: STAFF, note, shipperId });
+  return scan({ orderId, type, actorId: STAFF, note });
 };
 
 const JOURNEY: [string, string][] = [
@@ -163,7 +162,7 @@ test("scans out of order are refused with 409 and write nothing", async () => {
   await doScan("o1", "HCM-Q7", "picked_up");
   await refuse("HCM-Q7", "picked_up");
   assert.equal((await rows(`SELECT 1 FROM tracking_events`)).length, 1);
-  assert.equal((await rows(`SELECT 1 FROM outbox`)).length, 1);
+  assert.equal((await rows(`SELECT 1 FROM outbox WHERE payload->>'type' = 'tracking.event'`)).length, 1);
 });
 
 test("a user who is not hub staff gets 403 on scan", async () => {
@@ -178,7 +177,7 @@ test("each scan writes one outbox row on tracking-events keyed by orderId", asyn
   await createShipmentForOrder(order("o1"));
   await doScan("o1", "HCM-Q7", "picked_up");
   await doScan("o1", "HCM-Q7", "arrived_hub");
-  const out = await rows(`SELECT * FROM outbox ORDER BY created_at, id`);
+  const out = await rows(`SELECT * FROM outbox WHERE payload->>'type' = 'tracking.event' ORDER BY created_at, id`);
   assert.equal(out.length, 2);
   for (const r of out) {
     assert.equal(r.topic, "tracking-events");
@@ -454,19 +453,20 @@ test("customs_cleared by staff of another hub is 409", async () => {
   assert.equal((await rows(`SELECT status FROM shipments`))[0].status, "in_customs");
 });
 
-test("out_for_delivery with a shipper of another hub is 400; with this hub's shipper it sets shipper_id", async () => {
+test("out_for_delivery naming anyone but the shipper who accepted is 409; with that shipper it sets shipper_id", async () => {
   await createShipmentForOrder(order("o1"));
   for (const [hub, type] of JOURNEY.slice(0, 8)) await doScan("o1", hub, type);
   await getDb().execute(sql`INSERT INTO shippers (user_id, hub_id)
     SELECT 'shipQ7', id FROM hubs WHERE code = 'HCM-Q7'
     UNION ALL SELECT 'shipCG', id FROM hubs WHERE code = 'HN-CG'`);
   await assignHubStaff(STAFF, "HN-CG");
+  await giveTo("shipCG", ["o1"], STAFF, "HN-CG");
   const go = (shipperId: string) =>
     scan({ orderId: "o1", type: "out_for_delivery", actorId: STAFF, shipperId });
   for (const bad of ["shipQ7", "nobody"]) {
     await assert.rejects(
       () => go(bad),
-      (e: any) => is(400)(e) && e.message === "Shipper không thuộc kho này",
+      (e: any) => is(409)(e) && e.message === "Shipper khác đã nhận đơn này",
     );
   }
   assert.equal((await rows(`SELECT status FROM shipments`))[0].status, "at_hub");
@@ -481,16 +481,18 @@ test("hub staff cannot hand a parcel out without a shipper", async () => {
   await assignHubStaff(STAFF, "HN-CG");
   await assert.rejects(
     () => scan({ orderId: "o1", type: "out_for_delivery", actorId: STAFF }),
-    (e: any) => is(400)(e) && e.message === "Hãy chọn shipper để giao đơn này",
+    (e: any) => is(400)(e) && e.message === "Hãy giao đơn cho shipper trước",
   );
   assert.equal((await rows(`SELECT status FROM shipments`))[0].status, "at_hub");
 });
 
-test("after a failed attempt the same shipper can take the parcel out again without re-picking", async () => {
+test("after a failed attempt the parcel needs a new acceptance, which the same shipper may give", async () => {
   await createShipmentForOrder(order("o1"));
   for (const [hub, type] of JOURNEY.slice(0, 9)) await doScan("o1", hub, type);
   await doScan("o1", "HN-CG", "failed_attempt");
-  const v = await scan({ orderId: "o1", type: "out_for_delivery", actorId: STAFF });
+  assert.equal((await rows(`SELECT shipper_id FROM shipments`))[0].shipper_id, null);
+  await assert.rejects(() => scan({ orderId: "o1", type: "out_for_delivery", actorId: STAFF }), is(400));
+  const v = await doScan("o1", "HN-CG", "out_for_delivery");
   assert.equal(v.status, "out_for_delivery");
   assert.equal((await rows(`SELECT shipper_id FROM shipments`))[0].shipper_id, "ship-HN-CG");
 });

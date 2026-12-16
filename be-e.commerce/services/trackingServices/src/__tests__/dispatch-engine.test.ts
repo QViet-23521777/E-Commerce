@@ -99,7 +99,7 @@ test("accept records the carrier on every leg, load_base, log and status in one 
   assert.deepEqual(await carriers(), ["o1:a", "o2:a"]);
   assert.equal((await rows(`SELECT load_base FROM shippers`))[0].load_base, 2);
   assert.equal((await rows(`SELECT shipper_id FROM shipments WHERE shipper_id IS NOT NULL`)).length, 0);
-  assert.deepEqual((await rows(`SELECT type FROM dispatch_log ORDER BY id`)).map((r) => r.type), ["offer_sent", "offer_accepted"]);
+  assert.deepEqual((await rows(`SELECT type FROM dispatch_log WHERE type LIKE 'offer%' ORDER BY id`)).map((r) => r.type), ["offer_sent", "offer_accepted"]);
 });
 
 test("accepting twice returns the same result; a driver whose offer moved on gets 409", async () => {

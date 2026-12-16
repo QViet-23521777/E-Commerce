@@ -1,8 +1,9 @@
-import { and, asc, desc, eq, notInArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, notInArray } from "drizzle-orm";
 import { getDb } from "../db/client";
-import { hubStaff, hubs, shipmentLegs, shipments, shippers } from "../db/schema";
+import { dispatchItems, hubStaff, hubs, shipmentLegs, shipments, shippers } from "../db/schema";
 import { DEFAULT_CAPACITY } from "../dispatch/config";
-import { checkDriverChange, closeOffersOf, lockDriver, nextCode } from "../dispatch/drivers";
+import { releaseDriver } from "../dispatch/custody";
+import { checkDriverChange, heldLegs, lockDriver, nextCode } from "../dispatch/drivers";
 import { addLog } from "../dispatch/log";
 import type { DriverKind } from "../dispatch/rules";
 import { ScanError, TrackingView, applyScan } from "./shipments";
@@ -46,7 +47,7 @@ export const assignShipper = async (
   await lockDriver(userId, async (tx, driver) => {
     await checkDriverChange(tx, driver, opts);
     const moved = driver.hubId !== hub.id;
-    if (moved) await closeOffersOf(tx, userId);
+    if (moved) await releaseDriver(tx, userId);
     await tx
       .update(shippers)
       .set({ hubId: hub.id, kind: opts.kind ?? driver.kind, capacity: opts.capacity ?? driver.capacity })
@@ -65,7 +66,16 @@ export const removeShipper = async (userId: string): Promise<void> => {
   const [exists] = await getDb().select({ userId: shippers.userId }).from(shippers).where(eq(shippers.userId, userId));
   if (!exists) return;
   await lockDriver(userId, async (tx, driver) => {
-    await closeOffersOf(tx, userId);
+    await releaseDriver(tx, userId);
+    // Parcels out with them go back to hub staff; those between hubs keep the name.
+    const last = (await heldLegs(tx, [userId])).filter((h) => h.leg.mode === "last_mile");
+    if (last.length > 0) {
+      await tx.update(shipmentLegs).set({ carrierId: null }).where(inArray(shipmentLegs.id, last.map((h) => h.leg.id)));
+      await tx
+        .update(dispatchItems)
+        .set({ active: false })
+        .where(and(inArray(dispatchItems.shipmentId, last.map((h) => h.shipment.id)), eq(dispatchItems.active, true)));
+    }
     await tx.delete(shippers).where(eq(shippers.userId, userId));
     await tx
       .update(shipments)
