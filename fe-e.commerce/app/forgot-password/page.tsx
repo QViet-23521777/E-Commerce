@@ -3,10 +3,11 @@
 import { ArrowLeft, CheckCircle, Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import Link from "next/link";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Footer from "@/components/Footer";
 import { apiRequest } from "@/lib/api";
+import { loginPathAfterReset } from "@/lib/authPaths";
 import OtpInput from "@/components/OtpInput";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
@@ -33,7 +34,15 @@ function translateAuthError(msg: string | undefined): string | null {
   }
 }
 
-function ResetPasswordCard({ resetToken, emailHint }: { resetToken: string; emailHint?: string }) {
+function ResetPasswordCard({
+  resetToken,
+  emailHint,
+  loginPath,
+}: {
+  resetToken: string;
+  emailHint?: string;
+  loginPath: string;
+}) {
   const [otp, setOtp] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -42,6 +51,13 @@ function ResetPasswordCard({ resetToken, emailHint }: { resetToken: string; emai
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [resetDone, setResetDone] = useState(false);
+
+  // Back to the login page by itself, after a moment to read the message.
+  useEffect(() => {
+    if (!resetDone) return;
+    const t = setTimeout(() => window.location.assign(loginPath), 3000);
+    return () => clearTimeout(t);
+  }, [resetDone, loginPath]);
 
   async function handleResetPassword(e: React.FormEvent) {
     e.preventDefault();
@@ -192,7 +208,7 @@ function ResetPasswordCard({ resetToken, emailHint }: { resetToken: string; emai
 
               <p className="text-center text-xs text-on-surface-variant mt-5">
                 Remembered your password?{" "}
-                <Link href="/login" className="underline cursor-pointer hover:text-deep-navy transition-colors duration-150">
+                <Link href={loginPath} className="underline cursor-pointer hover:text-deep-navy transition-colors duration-150">
                   Sign in
                 </Link>
               </p>
@@ -223,11 +239,11 @@ function ResetPasswordCard({ resetToken, emailHint }: { resetToken: string; emai
                       Password updated!
                     </h2>
                     <p className="text-sm text-on-surface-variant">
-                      Your password has been changed. Sign in with your new credentials.
+                      Your password has been changed. Taking you to the sign-in page…
                     </p>
                   </div>
                   <Link
-                    href="/login"
+                    href={loginPath}
                     className="flex items-center justify-center w-full h-12 bg-primary-container text-deep-navy text-sm font-bold rounded-xl border-2 border-transparent hover:border-deep-navy active:scale-[0.97] transition-all duration-150"
                   >
                     Go to Sign In
@@ -244,7 +260,7 @@ function ResetPasswordCard({ resetToken, emailHint }: { resetToken: string; emai
   );
 }
 
-function RequestResetCard() {
+function RequestResetCard({ loginPath }: { loginPath: string }) {
   const [email, setEmail] = useState("");
   const [issuedToken, setIssuedToken] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -269,7 +285,7 @@ function RequestResetCard() {
     }
   }
 
-  if (issuedToken) return <ResetPasswordCard resetToken={issuedToken} emailHint={email} />;
+  if (issuedToken) return <ResetPasswordCard resetToken={issuedToken} emailHint={email} loginPath={loginPath} />;
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
@@ -279,7 +295,7 @@ function RequestResetCard() {
             ShopIn
           </Link>
           <Link
-            href="/login"
+            href={loginPath}
             className="flex items-center gap-1.5 text-sm font-medium text-on-surface-variant hover:text-deep-navy transition-colors duration-150"
           >
             <ArrowLeft className="w-4 h-4" />
@@ -345,7 +361,7 @@ function RequestResetCard() {
                   <p className="text-center text-sm text-on-surface-variant mt-6">
                     Know your password?{" "}
                     <Link
-                      href="/login"
+                      href={loginPath}
                       className="font-bold text-deep-navy hover:text-primary transition-colors duration-150 underline underline-offset-4"
                     >
                       Sign in
@@ -373,8 +389,10 @@ function ForgotPasswordPageInner() {
   const searchParams = useSearchParams();
   const resetToken = searchParams.get("token");
 
-  if (resetToken) return <ResetPasswordCard resetToken={resetToken} />;
-  return <RequestResetCard />;
+  const loginPath = loginPathAfterReset(searchParams.get("portal"));
+
+  if (resetToken) return <ResetPasswordCard resetToken={resetToken} loginPath={loginPath} />;
+  return <RequestResetCard loginPath={loginPath} />;
 }
 
 export default function ForgotPasswordPage() {

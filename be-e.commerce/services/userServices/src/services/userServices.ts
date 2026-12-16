@@ -426,8 +426,12 @@ export const verifyResetPassword = guardDb(async (token: string, otp: string) =>
   await setUser(user.id, { otp: null, resetVerified: true });
 });
 
+/**
+ * With `logoutOthers` the stored refresh token is replaced, so no other device
+ * can renew its session, and the new pair is returned for the calling device.
+ */
 export const changePasswordByUserId = guardDb(
-  async (userId: string, oldPassword: string, newPassword: string) => {
+  async (userId: string, oldPassword: string, newPassword: string, logoutOthers = false) => {
     const user = await findUserById(userId);
     if (!user) throw new Error("USER_NOT_FOUND");
     if (!(await argon2.verify(user.password, String(oldPassword ?? "")))) {
@@ -436,17 +440,22 @@ export const changePasswordByUserId = guardDb(
     if (await argon2.verify(user.password, String(newPassword ?? ""))) {
       throw new Error("PASSWORD_SAME_AS_OLD");
     }
-    await setUser(user.id, { password: await argon2.hash(newPassword) });
+    const tokens = logoutOthers ? await tokensFor(user) : undefined;
+    await setUser(user.id, {
+      password: await argon2.hash(newPassword),
+      ...(tokens && { refreshToken: tokens.refreshToken }),
+    });
+    return tokens;
   },
 );
 
 /** changePasswordByUserId for the buyer API: staff change theirs at their own portal. */
 export const changeShopperPassword = guardDb(
-  async (userId: string, oldPassword: string, newPassword: string) => {
+  async (userId: string, oldPassword: string, newPassword: string, logoutOthers = false) => {
     const user = await findUserById(userId);
     if (!user) throw new Error("USER_NOT_FOUND");
     await refuseStaff(user);
-    await changePasswordByUserId(userId, oldPassword, newPassword);
+    return changePasswordByUserId(userId, oldPassword, newPassword, logoutOthers);
   },
 );
 

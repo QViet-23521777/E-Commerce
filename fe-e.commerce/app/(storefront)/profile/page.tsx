@@ -33,7 +33,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useRef, useEffect, useCallback } from "react";
 import { apiRequest } from "@/lib/api";
-import { clearTokens, getAccessToken, getUser } from "@/lib/auth";
+import { clearTokens, getAccessToken, getUser, saveTokens } from "@/lib/auth";
 import { clearLocalCart } from "@/lib/cart";
 import { fetchMyProfile, updateMyProfile, type UserProfileData } from "@/lib/user";
 import {
@@ -743,6 +743,7 @@ function ChangePasswordSection() {
   const [cpCurrent, setCpCurrent] = useState("");
   const [cpNew, setCpNew] = useState("");
   const [cpConfirm, setCpConfirm] = useState("");
+  const [cpLogoutOthers, setCpLogoutOthers] = useState(true);
   const [cpError, setCpError] = useState("");
   const [cpSuccess, setCpSuccess] = useState("");
   const [cpLoading, setCpLoading] = useState(false);
@@ -763,11 +764,25 @@ function ChangePasswordSection() {
     }
     setCpLoading(true);
     try {
-      await apiRequest("/api/users/change-password", {
-        method: "POST",
-        body: { token: getAccessToken(), oldPassword: cpCurrent, newPassword: cpNew },
-      });
-      setCpSuccess("Password changed successfully.");
+      const res = await apiRequest<{ tokens?: { accessToken: string; refreshToken: string } }>(
+        "/api/users/change-password",
+        {
+          method: "POST",
+          body: {
+            token: getAccessToken(),
+            oldPassword: cpCurrent,
+            newPassword: cpNew,
+            logoutOtherDevices: cpLogoutOthers,
+          },
+        },
+      );
+      // Other devices are out; this one goes on with its new pair.
+      if (res.tokens) saveTokens(res.tokens.accessToken, res.tokens.refreshToken);
+      setCpSuccess(
+        res.tokens
+          ? "Password changed. Other devices will have to sign in again."
+          : "Password changed successfully.",
+      );
       setCpCurrent("");
       setCpNew("");
       setCpConfirm("");
@@ -853,6 +868,21 @@ function ChangePasswordSection() {
             </div>
           )}
         </PasswordField>
+
+        <label className="flex items-start gap-3 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={cpLogoutOthers}
+            onChange={(e) => setCpLogoutOthers(e.target.checked)}
+            className="w-4 h-4 mt-0.5 accent-deep-navy"
+          />
+          <span className="text-sm text-deep-navy">
+            Sign out of other devices
+            <span className="block text-xs text-on-surface-variant mt-0.5">
+              Choose this if someone else may know your password. It can take up to a day to reach every device.
+            </span>
+          </span>
+        </label>
 
         {cpError && (
           <div className="flex items-start gap-2 px-3.5 py-2.5 bg-error-container/40 border border-error/30 rounded-xl">

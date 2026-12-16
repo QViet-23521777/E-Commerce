@@ -419,7 +419,7 @@ export const verifyingResetPassword = async (c: Context) => {
 
 export const changePassword = async (c: Context) => {
   try {
-    const { token, newPassword, oldPassword } = await c.req.json();
+    const { token, newPassword, oldPassword, logoutOtherDevices } = await c.req.json();
 
     if (!token)
       return c.json({ success: false, message: "Token is required" }, 400);
@@ -448,8 +448,8 @@ export const changePassword = async (c: Context) => {
       return c.json({ success: false, message: "USER_NOT_FOUND" }, 404);
     }
 
-    await changeShopperPassword(userId, oldPassword, newPassword);
-    return c.json({ success: true, message: "Complete change password." }, 200);
+    const tokens = await changeShopperPassword(userId, oldPassword, newPassword, logoutOtherDevices === true);
+    return c.json({ success: true, message: "Complete change password.", ...(tokens && { tokens }) }, 200);
   } catch (error) {
     return handleError(c, error);
   }

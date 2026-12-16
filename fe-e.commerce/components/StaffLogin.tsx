@@ -79,7 +79,7 @@ export default function StaffLogin({ portal }: { portal: StaffPortal }) {
                   Mật khẩu
                 </label>
                 <Link
-                  href="/forgot-password"
+                  href={`/forgot-password?portal=${portal}`}
                   className="text-xs font-semibold text-primary hover:underline underline-offset-2 mb-2"
                 >
                   Quên mật khẩu?

@@ -21,3 +21,8 @@ export function isCredentialRequest(path: string): boolean {
 export function refreshPath(kind: AuthKind): string {
   return kind === "hub" || kind === "shipper" ? `/api/${kind}/refresh-token` : "/api/users/refresh-token";
 }
+
+/** Login page to offer after a password reset; `portal` comes from the page's URL. */
+export function loginPathAfterReset(portal: string | null): string {
+  return portal === "hub" || portal === "shipper" ? `/${portal}/login` : "/login";
+}

@@ -61,12 +61,17 @@ export const logout = async (c: Context) => {
 
 export const changePassword = async (c: Context) => {
   try {
-    const { oldPassword, newPassword } = await body(c);
+    const { oldPassword, newPassword, logoutOtherDevices } = await body(c);
     if (typeof newPassword !== "string" || newPassword.length < 8) {
       return c.json({ success: false, message: "Password must be at least 8 characters long" }, 400);
     }
-    await changePasswordByUserId(userIdOf(c), String(oldPassword ?? ""), newPassword);
-    return c.json({ success: true, message: "Password changed" });
+    const tokens = await changePasswordByUserId(
+      userIdOf(c),
+      String(oldPassword ?? ""),
+      newPassword,
+      logoutOtherDevices === true,
+    );
+    return c.json({ success: true, message: "Password changed", ...(tokens && { tokens }) });
   } catch (error) {
     return handleError(c, error);
   }

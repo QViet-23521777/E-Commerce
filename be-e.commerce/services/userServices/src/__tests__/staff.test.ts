@@ -261,3 +261,38 @@ test("convertStaffRoles moves buyer accounts only, and only with apply", async (
   );
   assert.equal(again.some((r) => r.result === "convert"), false);
 });
+
+test("changing a password signs out other devices only when asked to", async () => {
+  const s = await makeStaff("hub_staff", "kho@x.vn");
+  const me = { ...S, "x-user-id": s.id };
+  const { tokens } = await staffLogin("hub_staff", "kho@x.vn", PASSWORD);
+  const change = async (body: object) => {
+    const res = await post("/api/staff/hub/change-password", body, me);
+    assert.equal(res.status, 200);
+    return (await res.json()) as any;
+  };
+
+  const kept = await change({ oldPassword: PASSWORD, newPassword: "Moi12345!" });
+  assert.equal(kept.tokens, undefined);
+  assert.ok(await staffRefresh("hub_staff", tokens.refreshToken));
+
+  const out = await change({ oldPassword: "Moi12345!", newPassword: "Moi67890!", logoutOtherDevices: true });
+  await assert.rejects(staffRefresh("hub_staff", tokens.refreshToken), { message: "INVALID_TOKEN" });
+  // This device goes on with the pair it was given.
+  assert.ok(await staffRefresh("hub_staff", out.tokens.refreshToken));
+  assert.equal(JwtService.verifyAccessToken(out.tokens.accessToken).role, "hub_staff");
+});
+
+test("a buyer can sign out other devices when changing the password", async () => {
+  const { tokens } = await registerUser({ name: "Buyer One", email: "b@x.vn", password: PASSWORD });
+  const res = await post("/api/users/change-password", {
+    token: tokens.accessToken,
+    oldPassword: PASSWORD,
+    newPassword: "Moi12345!",
+    logoutOtherDevices: true,
+  });
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as any;
+  await assert.rejects(refreshUserToken(tokens.refreshToken), { message: "INVALID_TOKEN" });
+  assert.ok(await refreshUserToken(body.tokens.refreshToken));
+});

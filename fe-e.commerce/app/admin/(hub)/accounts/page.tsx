@@ -408,8 +408,9 @@ export default function AccountsPage() {
                 )}
 
                 {/* Wallet top-up — admins credit a user's wallet (buyers can no
-                    longer self top-up). Available for non-admin accounts. */}
-                {!isAdminRole(selected.role) && (
+                    longer self top-up). Not for admins or hub staff and shippers,
+                    who have no wallet. */}
+                {!isAdminRole(selected.role) && !isStaffRole(selected.role) && (
                   <div className="pt-4 border-t-2 border-surface-container space-y-3">
                     <div className="flex items-center gap-2">
                       <Wallet className="w-3.5 h-3.5 text-deep-navy" />

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import jwt from "jsonwebtoken";
 
 export interface JwtPayload {
@@ -23,6 +24,8 @@ export class JwtService {
     });
     const refreshToken = jwt.sign(payload, this.refreshSecret, {
       expiresIn: this.refreshExpiresIn as any,
+      // Two pairs made in the same second must differ, or the old one stays valid.
+      jwtid: randomUUID(),
     });
     return { accessToken, refreshToken };
   }

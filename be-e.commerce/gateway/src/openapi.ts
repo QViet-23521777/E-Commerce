@@ -108,6 +108,7 @@ export const openapiSpec = {
         properties: {
           oldPassword: { type: "string", example: "Staff123!" },
           newPassword: { type: "string", minLength: 8, example: "Moi12345!" },
+          logoutOtherDevices: { type: "boolean", description: "Also sign out other devices; the answer then carries new tokens for this one" },
         },
       },
       HubScanRequest: {
@@ -162,6 +163,7 @@ export const openapiSpec = {
           token: { type: "string" },
           newPassword: { type: "string", example: "P@ssw0rd123" },
           oldPassword: { type: "string", example: "P@ssw0rd123" },
+          logoutOtherDevices: { type: "boolean", description: "Also sign out other devices; the answer then carries new tokens for this one" },
         },
       },
       UpdateProfileRequest: {

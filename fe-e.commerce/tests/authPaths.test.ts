@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isCredentialRequest, refreshPath } from "../lib/authPaths.ts";
+import { isCredentialRequest, loginPathAfterReset, refreshPath } from "../lib/authPaths.ts";
 
 test("sign-in and OTP calls are credential requests: a 401 there means wrong input, not an expired session", () => {
   for (const p of [
@@ -28,5 +28,13 @@ test("each portal refreshes its session at its own address", () => {
   assert.equal(refreshPath("shipper"), "/api/shipper/refresh-token");
   for (const kind of ["user", "shop", "admin"] as const) {
     assert.equal(refreshPath(kind), "/api/users/refresh-token");
+  }
+});
+
+test("after a password reset staff go back to their own portal, everyone else to /login", () => {
+  assert.equal(loginPathAfterReset("hub"), "/hub/login");
+  assert.equal(loginPathAfterReset("shipper"), "/shipper/login");
+  for (const other of [null, "", "admin", "//evil.example"]) {
+    assert.equal(loginPathAfterReset(other), "/login");
   }
 });
