@@ -69,6 +69,13 @@ export const saveEvents = guardDb(async (
   return events.length;
 });
 
+/** Every stored event of one user, for good. Returns the number of rows. */
+export const deleteHistory = guardDb(async (userId: string): Promise<number> => {
+  if (!isStorableText(userId)) return 0;
+  const res = await getDb().delete(userActivities).where(eq(userActivities.userId, userId));
+  return res.rowCount ?? 0;
+});
+
 /** Newest first; rows of one flush share created_at, so uuidv7 id breaks the tie. */
 export const getActivityHistory = guardDb(async (
   userId: string,

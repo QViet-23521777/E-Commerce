@@ -1,4 +1,4 @@
-import { saveEvents } from "./activity.store";
+import { deleteHistory, saveEvents } from "./activity.store";
 import { redisService } from "./redis.service";
 import { kafkaService } from "./kafka.service";
 import { ActivityType, UserActivity } from "./redis.service";
@@ -158,6 +158,14 @@ export const getRecentActivities = async (userId: string) => {
 };
 
 export { getAlsoBought } from "./activity.store";
+
+/** A deleted account leaves nothing here: queue first, so no flush can write it back. */
+export const eraseUser = async (userId: string): Promise<number> => {
+  redisService.clearQueue(userId);
+  const erased = await deleteHistory(userId);
+  await redisService.deleteHistory(userId);
+  return erased;
+};
 
 export const clearActivity = async (userId: string) => {
   const queueSize = redisService.getQueue(userId).length;

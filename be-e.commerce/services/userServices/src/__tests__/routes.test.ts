@@ -65,6 +65,42 @@ test("register → login → profile keeps the response shape", async () => {
   assert.deepEqual(Object.keys(profileBody.data), ["id", "name", "email", "twoFactorEnabled", "createdAt", "updatedAt"]);
 });
 
+// Both ways to delete an account: [method path, headers] for a user id.
+const DELETIONS: [string, (id: string) => [string, Record<string, string>]][] = [
+  ["buyer", (id) => ["/api/users/profile", { ...S, "x-user-id": id }]],
+  ["seller", (id) => [`/api/sellers/${id}`, { ...S, "x-user-id": id }]],
+];
+for (const [kind, request] of DELETIONS) {
+  test(`deleting a ${kind} account erases its browsing history first`, async () => {
+    const { data }: any = await (await register(`${kind}.del@example.com`)).json();
+    const exists = async () => (await getDb().select().from(users).where(eq(users.id, data.id))).length === 1;
+    const [path, headers] = request(data.id);
+    const realFetch = globalThis.fetch;
+    const calls: string[] = [];
+    let answer = 500;
+    globalThis.fetch = (async (url: unknown, init?: RequestInit) => {
+      const secret = new Headers(init?.headers).get("x-internal-secret");
+      calls.push(`${init?.method} ${new URL(String(url)).pathname} ${secret} account:${await exists()}`);
+      return Response.json({}, { status: answer });
+    }) as typeof fetch;
+    try {
+      // History that could not be erased keeps the account, so the user can retry.
+      const failed = await app.request(path, { method: "DELETE", headers });
+      assert.equal(failed.status, 503);
+      assert.equal(((await failed.json()) as any).message, "HISTORY_NOT_ERASED");
+      assert.equal(await exists(), true);
+
+      answer = 200;
+      assert.equal((await app.request(path, { method: "DELETE", headers })).status, 200);
+      assert.equal(await exists(), false);
+      const call = `DELETE /internal/users/${data.id} test-secret account:true`;
+      assert.deepEqual(calls, [call, call]);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+}
+
 test("POST /permissions/check answers 200 or 403", async () => {
   const { data }: any = await (await register("perm@example.com")).json();
   const denied = await app.request("/api/permissions/check", json({ userId: data.id, action: "product:create" }));

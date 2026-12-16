@@ -8,6 +8,7 @@ import {
   getSellerPublicProfile,
 } from "../services/seller.services";
 import { mailClient } from "../utils/mailClient";
+import { eraseHistory } from "../utils/activityClient";
 const HTTP_STATUS: Record<string, number> = {
   USER_NOT_FOUND: 404,
   USER_ALREADY_A_SELLER: 400,
@@ -16,6 +17,7 @@ const HTTP_STATUS: Record<string, number> = {
   PHONE_REQUIRED: 400,
   INVALID_OTP: 400,
   USER_PROFILE_NOT_FOUND: 404,
+  HISTORY_NOT_ERASED: 503,
 };
 
 function handleError(c: Context, error: unknown) {
@@ -118,6 +120,7 @@ export const updateSeller = async (c: Context) => {
 export const deleteSeller = async (c: Context) => {
   try {
     const userId = c.req.param("userId");
+    await eraseHistory(userId);
     const result = await deleteSellerAccount(userId);
     return c.json(
       {

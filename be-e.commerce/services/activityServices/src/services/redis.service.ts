@@ -115,6 +115,15 @@ class RedisServices {
     );
   }
 
+  /** Removes the user's cached history and counters. */
+  async deleteHistory(userId: string): Promise<void> {
+    await this.client.unlink(this.activityKey(userId));
+    const literal = userId.replace(/[\\*?[\]]/g, "\\$&"); // SCAN takes a glob
+    for await (const keys of this.client.scanStream({ match: `activity_count:${literal}:*`, count: 500 })) {
+      if (keys.length > 0) await this.client.unlink(...(keys as string[]));
+    }
+  }
+
   async getFullHistory(userId: string): Promise<UserActivity[]> {
     const raw = await this.client.lrange(this.activityKey(userId), 0, -1);
     return raw.map((r) => JSON.parse(r) as UserActivity);

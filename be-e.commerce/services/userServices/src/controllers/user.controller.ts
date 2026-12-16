@@ -24,6 +24,7 @@ import {
 } from "../services/userServices";
 import { JwtService } from "../utils/jwtService";
 import { mailClient } from "../utils/mailClient";
+import { eraseHistory } from "../utils/activityClient";
 
 const HTTP_STATUS: Record<string, number> = {
   EMAIL_EXISTS: 400,
@@ -38,6 +39,7 @@ const HTTP_STATUS: Record<string, number> = {
   OLD_PASSWORD_INCORRECT: 400,
   PASSWORD_SAME_AS_OLD: 400,
   NEW_PASSWORD_REQUIRED: 400,
+  HISTORY_NOT_ERASED: 503,
 };
 
 function handleError(c: Context, error: unknown) {
@@ -283,6 +285,7 @@ export const deleteAccount = async (c: Context) => {
     if (!user)
       return c.json({ success: false, message: "User not authenticated" }, 401);
 
+    await eraseHistory(user.id);
     await deleteUserAccount(user.id);
 
     return c.json(
