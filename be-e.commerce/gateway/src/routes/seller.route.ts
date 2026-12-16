@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import {
   authenticate,
   injectInternalSecret,
+  requireSelf,
 } from "../middleware/authMiddleware";
 import { Request } from "../utils/proxy";
 
@@ -21,17 +22,17 @@ router.get("/:userId/public", injectInternalSecret, (c) => {
   return Request(c, `${BASE}/api/sellers/${userId}/public`, "GET");
 });
 
-router.get("/:userId", authenticate, (c) => {
+router.get("/:userId", authenticate, requireSelf, (c) => {
   const userId = c.req.param("userId");
   return Request(c, `${BASE}/api/sellers/${userId}`, "GET");
 });
 
-router.put("/:userId", authenticate, (c) => {
+router.put("/:userId", authenticate, requireSelf, (c) => {
   const userId = c.req.param("userId");
   return Request(c, `${BASE}/api/sellers/${userId}`, "PUT");
 });
 
-router.delete("/:userId", authenticate, (c) => {
+router.delete("/:userId", authenticate, requireSelf, (c) => {
   const userId = c.req.param("userId");
   return Request(c, `${BASE}/api/sellers/${userId}`, "DELETE");
 });

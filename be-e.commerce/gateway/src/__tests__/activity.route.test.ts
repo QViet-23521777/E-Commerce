@@ -6,6 +6,7 @@ process.env.JWT_SECRET = "test_secret";
 process.env.INTERNAL_SECRET = "internal_secret";
 process.env.ACTIVITY_SERVICE_URL = "http://activity";
 process.env.INVENTORY_SERVICE_URL = "http://inventory";
+process.env.USER_SERVICE_URL = "http://user";
 
 // Routes read their base URL when loaded, so load them after the env is set.
 // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -54,6 +55,22 @@ for (const [method, path, target] of OWN) {
     assert.deepEqual(upstream, [`${method} ${target}`]);
   });
 }
+
+// Seller ids are public, so a signed-in stranger knows them.
+for (const method of ["GET", "PUT", "DELETE"]) {
+  test(`${method} /api/sellers/:userId: only for that account`, async () => {
+    const body = method === "PUT" ? { phone: "1" } : undefined;
+    assert.equal((await call(method, "/api/sellers/u1", undefined, body)).status, 401);
+    assert.equal((await call(method, "/api/sellers/u1", "u2", body)).status, 403);
+    assert.deepEqual(upstream, []);
+    assert.equal((await call(method, "/api/sellers/u1", "u1", body)).status, 200);
+    assert.deepEqual(upstream, [`${method} http://user/api/sellers/u1`]);
+  });
+}
+
+test("a seller's public page stays public", async () => {
+  assert.equal((await call("GET", "/api/sellers/u1/public")).status, 200);
+});
 
 test("POST /api/activities records only for the signed-in user", async () => {
   const event = { activity: "view", productId: "p1" };
