@@ -7,6 +7,7 @@ import { getDb } from "../db/client";
 import { guardDb, isUniqueViolation, rethrowDb } from "../db/pgErrors";
 import { adminInvites, roles, users } from "../db/schema";
 import { JwtService } from "../utils/jwtService";
+import { verifyPassword } from "../utils/password";
 import { StaffRole, getRoleId, getRoleName } from "./role.services";
 import { findUserById, normalizeEmail } from "./userServices";
 
@@ -163,7 +164,7 @@ export const adminLogin = guardDb(async (email: string, password: string) => {
   if (!user) {
     throw new Error("INVALID_CREDENTIALS");
   }
-  const isMatch = await bcrypt.compare(String(password ?? ""), user.password);
+  const isMatch = await verifyPassword(user.password, password);
   if (!isMatch) {
     throw new Error("INVALID_CREDENTIALS");
   }

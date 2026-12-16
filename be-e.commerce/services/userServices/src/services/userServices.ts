@@ -4,6 +4,7 @@ import { randomInt, createHash } from "crypto";
 import { and, asc, eq, getTableColumns, lt, sql } from "drizzle-orm";
 import type { PgUpdateSetSource } from "drizzle-orm/pg-core";
 import { JwtService } from "../utils/jwtService";
+import { verifyPassword } from "../utils/password";
 import { Conn, getDb } from "../db/client";
 import { guardDb, isForeignKeyViolation, isUniqueViolation, isUuid, rethrowDb } from "../db/pgErrors";
 import { SavedAddress, userProfiles, userWishlist, users } from "../db/schema";
@@ -169,7 +170,7 @@ export const loginUser = guardDb(async ({ email, password }: LoginInput) => {
   const user = await findUserByEmail(email);
   if (!user) throw new Error("INVALID_CREDENTIALS");
 
-  const isPasswordValid = await argon2.verify(user.password, String(password ?? ""));
+  const isPasswordValid = await verifyPassword(user.password, password);
   if (!isPasswordValid) throw new Error("INVALID_CREDENTIALS");
 
   // A banned account (isActive === false, set by admin ban-user) must not be
@@ -434,10 +435,10 @@ export const changePasswordByUserId = guardDb(
   async (userId: string, oldPassword: string, newPassword: string, logoutOthers = false) => {
     const user = await findUserById(userId);
     if (!user) throw new Error("USER_NOT_FOUND");
-    if (!(await argon2.verify(user.password, String(oldPassword ?? "")))) {
+    if (!(await verifyPassword(user.password, oldPassword))) {
       throw new Error("OLD_PASSWORD_INCORRECT");
     }
-    if (await argon2.verify(user.password, String(newPassword ?? ""))) {
+    if (await verifyPassword(user.password, newPassword)) {
       throw new Error("PASSWORD_SAME_AS_OLD");
     }
     const tokens = logoutOthers ? await tokensFor(user) : undefined;
@@ -466,10 +467,10 @@ export const resetPassword = guardDb(
     if (user.expired) throw new Error("TOKEN_EXPIRED");
     if (!user.resetVerified) throw new Error("OTP_REQUIRED");
     if (!newPassword) throw new Error("NEW_PASSWORD_REQUIRED");
-    if (await argon2.verify(user.password, newPassword)) {
+    if (await verifyPassword(user.password, newPassword)) {
       throw new Error("PASSWORD_SAME_AS_OLD");
     }
-    if (oldPassword && !(await argon2.verify(user.password, oldPassword))) {
+    if (oldPassword && !(await verifyPassword(user.password, oldPassword))) {
       throw new Error("OLD_PASSWORD_INCORRECT");
     }
 

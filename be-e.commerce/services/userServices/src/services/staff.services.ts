@@ -1,6 +1,6 @@
-import argon2 from "argon2";
 import { guardDb } from "../db/pgErrors";
 import { JwtService } from "../utils/jwtService";
+import { verifyPassword } from "../utils/password";
 import { StaffRole, getRoleName } from "./role.services";
 import { UserRow, findUserByEmail, findUserById, setUser, tokensFor } from "./userServices";
 
@@ -13,7 +13,7 @@ const requirePortal = async (user: UserRow, role: StaffRole): Promise<void> => {
 
 export const staffLogin = guardDb(async (role: StaffRole, email: string, password: string) => {
   const user = await findUserByEmail(email);
-  if (!user || !(await argon2.verify(user.password, String(password ?? "")))) {
+  if (!user || !(await verifyPassword(user.password, password))) {
     throw new Error("INVALID_CREDENTIALS");
   }
   await requirePortal(user, role);
