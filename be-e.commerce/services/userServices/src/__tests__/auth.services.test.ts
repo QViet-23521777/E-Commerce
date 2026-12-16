@@ -275,7 +275,7 @@ for (const name of ["admin", "superadmin"] as const) {
 // Any code but the right one.
 const wrong = (otp: string) => (otp === "111111" ? "222222" : "111111");
 const expireOtp = (id: string) =>
-  getDb().update(users).set({ otpExpiresAt: new Date(Date.now() - 1000) }).where(eq(users.id, id));
+  getDb().update(users).set({ otpExpiresAt: sql`now() - interval '1 second'` }).where(eq(users.id, id));
 
 test("a sign-in code allows five guesses, then only a new one works", async () => {
   const { user } = await register();

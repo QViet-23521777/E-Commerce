@@ -8,7 +8,7 @@
  *
  * Run (host, against dockerized Postgres on port 5433):
  *   cd be-e.commerce/services/userServices
- *   npm run seed:shops        # uses DATABASE_URL from .env
+ *   npm run seed:shops        # uses DATABASE_URL and SEED_SHOP_PASSWORD from .env
  */
 import "dotenv/config";
 import path from "node:path";
@@ -21,7 +21,6 @@ import { roles, userProfiles, users } from "../db/schema";
 import { getRoleId } from "../services/role.services";
 
 const SHOP_COUNT = 50;
-const SEED_PASSWORD = "Seed1234!";
 const DATASETS_DIR = path.resolve(__dirname, "../../../../datasets");
 export const MANIFEST_PATH = path.join(DATASETS_DIR, "seeded-shops.json");
 
@@ -71,9 +70,12 @@ async function ensureSellerRole(): Promise<string> {
 export type ShopManifestEntry = { sellerId: string; name: string; address: string; avatar: string };
 
 export const seedShops = async (manifestPath: string = MANIFEST_PATH): Promise<ShopManifestEntry[]> => {
+  const seedPassword = process.env.SEED_SHOP_PASSWORD;
+  if (!seedPassword) throw new Error("SEED_SHOP_PASSWORD is not set in .env");
+
   const sellerRoleId = await ensureSellerRole();
   // Hash with argon2 — loginUser verifies with argon2.verify.
-  const passwordHash = await argon2.hash(SEED_PASSWORD);
+  const passwordHash = await argon2.hash(seedPassword);
 
   const shops = Array.from({ length: SHOP_COUNT }, (_, i) => {
     const email = `shop${pad(i + 1)}@seed.shop`;
@@ -155,7 +157,7 @@ if (require.main === module) {
     .then(() => seedShops())
     .then((manifest) => {
       console.log(`[seedShops] upserted ${manifest.length} shops → manifest at ${MANIFEST_PATH}`);
-      console.log(`[seedShops] login: shop01@seed.shop … shop${SHOP_COUNT}@seed.shop / ${SEED_PASSWORD}`);
+      console.log(`[seedShops] login: shop01@seed.shop … shop${SHOP_COUNT}@seed.shop / SEED_SHOP_PASSWORD from .env`);
     })
     .catch((err) => {
       console.error("[seedShops] error:", err);

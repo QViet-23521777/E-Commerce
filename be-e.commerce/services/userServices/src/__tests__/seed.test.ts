@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import argon2 from "argon2";
 import { eq } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { isUuid } from "../db/pgErrors";
@@ -13,7 +14,15 @@ import { seedRoles } from "../scripts/seed.role";
 import { seedShops } from "../scripts/seedShops";
 import { seedSuperAdmin } from "../scripts/seed.superadmin";
 
+const savedShopPassword = process.env.SEED_SHOP_PASSWORD;
 before(setupTestDb);
+beforeEach(() => {
+  process.env.SEED_SHOP_PASSWORD = "Shop-test-1!";
+});
+after(() => {
+  if (savedShopPassword === undefined) delete process.env.SEED_SHOP_PASSWORD;
+  else process.env.SEED_SHOP_PASSWORD = savedShopPassword;
+});
 beforeEach(async () => {
   await resetTables(...USER_TABLES);
   await seedRoles();
@@ -44,6 +53,17 @@ test("seedShops writes 50 sellers and is idempotent", async () => {
     second.map((s) => s.sellerId),
     first.map((s) => s.sellerId),
   );
+});
+
+test("seedShops takes the shop password from the environment", async () => {
+  delete process.env.SEED_SHOP_PASSWORD;
+  await assert.rejects(seedShops(manifestPath), { message: "SEED_SHOP_PASSWORD is not set in .env" });
+  assert.equal((await getDb().select().from(users)).length, 0);
+
+  process.env.SEED_SHOP_PASSWORD = "Shop-test-2!";
+  await seedShops(manifestPath);
+  const [shop] = await getDb().select().from(users).limit(1);
+  assert.ok(await argon2.verify(shop.password, "Shop-test-2!"));
 });
 
 test("seedShops creates the seller role when it is missing", async () => {
