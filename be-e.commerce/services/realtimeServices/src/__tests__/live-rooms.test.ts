@@ -93,7 +93,7 @@ test("a join on an ended or unknown session errors and does not join", async () 
   for (const id of ["old", "nope", "bad id!"]) {
     const err = id === "bad id!" ? null : once(g, "live:error");
     g.emit("live:join", { sessionId: id });
-    if (err) assert.deepEqual(await err, { message: "Buổi live đã kết thúc" });
+    if (err) assert.deepEqual(await err, { message: "Buổi live đã kết thúc", code: "socket.liveEnded" });
   }
   await sleep(50);
   assert.equal(hist.length, 0);
@@ -190,7 +190,7 @@ test("live.pinned, live.voucher and live.ended reach the room; ended empties it"
   assert.equal((await io.in("live:s1").fetchSockets()).length, 0);
   const err = once(g, "live:error");
   g.emit("live:join", { sessionId: "s1" });
-  assert.deepEqual(await err, { message: "Buổi live đã kết thúc" });
+  assert.deepEqual(await err, { message: "Buổi live đã kết thúc", code: "socket.liveEnded" });
 });
 
 test("parseLiveEvent rejects other or malformed events", () => {
@@ -325,7 +325,7 @@ test("a slow status fetch that resolves live after the session ended: join refus
   await asked.promise;
   deliverLiveEvent(liveRoomsOf(io)!, endEvent("s1"));
   gate.resolve();
-  assert.deepEqual(await err, { message: "Buổi live đã kết thúc" });
+  assert.deepEqual(await err, { message: "Buổi live đã kết thúc", code: "socket.liveEnded" });
   await sleep(30);
   assert.equal((await io.in("live:s1").fetchSockets()).length, 0);
   assert.deepEqual(history, []);
@@ -347,7 +347,7 @@ test("a session that ends while history loads: join refused, socket not in the r
   await asked.promise;
   deliverLiveEvent(liveRoomsOf(io)!, endEvent("s1"));
   gate.resolve();
-  assert.deepEqual(await err, { message: "Buổi live đã kết thúc" });
+  assert.deepEqual(await err, { message: "Buổi live đã kết thúc", code: "socket.liveEnded" });
   await sleep(30);
   assert.equal((await io.in("live:s1").fetchSockets()).length, 0);
   assert.deepEqual(history, []);
