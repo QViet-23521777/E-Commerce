@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
+import { NextIntlClientProvider } from "next-intl";
+import { getLocale } from "next-intl/server";
 import CustomerServices from "@/components/CustomerServices";
 
 const inter = Inter({
@@ -14,13 +16,14 @@ export const metadata: Metadata = {
   description: "Premium marketplace for modern organic living.",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const locale = await getLocale();
   return (
-    <html lang="en">
+    <html lang={locale}>
       <head>
         <link
           rel="stylesheet"
@@ -34,7 +37,9 @@ export default function RootLayout({
         suppressHydrationWarning
         className={`${inter.variable} ${inter.className} antialiased bg-background text-on-surface`}
       >
-        <CustomerServices>{children}</CustomerServices>
+        <NextIntlClientProvider>
+          <CustomerServices>{children}</CustomerServices>
+        </NextIntlClientProvider>
       </body>
     </html>
   );
