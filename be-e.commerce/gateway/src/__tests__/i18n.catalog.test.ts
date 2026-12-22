@@ -48,3 +48,26 @@ test("translator builds from the catalog and keeps the original keys", () => {
   const keys = new Set(CATALOG.map((e) => e.key));
   for (const k of LEGACY_KEYS) assert.ok(keys.has(k), k);
 });
+
+test("user catalog: Vietnamese original goes to English, English original to Vietnamese", () => {
+  const translate = createTranslator(CATALOG);
+  assert.deepEqual(translate("Email đã được dùng cho tài khoản khác", "en"), {
+    text: "This email is already used by another account",
+    key: "user.emailExists",
+  });
+  assert.deepEqual(translate("User logged in successfully", "vi"), {
+    text: "Đăng nhập thành công",
+    key: "user.loggedIn",
+  });
+  // A bare error code from userServices becomes a sentence and keeps its key.
+  assert.deepEqual(translate("OTP_EXPIRED", "vi"), { text: "Mã xác minh đã hết hạn", key: "user.otpExpired" });
+  assert.equal(translate("Unauthorized", "vi").key, "common.unauthorized");
+});
+
+test("a template with a variable keeps the value (no userServices sentence has one yet)", () => {
+  const translate = createTranslator([
+    ...CATALOG,
+    { key: "test.rolesMissing", en: "Role {role} is missing", vi: "Thiếu vai trò {role}" },
+  ]);
+  assert.deepEqual(translate("Role seller is missing", "vi"), { text: "Thiếu vai trò seller", key: "test.rolesMissing" });
+});
