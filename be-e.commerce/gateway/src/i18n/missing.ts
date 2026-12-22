@@ -9,6 +9,9 @@ const LITERAL =
 export function extractMessages(source: string): string[] {
   const out: string[] = [];
   for (const m of source.matchAll(LITERAL)) {
+    const lineStart = source.lastIndexOf("\n", (m.index ?? 0) - 1) + 1;
+    const lineEnd = source.indexOf("\n", m.index ?? 0);
+    if (source.slice(lineStart, lineEnd === -1 ? undefined : lineEnd).includes("// i18n-ignore")) continue;
     const text = m[1] ?? m[2] ?? m[3] ?? "";
     if (text) out.push(text);
   }
@@ -29,6 +32,11 @@ export function findMissing(
     }
   }
   return out;
+}
+
+export function filterByPrefix<T extends { path: string }>(rows: T[], prefixes: string[]): T[] {
+  if (prefixes.length === 0) return rows;
+  return rows.filter((r) => prefixes.some((p) => r.path.startsWith(p)));
 }
 
 const SKIP_DIRS = new Set(["__tests__", "dist", "node_modules", "scripts", "i18n"]);
@@ -71,7 +79,11 @@ function main(): void {
     path: path.relative(backendRoot, p).split(path.sep).join("/"),
     source: fs.readFileSync(p, "utf8"),
   }));
-  const missing = findMissing(files, has);
+  const only: string[] = [];
+  process.argv.forEach((a, i, all) => {
+    if (a === "--only" && all[i + 1]) only.push(all[i + 1]);
+  });
+  const missing = filterByPrefix(findMissing(files, has), only);
 
   for (const { path: p, text } of missing) console.log(`${p}: ${text}`);
   console.log(`Total missing: ${missing.length}`);

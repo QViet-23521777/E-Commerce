@@ -71,3 +71,10 @@ test("real CATALOG translates known gateway messages", () => {
   assert.equal(tr("Authentication failed", "vi").text, "Xác thực không thành công");
   assert.equal(tr("Xác thực không thành công", "en").text, "Authentication failed");
 });
+
+test("a placeholder repeated inside one pattern must match the same text", () => {
+  const entries: CatalogEntry[] = [{ key: "t.dup", vi: "{a} và {a}", en: "{a} and {a}" }];
+  const tr = createTranslator(entries);
+  assert.deepEqual(tr("x và x", "en"), { text: "x and x", key: "t.dup" });
+  assert.deepEqual(tr("x và y", "en"), { text: "x và y" });
+});

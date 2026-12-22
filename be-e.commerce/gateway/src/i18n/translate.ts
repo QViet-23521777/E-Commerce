@@ -29,8 +29,12 @@ function toPattern(source: string, entry: CatalogEntry): Pattern | null {
   if (!/\{[A-Za-z_$][\w$]*\}/.test(source)) return null;
   let out = "";
   let last = 0;
+  const seen = new Set<string>();
   for (const m of source.matchAll(PLACEHOLDER)) {
-    out += escapeRegex(source.slice(last, m.index)) + `(?<${m[1]}>.+?)`;
+    // A name may repeat in one pattern; later uses must match the first capture.
+    const group = seen.has(m[1]) ? `\\k<${m[1]}>` : `(?<${m[1]}>.+?)`;
+    seen.add(m[1]);
+    out += escapeRegex(source.slice(last, m.index)) + group;
     last = (m.index ?? 0) + m[0].length;
   }
   out += escapeRegex(source.slice(last));
