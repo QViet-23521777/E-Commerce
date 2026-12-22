@@ -48,7 +48,7 @@ interface PointsResponse {
  */
 export async function fetchWallet(): Promise<Wallet> {
   // No trailing slash — the gateway 404s on `/api/wallets/`.
-  const res = await apiRequest<WalletResponse>("/api/wallets", { method: "GET" });
+  const res = await apiRequest<WalletResponse>("/api/wallets", { method: "GET" }); // i18n-ignore HTTP method
   return res.data;
 }
 
@@ -62,7 +62,7 @@ export async function adminCreditWallet(
   amount: number,
 ): Promise<Wallet> {
   const res = await apiRequest<WalletResponse>("/api/admin/wallets/credit", {
-    method: "POST",
+    method: "POST", // i18n-ignore HTTP method
     body: { userId, amount },
   });
   return res.data;
@@ -74,7 +74,7 @@ export async function adminCreditWallet(
  */
 export async function fetchPoints(): Promise<PointsSummary> {
   const res = await apiRequest<PointsResponse>("/api/wallets/points", {
-    method: "GET",
+    method: "GET", // i18n-ignore HTTP method
   });
   return res.data;
 }
@@ -86,7 +86,7 @@ export async function fetchPoints(): Promise<PointsSummary> {
  */
 export async function redeemPoints(points: number): Promise<Wallet> {
   const res = await apiRequest<WalletResponse>("/api/wallets/points/redeem", {
-    method: "POST",
+    method: "POST", // i18n-ignore HTTP method
     body: { points },
   });
   return res.data;
@@ -98,7 +98,7 @@ export async function redeemPoints(points: number): Promise<Wallet> {
  */
 export async function withdrawWallet(amount: number): Promise<Wallet> {
   const res = await apiRequest<WalletResponse>("/api/wallets/withdraw", {
-    method: "POST",
+    method: "POST", // i18n-ignore HTTP method
     body: { amount },
   });
   return res.data;

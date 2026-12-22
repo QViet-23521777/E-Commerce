@@ -38,6 +38,15 @@ const DONE_FILES: string[] = [
   "lib/wishlist.ts",
   "lib/recommendations.ts",
   "lib/support.ts",
+  // Task 6: cart, checkout, order confirmation
+  "app/(storefront)/cart/page.tsx",
+  "app/(storefront)/checkout/page.tsx",
+  "app/(storefront)/order-confirmation/page.tsx",
+  "components/map/PinPicker.tsx",
+  "lib/cart.ts",
+  "lib/payments.ts",
+  "lib/promotions.ts",
+  "lib/wallet.ts",
 ];
 
 const EXCLUDED_ATTRS = new Set([

@@ -33,6 +33,7 @@ import ProductRail from "@/components/ProductRail";
 import { addToCart } from "@/lib/cart";
 import { openChatWith } from "@/lib/chat";
 import { useFormat } from "@/lib/useFormat";
+import { FREE_SHIPPING_FROM } from "@/lib/formatCore";
 import { translateOr } from "@/lib/i18nKeys";
 import { isLoggedIn } from "@/lib/auth";
 import {
@@ -40,9 +41,6 @@ import {
   addToWishlist,
   removeFromWishlist,
 } from "@/lib/wishlist";
-
-// Matches the free-shipping threshold used across the storefront.
-const FREE_SHIPPING_FROM = 500000;
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 

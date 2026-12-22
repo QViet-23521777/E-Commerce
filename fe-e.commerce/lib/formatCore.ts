@@ -1,6 +1,9 @@
 // Locale-aware formatting with no imports, so node --test can load it directly.
 export type Locale = "vi-VN" | "en-US";
 
+// Orders of at least this much (VND) ship free.
+export const FREE_SHIPPING_FROM = 500_000;
+
 const TIME_ZONE = "Asia/Ho_Chi_Minh";
 
 type DateInput = string | number | Date;

@@ -4,8 +4,10 @@
 import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useState } from "react";
 import L from "leaflet";
+import { useTranslations } from "next-intl";
 import { MapContainer, Marker, TileLayer, useMap } from "react-leaflet";
 import { LocateFixed, Loader2 } from "lucide-react";
+import { useFormat } from "@/lib/useFormat";
 import { defaultPinCenter, type LatLng } from "@/lib/geo";
 
 export interface Pin {
@@ -17,7 +19,7 @@ const STORAGE_KEY = "ship_pin";
 
 const PIN_ICON = L.divIcon({
   className: "",
-  html: `<div style="width:26px;height:26px;border-radius:9999px 9999px 9999px 0;transform:rotate(-45deg);background:#1240e0;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45)"></div>`,
+  html: `<div style="width:26px;height:26px;border-radius:9999px 9999px 9999px 0;transform:rotate(-45deg);background:#1240e0;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45)"></div>`, // i18n-ignore marker html
   iconSize: [26, 26],
   iconAnchor: [13, 26],
 });
@@ -63,6 +65,8 @@ export default function PinPicker({
   onChange: (pin: Pin) => void;
   city?: string;
 }) {
+  const t = useTranslations("map");
+  const { number } = useFormat();
   const [saved] = useState<LatLng | null>(() => readSaved());
   const fallback = defaultPinCenter(city);
   const [fallbackLat, fallbackLng] = fallback;
@@ -72,7 +76,8 @@ export default function PinPicker({
   );
   const at: LatLng = value ? [value.lat, value.lng] : start;
   const [locating, setLocating] = useState(false);
-  const [geoError, setGeoError] = useState("");
+  // Stored as a code and translated at render so a language switch updates it.
+  const [geoError, setGeoError] = useState<"unsupported" | "failed" | null>(null);
 
   const commit = (lat: number, lng: number) => {
     const pin = { lat, lng };
@@ -97,9 +102,9 @@ export default function PinPicker({
   );
 
   const locateMe = () => {
-    setGeoError("");
+    setGeoError(null);
     if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setGeoError("Trình duyệt không hỗ trợ định vị.");
+      setGeoError("unsupported");
       return;
     }
     setLocating(true);
@@ -110,7 +115,7 @@ export default function PinPicker({
       },
       () => {
         setLocating(false);
-        setGeoError("Không lấy được vị trí hiện tại.");
+        setGeoError("failed");
       },
       { enableHighAccuracy: true, timeout: 10_000 },
     );
@@ -122,7 +127,7 @@ export default function PinPicker({
         <MapContainer center={at} zoom={13} scrollWheelZoom={false} className="h-full w-full">
           <TileLayer
             url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-            attribution="© OpenStreetMap contributors"
+            attribution={t("attribution")}
           />
           <Recenter at={at} />
           <Marker position={at} icon={PIN_ICON} draggable eventHandlers={handlers} />
@@ -140,15 +145,18 @@ export default function PinPicker({
           ) : (
             <LocateFixed className="w-4 h-4" />
           )}
-          Dùng vị trí hiện tại
+          {t("useMyLocation")}
         </button>
         <span className="text-xs text-on-surface-variant">
           {value
-            ? `Đã ghim: ${value.lat.toFixed(5)}, ${value.lng.toFixed(5)}`
-            : "Kéo ghim đến vị trí giao hàng."}
+            ? t("pinned", {
+                lat: number(value.lat, { minFractionDigits: 5, maxFractionDigits: 5 }),
+                lng: number(value.lng, { minFractionDigits: 5, maxFractionDigits: 5 }),
+              })
+            : t("dragHint")}
         </span>
       </div>
-      {geoError && <p className="mt-1 text-xs text-error">{geoError}</p>}
+      {geoError && <p className="mt-1 text-xs text-error">{t(geoError === "unsupported" ? "geoUnsupported" : "geoFailed")}</p>}
     </div>
   );
 }

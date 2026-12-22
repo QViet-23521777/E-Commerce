@@ -2,6 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import ProductLineItem from "@/components/ProductLineItem";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
@@ -18,7 +19,9 @@ import {
   Loader2,
   AlertCircle,
 } from "lucide-react";
-import { formatVND, fetchShopByProduct } from "@/lib/products";
+import { fetchShopByProduct } from "@/lib/products";
+import { useFormat } from "@/lib/useFormat";
+import { FREE_SHIPPING_FROM } from "@/lib/formatCore";
 import {
   useCart,
   cartSubtotal,
@@ -36,26 +39,25 @@ import { flushActivities } from "@/lib/activity";
 import { PinPicker, type Pin } from "@/components/map";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
-const SHIPPING_THRESHOLD = 500000;
 const SHIPPING_FEE = 25000;
 
 type Step = 0 | 1 | 2 | 3;
 type PayMethod = "wallet" | "momo";
 
 const STEPS = [
-  { label: "Cart", icon: ShoppingBag },
-  { label: "Delivery", icon: Truck },
-  { label: "Payment", icon: WalletIcon },
-  { label: "Confirm", icon: CheckCircle2 },
-];
+  { id: "cart", icon: ShoppingBag },
+  { id: "delivery", icon: Truck },
+  { id: "payment", icon: WalletIcon },
+  { id: "confirm", icon: CheckCircle2 },
+] as const;
 
 const DELIVERY_FIELDS = [
-  { key: "fn", label: "First Name", span: 1 },
-  { key: "ln", label: "Last Name", span: 1 },
-  { key: "phone", label: "Phone Number", span: 2 },
-  { key: "line1", label: "Street Address", span: 2 },
-  { key: "city", label: "City", span: 1 },
-  { key: "zip", label: "ZIP / Postal Code", span: 1 },
+  { key: "fn", label: "firstName", span: 1 },
+  { key: "ln", label: "lastName", span: 1 },
+  { key: "phone", label: "phone", span: 2 },
+  { key: "line1", label: "street", span: 2 },
+  { key: "city", label: "city", span: 1 },
+  { key: "zip", label: "zip", span: 1 },
 ] as const;
 
 export default function CheckoutPage() {
@@ -67,7 +69,12 @@ export default function CheckoutPage() {
   );
 }
 
+// Raw code or backend message; translated at render so a language switch updates it.
+type OrderError = { code: "insufficientWallet" | "paymentFailed" } | { message: string };
+
 function CheckoutContent() {
+  const t = useTranslations("checkout");
+  const { price: formatVND } = useFormat();
   const router = useRouter();
   const voucherParam = useSearchParams().get("voucher");
   const items = useCart();
@@ -99,7 +106,7 @@ function CheckoutContent() {
   const [wallet, setWallet] = useState<Wallet | null>(null);
 
   const [placing, setPlacing] = useState(false);
-  const [orderError, setOrderError] = useState("");
+  const [orderError, setOrderError] = useState<OrderError | null>(null);
 
   const subtotal = useMemo(() => cartSubtotal(items), [items]);
   const promoItems = useMemo(
@@ -137,7 +144,7 @@ function CheckoutContent() {
   const discount = validation?.discountAmount ?? 0;
   const afterDiscount = Math.max(0, subtotal - discount);
   const expressFee = shipping === "express" ? 40000 : 0;
-  const baseShipping = afterDiscount >= SHIPPING_THRESHOLD ? 0 : SHIPPING_FEE;
+  const baseShipping = afterDiscount >= FREE_SHIPPING_FROM ? 0 : SHIPPING_FEE;
   const shippingFee = baseShipping + expressFee;
   const total = afterDiscount + shippingFee;
 
@@ -145,7 +152,7 @@ function CheckoutContent() {
     payMethod === "wallet" && wallet !== null && wallet.balance < total;
 
   const placeOrder = useCallback(async () => {
-    setOrderError("");
+    setOrderError(null);
     if (!isLoggedIn()) {
       router.push("/login?from=/checkout");
       return;
@@ -164,7 +171,7 @@ function CheckoutContent() {
         }
       }
 
-      const orderInfo = `MiniSupermarket order · ${items.length} item${items.length > 1 ? "s" : ""}`;
+      const orderInfo = `MiniSupermarket order · ${items.length} item${items.length > 1 ? "s" : ""}`; // i18n-ignore order payload sent to the API
       const snapshotBase = {
         items: items as CartItem[],
         subtotal,
@@ -250,9 +257,9 @@ function CheckoutContent() {
     } catch (err) {
       const e = err as { status?: number; message?: string };
       if (e.status === 402) {
-        setOrderError("Insufficient wallet balance. Top up your wallet or use MoMo.");
+        setOrderError({ code: "insufficientWallet" });
       } else {
-        setOrderError(e.message || "Payment failed. Please try again.");
+        setOrderError(e.message ? { message: e.message } : { code: "paymentFailed" });
       }
       setPlacing(false);
     }
@@ -266,15 +273,15 @@ function CheckoutContent() {
             <div className="w-20 h-20 border-2 border-deep-navy rounded-2xl flex items-center justify-center mx-auto mb-6 bg-surface-container">
               <ShoppingBag className="w-9 h-9 text-on-surface-variant" />
             </div>
-            <h1 className="text-headline-md text-deep-navy mb-2">Nothing to check out</h1>
+            <h1 className="text-headline-md text-deep-navy mb-2">{t("emptyTitle")}</h1>
             <p className="text-sm text-on-surface-variant mb-8">
-              Your cart is empty. Add a few items first.
+              {t("emptyBody")}
             </p>
             <Link
               href="/search"
               className="inline-flex items-center gap-2 bg-primary-container text-deep-navy text-label-caps font-bold px-8 py-3.5 rounded-xl border-2 border-transparent hover:border-deep-navy transition-colors active:scale-[0.97]"
             >
-              Browse Collections
+              {t("browse")}
             </Link>
           </div>
         </main>
@@ -287,8 +294,8 @@ function CheckoutContent() {
       <div className="max-w-[1280px] mx-auto px-4 sm:px-10 py-12">
         {/* Header */}
         <div className="mb-8">
-          <p className="text-label-caps text-primary mb-1">Secure Checkout</p>
-          <h1 className="text-display-lg-mobile text-on-surface">Checkout</h1>
+          <p className="text-label-caps text-primary mb-1">{t("eyebrow")}</p>
+          <h1 className="text-display-lg-mobile text-on-surface">{t("title")}</h1>
         </div>
 
         {/* Step Progress */}
@@ -298,7 +305,7 @@ function CheckoutContent() {
             const active = i === step;
             const Icon = s.icon;
             return (
-              <div key={s.label} className="flex items-center flex-1">
+              <div key={s.id} className="flex items-center flex-1">
                 <div className="flex items-center gap-2 shrink-0">
                   <div
                     className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-all duration-300 ${
@@ -316,7 +323,7 @@ function CheckoutContent() {
                       active ? "text-on-surface" : done ? "text-on-surface-variant" : "text-outline"
                     }`}
                   >
-                    {s.label}
+                    {t(`steps.${s.id}`)}
                   </span>
                 </div>
                 {i < STEPS.length - 1 && (
@@ -343,7 +350,7 @@ function CheckoutContent() {
                   exit={{ opacity: 0, x: 16, transition: { duration: 0.2 } }}
                 >
                   <h2 className="font-semibold text-on-surface mb-4 flex items-center gap-2">
-                    <ShoppingBag className="w-5 h-5" /> Your Cart ({items.length} items)
+                    <ShoppingBag className="w-5 h-5" /> {t("cartTitle", { count: items.length })}
                   </h2>
                   <div className="space-y-3">
                     {items.map((item) => (
@@ -361,7 +368,7 @@ function CheckoutContent() {
                             {item.variant && (
                               <p className="text-sm text-on-surface-variant">{item.variant}</p>
                             )}
-                            <p className="text-sm text-on-surface-variant mt-1">Qty: {item.qty}</p>
+                            <p className="text-sm text-on-surface-variant mt-1">{t("qtyColon", { qty: item.qty })}</p>
                           </>
                         }
                         aside={
@@ -373,15 +380,18 @@ function CheckoutContent() {
                   {validation && (
                     <div className="mt-4 flex items-center gap-2 text-sm text-primary border-2 border-primary/20 bg-primary/5 rounded-xl px-4 py-3">
                       <Tag className="w-4 h-4" />
-                      Coupon <strong>{validation.promotion.code}</strong> applied — you save{" "}
-                      {formatVND(validation.discountAmount)}.
+                      {t.rich("couponApplied", {
+                        code: validation.promotion.code,
+                        amount: formatVND(validation.discountAmount),
+                        strong: (chunks) => <strong>{chunks}</strong>,
+                      })}
                     </div>
                   )}
                   <Link
                     href="/cart"
                     className="inline-flex items-center gap-1.5 text-sm text-on-surface-variant hover:text-on-surface mt-4 transition-colors"
                   >
-                    <ChevronLeft className="w-4 h-4" /> Edit cart / coupon
+                    <ChevronLeft className="w-4 h-4" /> {t("editCart")}
                   </Link>
                 </motion.div>
               )}
@@ -395,13 +405,13 @@ function CheckoutContent() {
                   exit={{ opacity: 0, x: 16, transition: { duration: 0.2 } }}
                 >
                   <h2 className="font-semibold text-on-surface mb-5 flex items-center gap-2">
-                    <Truck className="w-5 h-5" /> Delivery Details
+                    <Truck className="w-5 h-5" /> {t("deliveryTitle")}
                   </h2>
                   <div className="grid grid-cols-2 gap-4 mb-6">
                     {DELIVERY_FIELDS.map(({ key, label, span }) => (
                       <div key={key} className={span === 2 ? "col-span-2" : ""}>
                         <label className="block text-xs font-semibold uppercase tracking-wider text-on-surface-variant mb-1.5">
-                          {label}
+                          {t(`fields.${label}`)}
                           {key !== "zip" && <span className="text-error"> *</span>}
                         </label>
                         <input
@@ -417,22 +427,22 @@ function CheckoutContent() {
                   </div>
                   {!deliveryComplete && (
                     <p className="text-xs text-on-surface-variant mb-6 -mt-3">
-                      Fill in all required fields to continue.
+                      {t("fillRequired")}
                     </p>
                   )}
 
                   <div className="mb-6">
                     <p className="block text-xs font-semibold uppercase tracking-wider text-on-surface-variant mb-1.5">
-                      Ghim vị trí giao hàng (không bắt buộc)
+                      {t("pinLabel")}
                     </p>
                     <PinPicker value={pin} onChange={setPin} city={delivery.city} />
                   </div>
 
-                  <h3 className="font-semibold text-on-surface mb-3">Shipping Method</h3>
+                  <h3 className="font-semibold text-on-surface mb-3">{t("shippingMethod")}</h3>
                   <div className="space-y-2">
                     {[
-                      { id: "standard" as const, label: "Standard Shipping", sub: "5–7 business days", price: baseShipping === 0 ? "Free" : formatVND(SHIPPING_FEE) },
-                      { id: "express" as const, label: "Express Shipping", sub: "1–2 business days", price: `+${formatVND(40000)}` },
+                      { id: "standard" as const, label: t("standardLabel"), sub: t("standardSub"), price: baseShipping === 0 ? t("free") : formatVND(SHIPPING_FEE) },
+                      { id: "express" as const, label: t("expressLabel"), sub: t("expressSub"), price: `+${formatVND(40000)}` },
                     ].map((opt) => (
                       <label
                         key={opt.id}
@@ -467,15 +477,15 @@ function CheckoutContent() {
                   exit={{ opacity: 0, x: 16, transition: { duration: 0.2 } }}
                 >
                   <h2 className="font-semibold text-on-surface mb-5 flex items-center gap-2">
-                    <WalletIcon className="w-5 h-5" /> Payment Method
+                    <WalletIcon className="w-5 h-5" /> {t("paymentTitle")}
                   </h2>
 
                   {/* Payment Tabs: Wallet + MoMo */}
                   <div className="flex border-2 border-deep-navy rounded-xl overflow-hidden mb-5">
                     {(
                       [
-                        { id: "wallet", label: "Wallet" },
-                        { id: "momo", label: "MoMo" },
+                        { id: "wallet", label: t("wallet") },
+                        { id: "momo", label: t("momo") },
                       ] as { id: PayMethod; label: string }[]
                     ).map((m) => (
                       <button
@@ -502,7 +512,7 @@ function CheckoutContent() {
                         <div className="flex items-center justify-between">
                           <div>
                             <p className="text-[10px] font-bold uppercase tracking-widest text-primary-container/80">
-                              Wallet Balance
+                              {t("walletBalance")}
                             </p>
                             <p className="text-2xl font-bold mt-1">
                               {wallet ? formatVND(wallet.balance) : "—"}
@@ -516,13 +526,17 @@ function CheckoutContent() {
                           <div className="mt-4 flex items-center gap-2 text-sm bg-error/20 text-error-container rounded-lg px-3 py-2">
                             <AlertCircle className="w-4 h-4 shrink-0" />
                             <span>
-                              Not enough balance for {formatVND(total)}.{" "}
-                              <Link href="/profile" className="underline font-semibold">Top up</Link>.
+                              {t.rich("notEnough", {
+                                amount: formatVND(total),
+                                link: (chunks) => (
+                                  <Link href="/profile" className="underline font-semibold">{chunks}</Link>
+                                ),
+                              })}
                             </span>
                           </div>
                         ) : (
                           <p className="mt-3 text-xs text-primary-container/70">
-                            {formatVND(total)} will be deducted instantly on order.
+                            {t("deductedInstantly", { amount: formatVND(total) })}
                           </p>
                         )}
                       </motion.div>
@@ -537,10 +551,9 @@ function CheckoutContent() {
                         <div className="w-14 h-14 rounded-2xl flex items-center justify-center" style={{ backgroundColor: "#a50064" }}>
                           <Smartphone className="w-7 h-7 text-white" />
                         </div>
-                        <p className="font-semibold text-on-surface">Pay with MoMo</p>
+                        <p className="font-semibold text-on-surface">{t("payWithMomo")}</p>
                         <p className="text-sm text-on-surface-variant text-center max-w-xs">
-                          You&apos;ll be taken to MoMo to authorize {formatVND(total)}. Your order
-                          stays pending until payment is confirmed.
+                          {t("momoNote", { amount: formatVND(total) })}
                         </p>
                       </motion.div>
                     )}
@@ -548,7 +561,7 @@ function CheckoutContent() {
 
                   <div className="flex items-center gap-2 mt-4 text-xs text-on-surface-variant">
                     <Lock className="w-3 h-3 shrink-0" />
-                    <span>Payments are processed securely. We never store card details.</span>
+                    <span>{t("secureNote")}</span>
                   </div>
                 </motion.div>
               )}
@@ -561,22 +574,23 @@ function CheckoutContent() {
                   animate={{ opacity: 1, x: 0, transition: { duration: 0.3, ease: EASE } }}
                   exit={{ opacity: 0, x: 16, transition: { duration: 0.2 } }}
                 >
-                  <h2 className="font-semibold text-on-surface mb-5">Review & Confirm</h2>
+                  <h2 className="font-semibold text-on-surface mb-5">{t("reviewTitle")}</h2>
                   <div className="space-y-3">
                     {[
-                      { label: "Items", content: items.map((i) => `${i.name} ×${i.qty}`).join(", ") },
+                      { id: "items", label: t("reviewItems"), content: items.map((i) => `${i.name} ×${i.qty}`).join(", ") },
                       {
-                        label: "Shipping Method",
+                        id: "shipping",
+                        label: t("reviewShipping"),
                         content:
                           shipping === "standard"
-                            ? `Standard (5–7 days) — ${baseShipping === 0 ? "Free" : formatVND(SHIPPING_FEE)}`
-                            : `Express (1–2 days) — ${formatVND(SHIPPING_FEE + 40000)}`,
+                            ? t("standardSummary", { price: baseShipping === 0 ? t("free") : formatVND(SHIPPING_FEE) })
+                            : t("expressSummary", { price: formatVND(SHIPPING_FEE + 40000) }),
                       },
-                      { label: "Payment", content: payMethod === "wallet" ? "MiniSupermarket Wallet" : "MoMo e-wallet" },
-                      ...(validation ? [{ label: "Coupon", content: `${validation.promotion.code} (−${formatVND(discount)})` }] : []),
-                      { label: "Order Total", content: formatVND(total) },
-                    ].map(({ label, content }) => (
-                      <div key={label} className="border-2 border-deep-navy rounded-xl p-4 bg-surface-container-lowest">
+                      { id: "payment", label: t("reviewPayment"), content: payMethod === "wallet" ? t("payWallet") : t("payMomo") },
+                      ...(validation ? [{ id: "coupon", label: t("reviewCoupon"), content: `${validation.promotion.code} (−${formatVND(discount)})` }] : []),
+                      { id: "total", label: t("orderTotal"), content: formatVND(total) },
+                    ].map(({ id, label, content }) => (
+                      <div key={id} className="border-2 border-deep-navy rounded-xl p-4 bg-surface-container-lowest">
                         <p className="text-label-caps text-on-surface-variant mb-1">{label}</p>
                         <p className="text-sm text-on-surface font-medium">{content}</p>
                       </div>
@@ -584,7 +598,8 @@ function CheckoutContent() {
                   </div>
                   {orderError && (
                     <div className="mt-4 flex items-center gap-2 text-sm text-error border-2 border-error/30 bg-error/5 rounded-xl px-4 py-3">
-                      <AlertCircle className="w-4 h-4 shrink-0" /> {orderError}
+                      <AlertCircle className="w-4 h-4 shrink-0" />{" "}
+                      {"message" in orderError ? orderError.message : t(orderError.code)}
                     </div>
                   )}
                 </motion.div>
@@ -598,14 +613,14 @@ function CheckoutContent() {
                   onClick={() => setStep((s) => (s - 1) as Step)}
                   className="flex items-center gap-2 border-2 border-deep-navy text-on-surface px-5 py-2.5 rounded-lg text-button"
                 >
-                  <ChevronLeft className="w-4 h-4" /> Back
+                  <ChevronLeft className="w-4 h-4" /> {t("back")}
                 </button>
               ) : (
                 <Link
                   href="/cart"
                   className="flex items-center gap-2 text-sm text-on-surface-variant hover:text-on-surface transition-colors duration-150"
                 >
-                  <ChevronLeft className="w-4 h-4" /> Back to Cart
+                  <ChevronLeft className="w-4 h-4" /> {t("backToCart")}
                 </Link>
               )}
 
@@ -615,7 +630,7 @@ function CheckoutContent() {
                   disabled={step === 1 && !deliveryComplete}
                   className="flex items-center gap-2 bg-deep-navy text-primary-container px-6 py-2.5 rounded-lg text-button disabled:opacity-50"
                 >
-                  Continue <ChevronRight className="w-4 h-4" />
+                  {t("continue")} <ChevronRight className="w-4 h-4" />
                 </button>
               ) : (
                 <button
@@ -625,11 +640,11 @@ function CheckoutContent() {
                 >
                   {placing ? (
                     <>
-                      <Loader2 className="w-4 h-4 animate-spin" /> Processing…
+                      <Loader2 className="w-4 h-4 animate-spin" /> {t("processing")}
                     </>
                   ) : (
                     <>
-                      Place Order <CheckCircle2 className="w-4 h-4" />
+                      {t("placeOrder")} <CheckCircle2 className="w-4 h-4" />
                     </>
                   )}
                 </button>
@@ -643,7 +658,7 @@ function CheckoutContent() {
             animate={{ opacity: 1, y: 0, transition: { duration: 0.4, ease: EASE, delay: 0.1 } }}
             className="border-2 border-deep-navy rounded-xl p-5 bg-surface-container-lowest h-fit"
           >
-            <h3 className="font-semibold text-on-surface mb-4">Order Summary</h3>
+            <h3 className="font-semibold text-on-surface mb-4">{t("summaryTitle")}</h3>
             <div className="space-y-3 mb-4">
               {items.map((item) => (
                 <ProductLineItem
@@ -654,7 +669,7 @@ function CheckoutContent() {
                   image={item.image}
                   thumbClassName="w-12 h-12 rounded-lg border border-outline-variant"
                   nameClassName="block text-xs font-semibold text-on-surface truncate"
-                  details={<p className="text-xs text-on-surface-variant">Qty {item.qty}</p>}
+                  details={<p className="text-xs text-on-surface-variant">{t("qty", { qty: item.qty })}</p>}
                   aside={
                     <p className="text-xs font-bold text-on-surface shrink-0">
                       {formatVND(item.price * item.qty)}
@@ -665,21 +680,21 @@ function CheckoutContent() {
             </div>
             <div className="border-t border-outline-variant pt-3 space-y-2 text-sm">
               <div className="flex justify-between text-on-surface-variant">
-                <span>Subtotal</span>
+                <span>{t("subtotal")}</span>
                 <span>{formatVND(subtotal)}</span>
               </div>
               {discount > 0 && (
                 <div className="flex justify-between text-primary">
-                  <span>Discount {validation ? `(${validation.promotion.code})` : ""}</span>
+                  <span>{t("discount")} {validation ? `(${validation.promotion.code})` : ""}</span>
                   <span>-{formatVND(discount)}</span>
                 </div>
               )}
               <div className="flex justify-between text-on-surface-variant">
-                <span>Shipping</span>
-                <span>{shippingFee === 0 ? "Free" : formatVND(shippingFee)}</span>
+                <span>{t("shipping")}</span>
+                <span>{shippingFee === 0 ? t("free") : formatVND(shippingFee)}</span>
               </div>
               <div className="flex justify-between font-bold text-on-surface border-t border-outline-variant pt-2">
-                <span>Total</span>
+                <span>{t("total")}</span>
                 <span>{formatVND(total)}</span>
               </div>
             </div>

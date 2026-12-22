@@ -48,7 +48,7 @@ export async function fetchActivePromotions(): Promise<Promotion[]> {
   try {
     const res = await apiRequest<DataResponse<Promotion[]>>(
       "/api/promotions/active",
-      { method: "GET" },
+      { method: "GET" }, // i18n-ignore HTTP method
     );
     return res.data ?? [];
   } catch {
@@ -63,7 +63,7 @@ export async function lookupPromotionByCode(
   try {
     const res = await apiRequest<DataResponse<Promotion>>(
       `/api/promotions/code/${encodeURIComponent(code.trim())}`,
-      { method: "GET" },
+      { method: "GET" }, // i18n-ignore HTTP method
     );
     return res.data ?? null;
   } catch {
@@ -82,7 +82,7 @@ export async function validatePromotion(
 ): Promise<PromotionValidation> {
   const res = await apiRequest<DataResponse<PromotionValidation>>(
     "/api/promotions/validate",
-    { method: "POST", body: { code: code.trim(), items } },
+    { method: "POST", body: { code: code.trim(), items } }, // i18n-ignore HTTP method
   );
   return res.data;
 }
@@ -94,7 +94,7 @@ export async function redeemPromotion(
 ): Promise<PromotionValidation> {
   const res = await apiRequest<DataResponse<PromotionValidation>>(
     "/api/promotions/redeem",
-    { method: "POST", body: { code: code.trim(), items } },
+    { method: "POST", body: { code: code.trim(), items } }, // i18n-ignore HTTP method
   );
   return res.data;
 }
@@ -125,7 +125,7 @@ export interface VoucherInput {
 export async function fetchMyVouchers(): Promise<Promotion[]> {
   const res = await apiRequest<ListResponse<Promotion>>(
     "/api/promotions?limit=100",
-    { method: "GET" },
+    { method: "GET" }, // i18n-ignore HTTP method
   );
   return res.items ?? [];
 }
@@ -133,7 +133,7 @@ export async function fetchMyVouchers(): Promise<Promotion[]> {
 /** Auth required. Create a shop voucher. Throws `{ status, message }`. */
 export async function createVoucher(input: VoucherInput): Promise<Promotion> {
   const res = await apiRequest<DataResponse<Promotion>>("/api/promotions", {
-    method: "POST",
+    method: "POST", // i18n-ignore HTTP method
     body: input,
   });
   return res.data;
@@ -146,7 +146,7 @@ export async function updateVoucher(
 ): Promise<Promotion> {
   const res = await apiRequest<DataResponse<Promotion>>(
     `/api/promotions/${encodeURIComponent(id)}`,
-    { method: "PATCH", body: input },
+    { method: "PATCH", body: input }, // i18n-ignore HTTP method
   );
   return res.data;
 }
@@ -154,6 +154,6 @@ export async function updateVoucher(
 /** Auth required. Delete an owned voucher. */
 export async function deleteVoucher(id: string): Promise<void> {
   await apiRequest(`/api/promotions/${encodeURIComponent(id)}`, {
-    method: "DELETE",
+    method: "DELETE", // i18n-ignore HTTP method
   });
 }

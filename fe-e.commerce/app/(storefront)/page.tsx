@@ -26,6 +26,7 @@ import { fetchHomeRecommendations } from "@/lib/recommendations";
 import { trackActivity } from "@/lib/activity";
 import { getUser } from "@/lib/auth";
 import { useFormat } from "@/lib/useFormat";
+import { FREE_SHIPPING_FROM } from "@/lib/formatCore";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
@@ -53,8 +54,6 @@ const FEATURED_TITLES: Record<(typeof FEATURED_TYPES)[number], ProductTypeKey> =
   Fashion: "fashion",
   Kitchenware: "kitchenware",
 };
-
-const FREE_SHIPPING_FROM = 500_000;
 
 export default function Home() {
   const t = useTranslations("home");

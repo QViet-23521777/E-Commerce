@@ -91,7 +91,7 @@ export interface CheckoutInput {
 export async function walletCheckout(input: CheckoutInput): Promise<Payment> {
   const res = await apiRequest<DataResponse<Payment>>(
     "/api/payments/wallet/checkout",
-    { method: "POST", body: input },
+    { method: "POST", body: input }, // i18n-ignore HTTP method
   );
   return res.data;
 }
@@ -100,7 +100,7 @@ export async function walletCheckout(input: CheckoutInput): Promise<Payment> {
 export async function createMomoPayment(input: CheckoutInput): Promise<Payment> {
   const res = await apiRequest<DataResponse<Payment>>(
     "/api/payments/momo/create",
-    { method: "POST", body: input },
+    { method: "POST", body: input }, // i18n-ignore HTTP method
   );
   return res.data;
 }
@@ -118,7 +118,7 @@ export function isMockMomoPayUrl(payUrl?: string | null): boolean {
 
 export async function confirmMockMomoPayment(payment: Payment): Promise<void> {
   await apiRequest("/api/payments/momo/ipn", {
-    method: "POST",
+    method: "POST", // i18n-ignore HTTP method
     body: {
       orderId: payment.orderId,
       requestId: payment.requestId,
@@ -126,7 +126,7 @@ export async function confirmMockMomoPayment(payment: Payment): Promise<void> {
       partnerCode: payment.partnerCode,
       orderInfo: payment.orderInfo,
       resultCode: 0,
-      message: "Successful (mock).",
+      message: "Successful (mock).", // i18n-ignore mock IPN payload sent to the API
       responseTime: Date.now(),
       transId: Date.now(),
     },
@@ -138,7 +138,7 @@ export async function getPaymentStatus(orderId: string): Promise<Payment | null>
   try {
     const res = await apiRequest<DataResponse<Payment>>(
       `/api/payments/${encodeURIComponent(orderId)}`,
-      { method: "GET" },
+      { method: "GET" }, // i18n-ignore HTTP method
     );
     return res.data ?? null;
   } catch {

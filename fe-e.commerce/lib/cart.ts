@@ -104,7 +104,7 @@ async function cartApi<T = unknown>(
   const send = (bearer: string) =>
     fetch(`${API_BASE}${path}`, {
       method,
-      headers: { ...langHeaders(), "Content-Type": "application/json", Authorization: `Bearer ${bearer}` },
+      headers: { ...langHeaders(), "Content-Type": "application/json", Authorization: `Bearer ${bearer}` }, // i18n-ignore auth scheme
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   try {
@@ -130,7 +130,7 @@ let pushPending = false;
 async function doPush() {
   pushPending = false;
   if (!canSync()) return;
-  await cartApi("/api/cart", "PUT", {
+  await cartApi("/api/cart", "PUT", { // i18n-ignore HTTP method
     items: read(),
     couponCode: getAppliedCouponLocal(),
   });
@@ -169,7 +169,7 @@ export async function hydrateCart(): Promise<void> {
   await flushPush();
   const res = await cartApi<{ data?: { items?: CartItem[]; couponCode?: string | null } }>(
     "/api/cart",
-    "GET",
+    "GET", // i18n-ignore HTTP method
   );
   if (!res?.data) return;
   if (typeof window === "undefined") return;
@@ -187,7 +187,7 @@ export async function mergeCartOnLogin(): Promise<void> {
   if (!canSync()) return;
   const res = await cartApi<{ data?: { items?: CartItem[]; couponCode?: string | null } }>(
     "/api/cart/merge",
-    "POST",
+    "POST", // i18n-ignore HTTP method
     { items: read(), couponCode: getAppliedCouponLocal() },
   );
   if (!res?.data || typeof window === "undefined") return;
@@ -259,7 +259,7 @@ export function saveOrderSnapshot(snapshot: OrderSnapshot) {
   // Best-effort server persistence so the snapshot is recoverable on other
   // devices. Fire-and-forget — the local copy already covers this browser.
   if (canSync()) {
-    void cartApi(`/api/cart/orders/${snapshot.orderId}/snapshot`, "POST", snapshot);
+    void cartApi(`/api/cart/orders/${snapshot.orderId}/snapshot`, "POST", snapshot); // i18n-ignore HTTP method
   }
 }
 
@@ -281,7 +281,7 @@ export async function fetchOrderSnapshot(orderId: string): Promise<OrderSnapshot
   if (local) return local;
   const res = await cartApi<{ data?: OrderSnapshot }>(
     `/api/cart/orders/${orderId}/snapshot`,
-    "GET",
+    "GET", // i18n-ignore HTTP method
   );
   return res?.data ?? null;
 }
