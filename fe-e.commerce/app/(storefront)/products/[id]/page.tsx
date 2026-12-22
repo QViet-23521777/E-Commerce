@@ -52,6 +52,7 @@ export default function ProductDetailPage({
   const { id } = use(params);
   const t = useTranslations("product");
   const tCommon = useTranslations("common");
+  const tType = useTranslations("common.productType");
   const { price: formatPrice, number, date: formatDate } = useFormat();
   const router = useRouter();
 
@@ -247,6 +248,8 @@ export default function ProductDetailPage({
   }
 
   const reviewTotal = product.numReviews ?? product.reviews?.length ?? 0;
+  // Built-in types have a label (same keys as the home chips); a shop's own type shows as stored.
+  const typeLabel = product.type ? translateOr(tType, product.type.toLowerCase(), product.type) : "";
   const inStock = stock === null ? true : stock > 0;
   const stockLabel =
     stock === null
@@ -269,7 +272,7 @@ export default function ProductDetailPage({
                   href={`/search?category=${encodeURIComponent(product.type)}`}
                   className="hover:text-deep-navy transition-colors"
                 >
-                  {product.type}
+                  {typeLabel}
                 </Link>
                 <ChevronRight className="w-3 h-3" />
               </>
@@ -315,7 +318,7 @@ export default function ProductDetailPage({
                 )}
                 <h1 className="text-display-lg-mobile text-deep-navy">{product.name}</h1>
                 {product.type && (
-                  <p className="text-xs uppercase tracking-widest text-on-surface-variant">{product.type}</p>
+                  <p className="text-xs uppercase tracking-widest text-on-surface-variant">{typeLabel}</p>
                 )}
                 {typeof product.rating === "number" && product.rating > 0 && (
                   <div className="flex items-center gap-2">
@@ -542,7 +545,7 @@ export default function ProductDetailPage({
               <div className="py-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {activeTab === "specs" ? (
                   <>
-                    <DetailRow label={t("detail.category")} value={product.type ?? "—"} />
+                    <DetailRow label={t("detail.category")} value={typeLabel || "—"} />
                     <DetailRow label={t("detail.rewardPoints")} value={number(product.point ?? 0)} />
                     <DetailRow label={t("detail.sold")} value={t("detail.units", { count: product.numPurchases ?? 0 })} />
                     {product.salePercent && product.salePercent > 0 ? (
