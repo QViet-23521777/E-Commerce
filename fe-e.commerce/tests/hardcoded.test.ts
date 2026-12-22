@@ -29,6 +29,15 @@ const DONE_FILES: string[] = [
   "components/OtpInput.tsx",
   "components/TwoFactorToggle.tsx",
   "components/ChangePasswordSection.tsx",
+  // Task 5: search, product detail, contact
+  "app/(storefront)/search/page.tsx",
+  "app/(storefront)/products/[id]/page.tsx",
+  "app/(storefront)/contact/page.tsx",
+  "lib/products.ts",
+  "lib/reviews.ts",
+  "lib/wishlist.ts",
+  "lib/recommendations.ts",
+  "lib/support.ts",
 ];
 
 const EXCLUDED_ATTRS = new Set([

@@ -76,9 +76,9 @@ export function toUIProduct(p: BackendProduct): UIProduct {
     reviews: p.reviews,
     tag:
       salePct >= 30
-        ? "Sale"
+        ? "Sale" // i18n-ignore tag code, ProductCard translates it
         : (p.numPurchases ?? 0) >= 2000
-          ? "Hot"
+          ? "Hot" // i18n-ignore tag code, ProductCard translates it
           : undefined,
   };
 }
@@ -294,7 +294,7 @@ export async function submitProductReview(
     success: boolean;
     data: { rating: number; numReviews: number };
   }>(`/api/products/${encodeURIComponent(productId)}/reviews`, {
-    method: "POST",
+    method: "POST", // i18n-ignore HTTP method
     body: review,
   });
   return res.data;

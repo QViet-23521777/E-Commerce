@@ -15,13 +15,13 @@ import {
 import { motion, AnimatePresence } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { use, useEffect, useState } from "react";
 import {
   fetchInventoryByName,
   fetchProductById,
   fetchShopByProduct,
   fetchTopByType,
-  formatVND,
   type ShopOfProduct,
   type UIProduct,
 } from "@/lib/products";
@@ -32,12 +32,17 @@ import { reportReview } from "@/lib/reviews";
 import ProductRail from "@/components/ProductRail";
 import { addToCart } from "@/lib/cart";
 import { openChatWith } from "@/lib/chat";
+import { useFormat } from "@/lib/useFormat";
+import { translateOr } from "@/lib/i18nKeys";
 import { isLoggedIn } from "@/lib/auth";
 import {
   fetchWishlist,
   addToWishlist,
   removeFromWishlist,
 } from "@/lib/wishlist";
+
+// Matches the free-shipping threshold used across the storefront.
+const FREE_SHIPPING_FROM = 500000;
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
@@ -47,6 +52,9 @@ export default function ProductDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = use(params);
+  const t = useTranslations("product");
+  const tCommon = useTranslations("common");
+  const { price: formatPrice, number, date: formatDate } = useFormat();
   const router = useRouter();
 
   const [product, setProduct] = useState<UIProduct | null>(null);
@@ -190,7 +198,7 @@ export default function ProductDetailPage({
     if (!sellerId) return;
     openChatWith({
       shopId: sellerId,
-      shopName: shop?.name || "Shop",
+      shopName: shop?.name || t("shopFallback"),
       shopAvatar: shop?.avatar,
       productRef: {
         productId: product.id,
@@ -224,15 +232,15 @@ export default function ProductDetailPage({
       <div className="min-h-screen bg-background flex flex-col">
         <main className="flex-1 flex items-center justify-center px-10 py-24">
           <div className="text-center space-y-3">
-            <p className="text-headline-md font-bold text-deep-navy">Product not found</p>
+            <p className="text-headline-md font-bold text-deep-navy">{t("notFound.title")}</p>
             <p className="text-sm text-on-surface-variant">
-              The product you&apos;re looking for may have been removed.
+              {t("notFound.body")}
             </p>
             <Link
               href="/"
               className="inline-block mt-4 h-11 px-6 bg-primary-container text-deep-navy text-sm font-bold rounded-xl border-2 border-transparent hover:border-deep-navy"
             >
-              Back to home
+              {t("notFound.back")}
             </Link>
           </div>
         </main>
@@ -240,13 +248,14 @@ export default function ProductDetailPage({
     );
   }
 
+  const reviewTotal = product.numReviews ?? product.reviews?.length ?? 0;
   const inStock = stock === null ? true : stock > 0;
   const stockLabel =
     stock === null
-      ? "Stock managed by sellers"
+      ? t("stock.managed")
       : stock > 0
-        ? `${stock} in stock`
-        : "Out of stock";
+        ? t("stock.count", { count: number(stock) })
+        : t("stock.out");
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
@@ -254,7 +263,7 @@ export default function ProductDetailPage({
       <main className="flex-1">
         <div className="border-b border-outline-variant bg-white">
           <div className="max-w-[1280px] mx-auto px-10 py-4 flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-on-surface-variant">
-            <Link href="/" className="hover:text-deep-navy transition-colors">Home</Link>
+            <Link href="/" className="hover:text-deep-navy transition-colors">{t("breadcrumbHome")}</Link>
             <ChevronRight className="w-3 h-3" />
             {product.type && (
               <>
@@ -303,7 +312,7 @@ export default function ProductDetailPage({
               <div className="space-y-3">
                 {product.tag && (
                   <span className="inline-block px-3 py-1 bg-deep-navy text-primary-container text-[10px] font-bold uppercase tracking-widest rounded-lg">
-                    {product.tag}
+                    {translateOr(t, `tag.${product.tag.toLowerCase()}`, product.tag)}
                   </span>
                 )}
                 <h1 className="text-display-lg-mobile text-deep-navy">{product.name}</h1>
@@ -313,25 +322,25 @@ export default function ProductDetailPage({
                 {typeof product.rating === "number" && product.rating > 0 && (
                   <div className="flex items-center gap-2">
                     <StarRow value={product.rating} />
-                    <span className="text-sm font-bold text-deep-navy">{product.rating.toFixed(1)}</span>
+                    <span className="text-sm font-bold text-deep-navy">{number(product.rating, { minFractionDigits: 1, maxFractionDigits: 1 })}</span>
                     <span className="text-sm text-on-surface-variant">
-                      ({product.numReviews ?? product.reviews?.length ?? 0} reviews)
+                      {t("reviewsCount", { count: product.numReviews ?? product.reviews?.length ?? 0 })}
                     </span>
                   </div>
                 )}
                 <div className="flex items-baseline gap-4">
                   <p className="text-3xl font-bold tracking-tight text-deep-navy">
-                    {formatVND(product.price)}
+                    {formatPrice(product.price)}
                   </p>
                   {product.originalPrice && (
                     <p className="text-lg text-on-surface-variant line-through">
-                      {formatVND(product.originalPrice)}
+                      {formatPrice(product.originalPrice)}
                     </p>
                   )}
                 </div>
                 {product.point ? (
                   <p className="text-xs font-semibold text-primary">
-                    Earn {product.point.toLocaleString("vi-VN")} reward points
+                    {t("earnPoints", { points: number(product.point) })}
                   </p>
                 ) : null}
               </div>
@@ -343,7 +352,7 @@ export default function ProductDetailPage({
               )}
 
               <div className="space-y-3">
-                <span className="text-xs font-bold uppercase tracking-widest text-deep-navy">Quantity</span>
+                <span className="text-xs font-bold uppercase tracking-widest text-deep-navy">{t("quantity")}</span>
                 <div className="flex items-center border-2 border-deep-navy rounded-xl overflow-hidden w-fit">
                   <button
                     onClick={() => setQuantity((q) => Math.max(1, q - 1))}
@@ -378,7 +387,7 @@ export default function ProductDetailPage({
                       exit={{ opacity: 0, y: -8 }}
                       transition={{ duration: 0.2, ease: EASE }}
                     >
-                      {!inStock ? "Out of stock" : addedToCart ? "Added ✓" : "Add to Basket"}
+                      {!inStock ? t("outOfStock") : addedToCart ? t("addedCheck") : t("addToBasket")}
                     </motion.span>
                   </AnimatePresence>
                 </button>
@@ -395,9 +404,9 @@ export default function ProductDetailPage({
               <div className="flex items-center gap-3 p-4 bg-surface-container-low border border-outline-variant rounded-xl">
                 <div className={`w-2 h-2 rounded-full shrink-0 ${inStock ? "bg-primary" : "bg-error"}`} />
                 <p className="text-sm text-on-surface-variant">
-                  <span className="font-semibold text-deep-navy">{inStock ? "In stock" : "Unavailable"}</span>
+                  <span className="font-semibold text-deep-navy">{inStock ? t("stock.inStock") : t("stock.unavailable")}</span>
                   {" — "}
-                  {stockLabel}. Free shipping on orders over {formatVND(500000)}.
+                  {stockLabel}. {tCommon("freeShippingFrom", { amount: formatPrice(FREE_SHIPPING_FROM) })}.
                 </p>
               </div>
 
@@ -409,9 +418,9 @@ export default function ProductDetailPage({
                         <Store className="w-5 h-5 text-primary-container" />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Sold by</p>
+                        <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">{t("soldBy")}</p>
                         <p className="text-sm font-bold text-deep-navy truncate capitalize">
-                          {shop?.name || "Shop"}
+                          {shop?.name || t("shopFallback")}
                         </p>
                         {shop?.address && (
                           <p className="flex items-center gap-1 text-xs text-on-surface-variant truncate">
@@ -425,21 +434,21 @@ export default function ProductDetailPage({
                       type="button"
                       onClick={handleChat}
                       disabled={!shopStats?.sellerId}
-                      title={shopStats?.sellerId ? "Chat with this shop" : "Shop unavailable"}
+                      title={shopStats?.sellerId ? t("chatWithShop") : t("shopUnavailable")}
                       className="flex items-center gap-1.5 h-9 px-3 shrink-0 border-2 border-deep-navy text-deep-navy text-xs font-bold rounded-xl hover:bg-primary-container hover:border-primary-container transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:border-deep-navy"
                     >
                       <MessageCircle className="w-3.5 h-3.5" />
-                      Chat
+                      {t("chat")}
                     </button>
                   </div>
                   {shopStats && (
                     <div className="flex items-center gap-5 pt-3 border-t border-outline-variant">
                       <span className="flex items-center gap-1.5 text-xs font-semibold text-deep-navy">
                         <Package className="w-3.5 h-3.5 text-primary" />
-                        {shopStats.productCount} products
+                        {t("productsCount", { count: shopStats.productCount })}
                       </span>
                       <span className="text-xs font-semibold text-deep-navy">
-                        {shopStats.unitsSold.toLocaleString()} sold
+                        {t("soldCount", { count: number(shopStats.unitsSold) })}
                       </span>
                     </div>
                   )}
@@ -460,15 +469,9 @@ export default function ProductDetailPage({
                       : "text-deep-navy hover:bg-surface-container"
                   }`}
                 >
-                  {tab === "specs"
-                    ? "Details"
-                    : tab === "reviews"
-                      ? `Reviews${
-                          product.numReviews ?? product.reviews?.length
-                            ? ` (${product.numReviews ?? product.reviews?.length})`
-                            : ""
-                        }`
-                      : "Shipping"}
+                  {tab === "reviews" && reviewTotal
+                    ? t("tabs.reviewsWithCount", { count: reviewTotal })
+                    : t(`tabs.${tab}`)}
                 </button>
               ))}
             </div>
@@ -479,12 +482,12 @@ export default function ProductDetailPage({
                   <div className="space-y-5">
                     <div className="flex items-center gap-4 p-5 bg-surface-container-low border-2 border-deep-navy rounded-2xl">
                       <p className="text-4xl font-bold tracking-tight text-deep-navy">
-                        {(product.rating ?? 0).toFixed(1)}
+                        {number(product.rating ?? 0, { minFractionDigits: 1, maxFractionDigits: 1 })}
                       </p>
                       <div>
                         <StarRow value={product.rating ?? 0} />
                         <p className="text-xs text-on-surface-variant mt-1">
-                          Based on {product.numReviews ?? product.reviews.length} reviews
+                          {t("basedOn", { count: product.numReviews ?? product.reviews.length })}
                         </p>
                       </div>
                     </div>
@@ -504,27 +507,27 @@ export default function ProductDetailPage({
                           <div className="flex items-center justify-between gap-3">
                             {rv.date ? (
                               <p className="text-[11px] uppercase tracking-widest text-outline">
-                                {new Date(rv.date).toLocaleDateString()}
+                                {formatDate(rv.date)}
                               </p>
                             ) : (
                               <span />
                             )}
                             {rv.id &&
                               (reportedIds.has(rv.id) ? (
-                                <span className="text-[11px] text-on-surface-variant">Reported ✓</span>
+                                <span className="text-[11px] text-on-surface-variant">{t("reported")}</span>
                               ) : (
                                 <button
                                   onClick={() => handleReportReview(rv.id)}
                                   className="text-[11px] font-semibold text-outline hover:text-error transition-colors"
                                 >
-                                  Report
+                                  {t("report")}
                                 </button>
                               ))}
                           </div>
                           {rv.reply && (
                             <div className="mt-2 ml-3 pl-3 border-l-2 border-primary-container space-y-1">
                               <p className="text-[11px] font-bold uppercase tracking-widest text-primary">
-                                {rv.reply.author || "Shop"} replied
+                                {t("shopReplied", { shop: rv.reply.author || t("shopFallback") })}
                               </p>
                               <p className="text-sm text-on-surface-variant leading-relaxed">{rv.reply.body}</p>
                             </div>
@@ -534,27 +537,27 @@ export default function ProductDetailPage({
                     </div>
                   </div>
                 ) : (
-                  <p className="text-sm text-on-surface-variant">No reviews yet.</p>
+                  <p className="text-sm text-on-surface-variant">{t("noReviews")}</p>
                 )}
               </div>
             ) : (
               <div className="py-8 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 {activeTab === "specs" ? (
                   <>
-                    <DetailRow label="Category" value={product.type ?? "—"} />
-                    <DetailRow label="Reward Points" value={(product.point ?? 0).toLocaleString("vi-VN")} />
-                    <DetailRow label="Sold" value={`${product.numPurchases ?? 0} units`} />
+                    <DetailRow label={t("detail.category")} value={product.type ?? "—"} />
+                    <DetailRow label={t("detail.rewardPoints")} value={number(product.point ?? 0)} />
+                    <DetailRow label={t("detail.sold")} value={t("detail.units", { count: product.numPurchases ?? 0 })} />
                     {product.salePercent && product.salePercent > 0 ? (
-                      <DetailRow label="Discount" value={`${product.salePercent}% off`} />
+                      <DetailRow label={t("detail.discount")} value={t("detail.percentOff", { percent: product.salePercent })} />
                     ) : null}
-                    <DetailRow label="Original Price" value={formatVND(product.originalPrice ?? product.price)} />
-                    <DetailRow label="Current Price" value={formatVND(product.price)} />
+                    <DetailRow label={t("detail.originalPrice")} value={formatPrice(product.originalPrice ?? product.price)} />
+                    <DetailRow label={t("detail.currentPrice")} value={formatPrice(product.price)} />
                   </>
                 ) : (
                   <>
-                    <DetailRow label="Dispatch" value="Ships in 2–4 business days." />
-                    <DetailRow label="Free shipping" value={`On orders over ${formatVND(500000)}`} />
-                    <DetailRow label="Returns" value="30-day returns on undamaged items." />
+                    <DetailRow label={t("shipping.dispatch")} value={t("shipping.dispatchValue")} />
+                    <DetailRow label={t("shipping.free")} value={t("shipping.freeValue", { amount: formatPrice(FREE_SHIPPING_FROM) })} />
+                    <DetailRow label={t("shipping.returns")} value={t("shipping.returnsValue")} />
                   </>
                 )}
               </div>
@@ -564,13 +567,13 @@ export default function ProductDetailPage({
           {related.length > 0 && (
             <div className="mt-16">
               <div className="flex items-end justify-between mb-8 border-b-2 border-deep-navy pb-4">
-                <h2 className="text-headline-md font-bold uppercase tracking-tight text-deep-navy">You May Also Like</h2>
+                <h2 className="text-headline-md font-bold uppercase tracking-tight text-deep-navy">{t("youMayAlsoLike")}</h2>
                 {product.type && (
                   <Link
                     href={`/search?category=${encodeURIComponent(product.type)}`}
                     className="text-sm font-bold uppercase text-on-surface-variant hover:text-primary transition-colors"
                   >
-                    View All →
+                    {t("viewAll")}
                   </Link>
                 )}
               </div>
@@ -596,14 +599,14 @@ export default function ProductDetailPage({
                       <div className="min-w-0">
                         <h3 className="text-sm font-bold text-deep-navy line-clamp-1">{prod.name}</h3>
                         <p className="text-xs font-bold uppercase tracking-widest text-on-surface-variant mt-0.5">
-                          {formatVND(prod.price)}
+                          {formatPrice(prod.price)}
                         </p>
                       </div>
                       <Link
                         href={`/products/${prod.id}`}
                         className="h-9 px-4 bg-primary-container text-deep-navy text-xs font-bold rounded-xl border-2 border-transparent hover:border-deep-navy transition-colors active:scale-[0.97] flex items-center"
                       >
-                        View
+                        {t("view")}
                       </Link>
                     </div>
                   </motion.div>
@@ -615,8 +618,8 @@ export default function ProductDetailPage({
           {alsoBought.length > 0 && (
             <div className="mt-16 -mx-10">
               <ProductRail
-                title="Customers Also Bought"
-                subtitle="Frequently bought together"
+                title={t("alsoBought.title")}
+                subtitle={t("alsoBought.subtitle")}
                 products={alsoBought}
               />
             </div>
@@ -629,8 +632,13 @@ export default function ProductDetailPage({
 }
 
 function StarRow({ value }: { value: number }) {
+  const t = useTranslations("product");
+  const { number } = useFormat();
   return (
-    <div className="flex items-center gap-0.5" aria-label={`${value.toFixed(1)} out of 5 stars`}>
+    <div
+      className="flex items-center gap-0.5"
+      aria-label={t("ratingAria", { rating: number(value, { minFractionDigits: 1, maxFractionDigits: 1 }) })}
+    >
       {[1, 2, 3, 4, 5].map((n) => (
         <Star
           key={n}

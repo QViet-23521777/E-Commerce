@@ -4,12 +4,14 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Star, Check, Send } from "lucide-react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { submitFeedback } from "@/lib/support";
 import { getUser } from "@/lib/auth";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
 export default function ContactPage() {
+  const t = useTranslations("contact");
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
   const [email, setEmail] = useState("");
@@ -30,12 +32,12 @@ export default function ContactPage() {
         subject: subject.trim(),
         message: message.trim(),
         rating,
-        author: me?.name || me?.email || "Guest",
+        author: me?.name || me?.email || t("guestAuthor"),
         email: email.trim() || me?.email || "",
       });
       setSubmitted(true);
     } catch {
-      setError("Could not send your message. Please try again.");
+      setError(t("errors.sendFailed"));
     } finally {
       setSubmitting(false);
     }
@@ -55,15 +57,15 @@ export default function ContactPage() {
           <div className="w-20 h-20 rounded-full bg-primary-container border-4 border-deep-navy flex items-center justify-center mx-auto mb-6">
             <Check className="w-9 h-9 text-deep-navy" strokeWidth={2.5} />
           </div>
-          <h1 className="text-headline-md text-deep-navy mb-2">Message sent</h1>
+          <h1 className="text-headline-md text-deep-navy mb-2">{t("sentTitle")}</h1>
           <p className="text-sm text-on-surface-variant mb-8">
-            Thanks for reaching out — our team will review your message.
+            {t("sentBody")}
           </p>
           <Link
             href="/"
             className="inline-flex items-center justify-center h-12 px-8 bg-primary-container text-deep-navy text-label-caps font-bold rounded-xl border-2 border-transparent hover:border-deep-navy transition-colors active:scale-[0.97]"
           >
-            Back to Home
+            {t("backHome")}
           </Link>
         </motion.div>
       </div>
@@ -76,11 +78,11 @@ export default function ContactPage() {
         <div className="mb-8">
           <div className="flex items-center gap-2.5 mb-1">
             <div className="h-px w-6 bg-primary-container" />
-            <p className="text-label-caps text-primary">Support</p>
+            <p className="text-label-caps text-primary">{t("eyebrow")}</p>
           </div>
-          <h1 className="text-display-lg-mobile text-deep-navy">Contact Us</h1>
+          <h1 className="text-display-lg-mobile text-deep-navy">{t("title")}</h1>
           <p className="text-sm text-on-surface-variant mt-1">
-            Questions, problems, or feedback? Send us a message.
+            {t("intro")}
           </p>
         </div>
 
@@ -92,12 +94,12 @@ export default function ContactPage() {
           <div className="p-6 space-y-6">
             <div>
               <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-on-surface-variant mb-2">
-                Subject
+                {t("subject")}
               </label>
               <input
                 value={subject}
                 onChange={(e) => setSubject(e.target.value)}
-                placeholder="What's this about?"
+                placeholder={t("subjectPlaceholder")}
                 maxLength={120}
                 className="block w-full h-11 px-4 border-2 border-deep-navy/20 rounded-xl bg-white text-sm focus:border-primary-container outline-none transition-colors"
               />
@@ -105,25 +107,25 @@ export default function ContactPage() {
 
             <div>
               <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-on-surface-variant mb-2">
-                Email <span className="font-normal text-outline normal-case tracking-normal">(optional)</span>
+                {t("email")} <span className="font-normal text-outline normal-case tracking-normal">{t("optional")}</span>
               </label>
               <input
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@email.com"
+                placeholder={t("emailPlaceholder")}
                 className="block w-full h-11 px-4 border-2 border-deep-navy/20 rounded-xl bg-white text-sm focus:border-primary-container outline-none transition-colors"
               />
             </div>
 
             <div>
               <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-on-surface-variant mb-2">
-                Message
+                {t("message")}
               </label>
               <textarea
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                placeholder="Tell us what's going on…"
+                placeholder={t("messagePlaceholder")}
                 rows={5}
                 className="block w-full px-4 py-3 border-2 border-deep-navy/20 rounded-xl bg-white text-sm focus:border-primary-container outline-none transition-colors resize-none leading-relaxed"
               />
@@ -131,7 +133,7 @@ export default function ContactPage() {
 
             <div>
               <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-on-surface-variant mb-3">
-                Rate your experience <span className="font-normal text-outline normal-case tracking-normal">(optional)</span>
+                {t("rate")} <span className="font-normal text-outline normal-case tracking-normal">{t("optional")}</span>
               </label>
               <div className="flex items-center gap-2">
                 {[1, 2, 3, 4, 5].map((star) => (
@@ -142,7 +144,7 @@ export default function ContactPage() {
                     onMouseEnter={() => setHovered(star)}
                     onMouseLeave={() => setHovered(0)}
                     className="transition-transform duration-100 active:scale-[0.88]"
-                    aria-label={`Rate ${star} stars`}
+                    aria-label={t("rateStars", { count: star })}
                   >
                     <Star
                       className={`w-7 h-7 transition-colors duration-100 ${
@@ -165,7 +167,7 @@ export default function ContactPage() {
               className="flex items-center gap-2 h-11 px-8 bg-primary-container text-deep-navy text-label-caps font-bold rounded-xl border-2 border-transparent hover:border-deep-navy transition-colors active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Send className="w-4 h-4" />
-              {submitting ? "Sending…" : "Send Message"}
+              {submitting ? t("sending") : t("send")}
             </button>
           </div>
         </form>

@@ -44,7 +44,70 @@
     "tag": {
       "sale": "Giảm giá",
       "hot": "Bán chạy"
-    }
+    },
+    "view": "Xem",
+    "breadcrumbHome": "Trang chủ",
+    "notFound": {
+      "title": "Không tìm thấy sản phẩm",
+      "body": "Sản phẩm bạn tìm có thể đã bị gỡ.",
+      "back": "Về trang chủ"
+    },
+    "reviewsCount": "({count} đánh giá)",
+    "earnPoints": "Nhận {points} điểm thưởng",
+    "quantity": "Số lượng",
+    "addToBasket": "Thêm vào giỏ",
+    "addedCheck": "Đã thêm ✓",
+    "outOfStock": "Hết hàng",
+    "stock": {
+      "managed": "Tồn kho do người bán quản lý",
+      "count": "Còn {count} sản phẩm",
+      "out": "Hết hàng",
+      "inStock": "Còn hàng",
+      "unavailable": "Không khả dụng"
+    },
+    "soldBy": "Bán bởi",
+    "shopFallback": "Cửa hàng",
+    "chat": "Chat",
+    "chatWithShop": "Chat với cửa hàng này",
+    "shopUnavailable": "Cửa hàng không khả dụng",
+    "productsCount": "{count} sản phẩm",
+    "soldCount": "Đã bán {count}",
+    "tabs": {
+      "specs": "Chi tiết",
+      "reviews": "Đánh giá",
+      "reviewsWithCount": "Đánh giá ({count})",
+      "shipping": "Vận chuyển"
+    },
+    "basedOn": "Dựa trên {count} đánh giá",
+    "reported": "Đã báo cáo ✓",
+    "report": "Báo cáo",
+    "shopReplied": "{shop} đã phản hồi",
+    "noReviews": "Chưa có đánh giá nào.",
+    "detail": {
+      "category": "Danh mục",
+      "rewardPoints": "Điểm thưởng",
+      "sold": "Đã bán",
+      "units": "{count} sản phẩm",
+      "discount": "Giảm giá",
+      "percentOff": "Giảm {percent}%",
+      "originalPrice": "Giá gốc",
+      "currentPrice": "Giá hiện tại"
+    },
+    "shipping": {
+      "dispatch": "Gửi hàng",
+      "dispatchValue": "Giao trong 2–4 ngày làm việc.",
+      "free": "Miễn phí vận chuyển",
+      "freeValue": "Cho đơn từ {amount}",
+      "returns": "Đổi trả",
+      "returnsValue": "Đổi trả trong 30 ngày với hàng nguyên vẹn."
+    },
+    "youMayAlsoLike": "Có thể bạn cũng thích",
+    "viewAll": "Xem tất cả →",
+    "alsoBought": {
+      "title": "Khách hàng cũng mua",
+      "subtitle": "Thường được mua cùng nhau"
+    },
+    "ratingAria": "{rating} trên 5 sao"
   },
   "home": {
     "promo": {
@@ -240,6 +303,66 @@
       "logoutOthersHint": "Hãy chọn mục này nếu có thể người khác đã biết mật khẩu của bạn. Có thể mất tới một ngày để áp dụng trên mọi thiết bị.",
       "saving": "Đang lưu…",
       "submit": "Cập nhật mật khẩu"
+    }
+  },
+  "search": {
+    "sort": {
+      "relevance": "Liên quan nhất",
+      "price_asc": "Giá: thấp đến cao",
+      "price_desc": "Giá: cao đến thấp",
+      "newest": "Mới nhất",
+      "rating": "Đánh giá cao",
+      "popular": "Bán chạy"
+    },
+    "rating": {
+      "any": "Mọi đánh giá",
+      "andUp": "Từ {count} sao"
+    },
+    "filters": "Bộ lọc",
+    "clearAll": "Xoá tất cả ({count})",
+    "category": "Danh mục",
+    "price": "Giá (₫)",
+    "min": "Tối thiểu",
+    "max": "Tối đa",
+    "ratingTitle": "Đánh giá",
+    "highlights": "Nổi bật",
+    "inStockOnly": "Chỉ hàng còn",
+    "onSale": "Đang giảm giá",
+    "placeholder": "Tìm sản phẩm...",
+    "submit": "↵ Tìm",
+    "summary": "Hiển thị <b>{shown} / {total} kết quả</b>",
+    "summaryFor": "Hiển thị <b>{shown} / {total} kết quả</b> cho <b>‘{query}’</b>",
+    "noResults": {
+      "title": "Không tìm thấy sản phẩm phù hợp.",
+      "hint": "Hãy thử từ khoá khác hoặc bớt bộ lọc."
+    },
+    "loading": "Đang tải…",
+    "loadMore": "Xem thêm (còn {count})",
+    "errors": {
+      "searchFailed": "Tìm kiếm thất bại"
+    }
+  },
+  "contact": {
+    "sentTitle": "Đã gửi tin nhắn",
+    "sentBody": "Cảm ơn bạn đã liên hệ. Đội ngũ của chúng tôi sẽ xem tin nhắn của bạn.",
+    "backHome": "Về trang chủ",
+    "eyebrow": "Hỗ trợ",
+    "title": "Liên hệ",
+    "intro": "Có câu hỏi, sự cố hay góp ý? Hãy nhắn cho chúng tôi.",
+    "subject": "Tiêu đề",
+    "subjectPlaceholder": "Bạn muốn trao đổi về vấn đề gì?",
+    "email": "Email",
+    "optional": "(không bắt buộc)",
+    "emailPlaceholder": "ban@email.com",
+    "message": "Nội dung",
+    "messagePlaceholder": "Hãy cho chúng tôi biết bạn đang gặp vấn đề gì…",
+    "rate": "Đánh giá trải nghiệm của bạn",
+    "rateStars": "Đánh giá {count} trên 5 sao",
+    "send": "Gửi tin nhắn",
+    "sending": "Đang gửi…",
+    "guestAuthor": "Khách",
+    "errors": {
+      "sendFailed": "Không gửi được tin nhắn. Bạn vui lòng thử lại."
     }
   }
 }

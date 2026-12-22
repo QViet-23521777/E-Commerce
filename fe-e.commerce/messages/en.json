@@ -44,7 +44,70 @@
     "tag": {
       "sale": "Sale",
       "hot": "Hot"
-    }
+    },
+    "view": "View",
+    "breadcrumbHome": "Home",
+    "notFound": {
+      "title": "Product not found",
+      "body": "The product you're looking for may have been removed.",
+      "back": "Back to home"
+    },
+    "reviewsCount": "({count, plural, one {# review} other {# reviews}})",
+    "earnPoints": "Earn {points} reward points",
+    "quantity": "Quantity",
+    "addToBasket": "Add to basket",
+    "addedCheck": "Added ✓",
+    "outOfStock": "Out of stock",
+    "stock": {
+      "managed": "Stock managed by sellers",
+      "count": "{count} in stock",
+      "out": "Out of stock",
+      "inStock": "In stock",
+      "unavailable": "Unavailable"
+    },
+    "soldBy": "Sold by",
+    "shopFallback": "Shop",
+    "chat": "Chat",
+    "chatWithShop": "Chat with this shop",
+    "shopUnavailable": "Shop unavailable",
+    "productsCount": "{count, plural, one {# product} other {# products}}",
+    "soldCount": "{count} sold",
+    "tabs": {
+      "specs": "Details",
+      "reviews": "Reviews",
+      "reviewsWithCount": "Reviews ({count})",
+      "shipping": "Shipping"
+    },
+    "basedOn": "Based on {count, plural, one {# review} other {# reviews}}",
+    "reported": "Reported ✓",
+    "report": "Report",
+    "shopReplied": "{shop} replied",
+    "noReviews": "No reviews yet.",
+    "detail": {
+      "category": "Category",
+      "rewardPoints": "Reward points",
+      "sold": "Sold",
+      "units": "{count, plural, one {# unit} other {# units}}",
+      "discount": "Discount",
+      "percentOff": "{percent}% off",
+      "originalPrice": "Original price",
+      "currentPrice": "Current price"
+    },
+    "shipping": {
+      "dispatch": "Dispatch",
+      "dispatchValue": "Ships in 2–4 business days.",
+      "free": "Free shipping",
+      "freeValue": "On orders over {amount}",
+      "returns": "Returns",
+      "returnsValue": "30-day returns on undamaged items."
+    },
+    "youMayAlsoLike": "You may also like",
+    "viewAll": "View all →",
+    "alsoBought": {
+      "title": "Customers also bought",
+      "subtitle": "Frequently bought together"
+    },
+    "ratingAria": "{rating} out of 5 stars"
   },
   "home": {
     "promo": {
@@ -240,6 +303,66 @@
       "logoutOthersHint": "Choose this if someone else may know your password. It can take up to a day to reach every device.",
       "saving": "Saving…",
       "submit": "Update password"
+    }
+  },
+  "search": {
+    "sort": {
+      "relevance": "Relevance",
+      "price_asc": "Price: low to high",
+      "price_desc": "Price: high to low",
+      "newest": "Newest",
+      "rating": "Top rated",
+      "popular": "Best selling"
+    },
+    "rating": {
+      "any": "Any rating",
+      "andUp": "{count} stars & up"
+    },
+    "filters": "Filters",
+    "clearAll": "Clear all ({count})",
+    "category": "Category",
+    "price": "Price (₫)",
+    "min": "Min",
+    "max": "Max",
+    "ratingTitle": "Rating",
+    "highlights": "Highlights",
+    "inStockOnly": "In stock only",
+    "onSale": "On sale",
+    "placeholder": "Search products...",
+    "submit": "↵ Search",
+    "summary": "Showing <b>{shown} of {total, plural, one {# result} other {# results}}</b>",
+    "summaryFor": "Showing <b>{shown} of {total, plural, one {# result} other {# results}}</b> for <b>‘{query}’</b>",
+    "noResults": {
+      "title": "No matching products.",
+      "hint": "Try a different keyword or fewer filters."
+    },
+    "loading": "Loading…",
+    "loadMore": "Load more ({count} left)",
+    "errors": {
+      "searchFailed": "Search failed"
+    }
+  },
+  "contact": {
+    "sentTitle": "Message sent",
+    "sentBody": "Thanks for reaching out — our team will review your message.",
+    "backHome": "Back to home",
+    "eyebrow": "Support",
+    "title": "Contact us",
+    "intro": "Questions, problems, or feedback? Send us a message.",
+    "subject": "Subject",
+    "subjectPlaceholder": "What's this about?",
+    "email": "Email",
+    "optional": "(optional)",
+    "emailPlaceholder": "you@email.com",
+    "message": "Message",
+    "messagePlaceholder": "Tell us what's going on…",
+    "rate": "Rate your experience",
+    "rateStars": "Rate {count} out of 5",
+    "send": "Send message",
+    "sending": "Sending…",
+    "guestAuthor": "Guest",
+    "errors": {
+      "sendFailed": "Could not send your message. Please try again."
     }
   }
 }

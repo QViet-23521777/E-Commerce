@@ -5,28 +5,23 @@ import { motion, AnimatePresence } from "motion/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { searchProductsAdvanced, formatVND, fetchShopByProduct, type UIProduct } from "@/lib/products";
+import { useTranslations } from "next-intl";
+import { searchProductsAdvanced, fetchShopByProduct, type UIProduct } from "@/lib/products";
 import { addToCart } from "@/lib/cart";
 import { trackActivity } from "@/lib/activity";
 import { BROWSE_CATEGORIES } from "@/lib/homepage-data";
+import { useFormat } from "@/lib/useFormat";
+import { translateOr } from "@/lib/i18nKeys";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
-const SORT_OPTIONS: { value: NonNullable<Parameters<typeof searchProductsAdvanced>[0]["sort"]>; label: string }[] = [
-  { value: "relevance", label: "Relevance" },
-  { value: "price_asc", label: "Price: Low to High" },
-  { value: "price_desc", label: "Price: High to Low" },
-  { value: "newest", label: "Newest" },
-  { value: "rating", label: "Top Rated" },
-  { value: "popular", label: "Best Selling" },
-];
+type SortValue = NonNullable<Parameters<typeof searchProductsAdvanced>[0]["sort"]>;
 
-const RATING_OPTIONS = [
-  { value: 0, label: "Any rating" },
-  { value: 4, label: "4 stars & up" },
-  { value: 3, label: "3 stars & up" },
-  { value: 2, label: "2 stars & up" },
-];
+// Internal values only; the labels come from search.sort.<value>.
+const SORT_VALUES: SortValue[] = ["relevance", "price_asc", "price_desc", "newest", "rating", "popular"];
+
+// 0 = any rating; the label comes from search.rating.
+const RATING_VALUES = [0, 4, 3, 2];
 
 const PAGE_SIZE = 12;
 
@@ -40,6 +35,10 @@ const fadeUp = {
 };
 
 function SearchInner() {
+  const t = useTranslations("search");
+  const tProduct = useTranslations("product");
+  const tType = useTranslations("common.productType");
+  const { price: formatPrice, number } = useFormat();
   const router = useRouter();
   const params = useSearchParams();
   const initialQ = params.get("q") ?? "";
@@ -55,7 +54,7 @@ function SearchInner() {
   const [minRating, setMinRating] = useState(0);
   const [inStock, setInStock] = useState(false);
   const [onSale, setOnSale] = useState(initialSale);
-  const [sort, setSort] = useState<NonNullable<Parameters<typeof searchProductsAdvanced>[0]["sort"]>>("relevance");
+  const [sort, setSort] = useState<SortValue>("relevance");
 
   const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -67,7 +66,8 @@ function SearchInner() {
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(false);
   const [loadMoreBusy, setLoadMoreBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Raw backend message (shown as received); null message = no text, show the fallback.
+  const [error, setError] = useState<{ message: string | null } | null>(null);
 
   const load = useCallback(
     async (pageToLoad: number, append: boolean) => {
@@ -92,7 +92,7 @@ function SearchInner() {
         setProducts((prev) => (append ? [...prev, ...res.items] : res.items));
       } catch (err) {
         const e = err as { message?: string };
-        setError(e?.message ?? "Search failed");
+        setError({ message: e?.message ?? null });
         if (!append) setProducts([]);
       } finally {
         append ? setLoadMoreBusy(false) : setLoading(false);
@@ -152,17 +152,17 @@ function SearchInner() {
   const FilterPanel = () => (
     <div className="space-y-8">
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-bold uppercase tracking-widest text-deep-navy">Filters</h2>
+        <h2 className="text-sm font-bold uppercase tracking-widest text-deep-navy">{t("filters")}</h2>
         {activeCount > 0 && (
           <button onClick={clearAll} className="text-xs font-semibold text-primary hover:underline">
-            Clear all ({activeCount})
+            {t("clearAll", { count: activeCount })}
           </button>
         )}
       </div>
 
       {/* Category (single select) */}
       <div className="space-y-3">
-        <h3 className="text-label-caps text-on-surface-variant uppercase tracking-widest text-xs">Category</h3>
+        <h3 className="text-label-caps text-on-surface-variant uppercase tracking-widest text-xs">{t("category")}</h3>
         {BROWSE_CATEGORIES.map((cat) => (
           <label key={cat.slug} className="flex items-center gap-3 cursor-pointer group">
             <input
@@ -174,7 +174,7 @@ function SearchInner() {
               className="accent-primary w-4 h-4"
             />
             <span className="text-sm text-on-surface group-hover:text-deep-navy transition-colors">
-              {cat.label}
+              {cat.labelKey ? tType(cat.labelKey) : cat.label}
             </span>
           </label>
         ))}
@@ -182,14 +182,14 @@ function SearchInner() {
 
       {/* Price range */}
       <div className="space-y-3">
-        <h3 className="text-label-caps text-on-surface-variant uppercase tracking-widest text-xs">Price (₫)</h3>
+        <h3 className="text-label-caps text-on-surface-variant uppercase tracking-widest text-xs">{t("price")}</h3>
         <div className="flex items-center gap-2">
           <input
             type="number"
             min={0}
             value={minPrice}
             onChange={(e) => setMinPrice(e.target.value)}
-            placeholder="Min"
+            placeholder={t("min")}
             className="w-full h-9 px-3 border border-deep-navy/20 rounded-lg text-xs text-on-surface bg-transparent focus:border-primary-container outline-none"
           />
           <span className="text-on-surface-variant">–</span>
@@ -198,7 +198,7 @@ function SearchInner() {
             min={0}
             value={maxPrice}
             onChange={(e) => setMaxPrice(e.target.value)}
-            placeholder="Max"
+            placeholder={t("max")}
             className="w-full h-9 px-3 border border-deep-navy/20 rounded-lg text-xs text-on-surface bg-transparent focus:border-primary-container outline-none"
           />
         </div>
@@ -206,19 +206,19 @@ function SearchInner() {
 
       {/* Rating */}
       <div className="space-y-3">
-        <h3 className="text-label-caps text-on-surface-variant uppercase tracking-widest text-xs">Rating</h3>
-        {RATING_OPTIONS.map((r) => (
-          <label key={r.value} className="flex items-center gap-3 cursor-pointer group">
+        <h3 className="text-label-caps text-on-surface-variant uppercase tracking-widest text-xs">{t("ratingTitle")}</h3>
+        {RATING_VALUES.map((value) => (
+          <label key={value} className="flex items-center gap-3 cursor-pointer group">
             <input
               type="radio"
               name="rating"
-              checked={minRating === r.value}
-              onChange={() => setMinRating(r.value)}
+              checked={minRating === value}
+              onChange={() => setMinRating(value)}
               className="accent-primary w-4 h-4"
             />
             <span className="flex items-center gap-1 text-sm text-on-surface group-hover:text-deep-navy transition-colors">
-              {r.value > 0 && <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />}
-              {r.label}
+              {value > 0 && <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />}
+              {value > 0 ? t("rating.andUp", { count: value }) : t("rating.any")}
             </span>
           </label>
         ))}
@@ -226,14 +226,14 @@ function SearchInner() {
 
       {/* Toggles */}
       <div className="space-y-3">
-        <h3 className="text-label-caps text-on-surface-variant uppercase tracking-widest text-xs">Highlights</h3>
+        <h3 className="text-label-caps text-on-surface-variant uppercase tracking-widest text-xs">{t("highlights")}</h3>
         <label className="flex items-center gap-3 cursor-pointer group">
           <input type="checkbox" checked={inStock} onChange={(e) => setInStock(e.target.checked)} className="accent-primary w-4 h-4" />
-          <span className="text-sm text-on-surface group-hover:text-deep-navy transition-colors">In stock only</span>
+          <span className="text-sm text-on-surface group-hover:text-deep-navy transition-colors">{t("inStockOnly")}</span>
         </label>
         <label className="flex items-center gap-3 cursor-pointer group">
           <input type="checkbox" checked={onSale} onChange={(e) => setOnSale(e.target.checked)} className="accent-primary w-4 h-4" />
-          <span className="text-sm text-on-surface group-hover:text-deep-navy transition-colors">On sale</span>
+          <span className="text-sm text-on-surface group-hover:text-deep-navy transition-colors">{t("onSale")}</span>
         </label>
       </div>
     </div>
@@ -253,14 +253,14 @@ function SearchInner() {
                 type="text"
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
-                placeholder="Search products..."
+                placeholder={t("placeholder")}
                 className="flex-1 text-base text-deep-navy bg-transparent border-none outline-none placeholder:text-outline"
               />
               <button
                 type="submit"
                 className="text-label-caps text-on-surface-variant border border-outline-variant rounded px-2 py-0.5 hidden sm:block hover:border-deep-navy hover:text-deep-navy transition-colors"
               >
-                ↵ Search
+                {t("submit")}
               </button>
             </form>
           </div>
@@ -276,15 +276,12 @@ function SearchInner() {
           <div className="flex-1 min-w-0">
             <div className="flex items-center justify-between mb-6 pb-4 border-b border-outline-variant gap-4 flex-wrap">
               <p className="text-sm text-on-surface-variant">
-                Showing{" "}
-                <span className="font-bold text-deep-navy">
-                  {products.length} of {total} {total === 1 ? "result" : "results"}
-                </span>
-                {query.trim() && (
-                  <>
-                    {" "}for <span className="font-bold text-deep-navy">&lsquo;{query}&rsquo;</span>
-                  </>
-                )}
+                {t.rich(query.trim() ? "summaryFor" : "summary", {
+                  shown: products.length,
+                  total,
+                  query,
+                  b: (chunks) => <span className="font-bold text-deep-navy">{chunks}</span>,
+                })}
               </p>
 
               <div className="flex items-center gap-3">
@@ -292,7 +289,7 @@ function SearchInner() {
                   onClick={() => setSidebarOpen(true)}
                   className="lg:hidden flex items-center gap-2 h-9 px-4 border-2 border-deep-navy rounded-xl text-xs font-bold text-deep-navy"
                 >
-                  <SlidersHorizontal className="w-3.5 h-3.5" /> Filters {activeCount > 0 && `(${activeCount})`}
+                  <SlidersHorizontal className="w-3.5 h-3.5" /> {t("filters")} {activeCount > 0 && `(${activeCount})`}
                 </button>
 
                 {/* Sort dropdown */}
@@ -302,7 +299,7 @@ function SearchInner() {
                     className="flex items-center h-9 px-4 border-2 border-deep-navy rounded-xl gap-2"
                   >
                     <span className="text-xs font-semibold text-deep-navy">
-                      {SORT_OPTIONS.find((s) => s.value === sort)?.label}
+                      {t(`sort.${sort}`)}
                     </span>
                     <ChevronDown className="w-3.5 h-3.5 text-deep-navy" />
                   </button>
@@ -315,20 +312,20 @@ function SearchInner() {
                         transition={{ duration: 0.15 }}
                         className="absolute right-0 mt-2 w-52 bg-white border-2 border-deep-navy rounded-xl overflow-hidden z-30 shadow-lg"
                       >
-                        {SORT_OPTIONS.map((opt) => (
+                        {SORT_VALUES.map((value) => (
                           <button
-                            key={opt.value}
+                            key={value}
                             onClick={() => {
-                              setSort(opt.value);
+                              setSort(value);
                               setSortOpen(false);
                             }}
                             className={`block w-full text-left px-4 py-2.5 text-xs font-semibold transition-colors ${
-                              sort === opt.value
+                              sort === value
                                 ? "bg-deep-navy text-primary-container"
                                 : "text-deep-navy hover:bg-surface-container"
                             }`}
                           >
-                            {opt.label}
+                            {t(`sort.${value}`)}
                           </button>
                         ))}
                       </motion.div>
@@ -366,13 +363,13 @@ function SearchInner() {
               </div>
             ) : error ? (
               <div className="py-16 text-center">
-                <p className="text-sm text-error font-semibold">{error}</p>
+                <p className="text-sm text-error font-semibold">{error.message ?? t("errors.searchFailed")}</p>
               </div>
             ) : products.length === 0 ? (
               <div className="py-16 text-center space-y-3">
-                <p className="text-lg font-bold text-deep-navy">No matching products.</p>
+                <p className="text-lg font-bold text-deep-navy">{t("noResults.title")}</p>
                 <p className="text-sm text-on-surface-variant">
-                  Try a different keyword or fewer filters.
+                  {t("noResults.hint")}
                 </p>
               </div>
             ) : (
@@ -395,7 +392,7 @@ function SearchInner() {
                       <Link href={`/products/${prod.id}`} className="relative aspect-square border-b border-deep-navy/20 bg-surface-container-low overflow-hidden block p-8">
                         {prod.tag && (
                           <span className="absolute top-4 left-4 z-10 bg-deep-navy text-primary-container text-[10px] font-bold uppercase px-2.5 py-1 rounded-lg">
-                            {prod.tag}
+                            {translateOr(tProduct, `tag.${prod.tag.toLowerCase()}`, prod.tag)}
                           </span>
                         )}
                         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -417,9 +414,9 @@ function SearchInner() {
                           {typeof prod.rating === "number" && prod.rating > 0 && (
                             <div className="flex items-center gap-1 mt-1">
                               <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                              <span className="text-xs font-bold text-deep-navy">{prod.rating.toFixed(1)}</span>
+                              <span className="text-xs font-bold text-deep-navy">{number(prod.rating, { minFractionDigits: 1, maxFractionDigits: 1 })}</span>
                               {typeof prod.numReviews === "number" && prod.numReviews > 0 && (
-                                <span className="text-xs text-on-surface-variant">({prod.numReviews})</span>
+                                <span className="text-xs text-on-surface-variant">({number(prod.numReviews)})</span>
                               )}
                             </div>
                           )}
@@ -427,11 +424,11 @@ function SearchInner() {
                         <div className="flex items-center gap-2 mt-auto">
                           {prod.originalPrice ? (
                             <>
-                              <span className="text-sm font-bold text-error">{formatVND(prod.price)}</span>
-                              <span className="text-sm text-on-surface-variant line-through">{formatVND(prod.originalPrice)}</span>
+                              <span className="text-sm font-bold text-error">{formatPrice(prod.price)}</span>
+                              <span className="text-sm text-on-surface-variant line-through">{formatPrice(prod.originalPrice)}</span>
                             </>
                           ) : (
-                            <span className="text-sm font-bold text-deep-navy">{formatVND(prod.price)}</span>
+                            <span className="text-sm font-bold text-deep-navy">{formatPrice(prod.price)}</span>
                           )}
                         </div>
                         <button
@@ -453,7 +450,7 @@ function SearchInner() {
                           }}
                           className="w-full py-2.5 border-t border-deep-navy/10 text-xs font-bold uppercase hover:bg-deep-navy hover:text-primary-container transition-all duration-200 active:scale-[0.97]"
                         >
-                          Add to Cart
+                          {tProduct("addToCart")}
                         </button>
                       </div>
                     </motion.div>
@@ -477,7 +474,7 @@ function SearchInner() {
                             <div>
                               {prod.tag && (
                                 <span className="inline-block bg-deep-navy text-primary-container text-[10px] font-bold uppercase px-2.5 py-0.5 rounded-lg mb-2">
-                                  {prod.tag}
+                                  {translateOr(tProduct, `tag.${prod.tag.toLowerCase()}`, prod.tag)}
                                 </span>
                               )}
                               <h3 className="text-base font-bold text-deep-navy">{prod.name}</h3>
@@ -494,18 +491,18 @@ function SearchInner() {
                           <div className="flex items-center gap-2">
                             {prod.originalPrice ? (
                               <>
-                                <span className="text-sm font-bold text-error">{formatVND(prod.price)}</span>
-                                <span className="text-sm text-on-surface-variant line-through">{formatVND(prod.originalPrice)}</span>
+                                <span className="text-sm font-bold text-error">{formatPrice(prod.price)}</span>
+                                <span className="text-sm text-on-surface-variant line-through">{formatPrice(prod.originalPrice)}</span>
                               </>
                             ) : (
-                              <span className="text-sm font-bold text-deep-navy">{formatVND(prod.price)}</span>
+                              <span className="text-sm font-bold text-deep-navy">{formatPrice(prod.price)}</span>
                             )}
                           </div>
                           <Link
                             href={`/products/${prod.id}`}
                             className="h-9 px-5 bg-primary-container text-deep-navy text-xs font-bold rounded-xl border-2 border-transparent hover:border-deep-navy transition-colors duration-150 active:scale-[0.97] flex items-center"
                           >
-                            View
+                            {tProduct("view")}
                           </Link>
                         </div>
                       </div>
@@ -522,7 +519,7 @@ function SearchInner() {
                   disabled={loadMoreBusy}
                   className="h-12 px-10 border-2 border-deep-navy text-label-caps text-deep-navy font-bold rounded-xl hover:bg-deep-navy hover:text-primary-container transition-all duration-200 active:scale-[0.97] disabled:opacity-60"
                 >
-                  {loadMoreBusy ? "Loading…" : `Load More (${total - products.length} left)`}
+                  {loadMoreBusy ? t("loading") : t("loadMore", { count: total - products.length })}
                 </button>
               </div>
             )}
@@ -548,7 +545,7 @@ function SearchInner() {
               className="fixed left-0 top-0 h-full w-80 bg-white z-50 p-6 overflow-y-auto border-r-2 border-deep-navy"
             >
               <div className="flex items-center justify-between mb-8">
-                <h2 className="text-sm font-bold uppercase tracking-widest text-deep-navy">Filters</h2>
+                <h2 className="text-sm font-bold uppercase tracking-widest text-deep-navy">{t("filters")}</h2>
                 <button onClick={() => setSidebarOpen(false)}>
                   <X className="w-5 h-5 text-deep-navy" />
                 </button>
