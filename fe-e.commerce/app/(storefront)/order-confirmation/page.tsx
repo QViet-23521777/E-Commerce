@@ -38,6 +38,7 @@ const STATUS_META: Record<
 
 function ConfirmationContent() {
   const t = useTranslations("orderConfirmation");
+  const tCommon = useTranslations("common");
   const { price: formatVND } = useFormat();
   const params = useSearchParams();
   const orderId = params.get("orderId");
@@ -257,7 +258,7 @@ function ConfirmationContent() {
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-bold text-deep-navy truncate">{item.name}</p>
-                        <p className="text-xs text-on-surface-variant">{t("qty", { qty: item.qty })}</p>
+                        <p className="text-xs text-on-surface-variant">{tCommon("qty", { qty: item.qty })}</p>
                       </div>
                       <p className="text-sm font-bold text-deep-navy shrink-0">
                         {formatVND(item.price * item.qty)}
@@ -273,12 +274,12 @@ function ConfirmationContent() {
               {snapshot && (
                 <>
                   <div className="flex justify-between text-on-surface-variant">
-                    <span>{t("subtotal")}</span>
+                    <span>{tCommon("subtotal")}</span>
                     <span>{formatVND(snapshot.subtotal)}</span>
                   </div>
                   {snapshot.discount > 0 && (
                     <div className="flex justify-between text-primary">
-                      <span>{t("discount")} {snapshot.couponCode ? `(${snapshot.couponCode})` : ""}</span>
+                      <span>{tCommon("discount")} {snapshot.couponCode ? `(${snapshot.couponCode})` : ""}</span>
                       <span>-{formatVND(snapshot.discount)}</span>
                     </div>
                   )}
@@ -293,7 +294,7 @@ function ConfirmationContent() {
               <div className="flex justify-between text-xs text-on-surface-variant pt-1">
                 <span>{t("paymentMethod")}</span>
                 <span className="font-semibold text-deep-navy">
-                  {snapshot?.method === "momo" ? t("momo") : t("wallet")}
+                  {snapshot?.method === "momo" ? tCommon("momo") : tCommon("wallet")}
                 </span>
               </div>
             </div>

@@ -7,7 +7,6 @@ import L from "leaflet";
 import { useTranslations } from "next-intl";
 import { MapContainer, Marker, TileLayer, useMap } from "react-leaflet";
 import { LocateFixed, Loader2 } from "lucide-react";
-import { useFormat } from "@/lib/useFormat";
 import { defaultPinCenter, type LatLng } from "@/lib/geo";
 
 export interface Pin {
@@ -66,7 +65,6 @@ export default function PinPicker({
   city?: string;
 }) {
   const t = useTranslations("map");
-  const { number } = useFormat();
   const [saved] = useState<LatLng | null>(() => readSaved());
   const fallback = defaultPinCenter(city);
   const [fallbackLat, fallbackLng] = fallback;
@@ -127,7 +125,7 @@ export default function PinPicker({
         <MapContainer center={at} zoom={13} scrollWheelZoom={false} className="h-full w-full">
           <TileLayer
             url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-            attribution={t("attribution")}
+            attribution="© OpenStreetMap contributors" // i18n-ignore license attribution
           />
           <Recenter at={at} />
           <Marker position={at} icon={PIN_ICON} draggable eventHandlers={handlers} />
@@ -150,8 +148,8 @@ export default function PinPicker({
         <span className="text-xs text-on-surface-variant">
           {value
             ? t("pinned", {
-                lat: number(value.lat, { minFractionDigits: 5, maxFractionDigits: 5 }),
-                lng: number(value.lng, { minFractionDigits: 5, maxFractionDigits: 5 }),
+                lat: value.lat.toFixed(5), // i18n-ignore coordinates stay plain numbers
+                lng: value.lng.toFixed(5), // i18n-ignore coordinates stay plain numbers
               })
             : t("dragHint")}
         </span>

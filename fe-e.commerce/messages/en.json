@@ -13,7 +13,16 @@
       "drinkware": "Drinkware",
       "lighting": "Lighting",
       "textiles": "Textiles"
-    }
+    },
+    "subtotal": "Subtotal",
+    "discount": "Discount",
+    "shipping": "Shipping",
+    "total": "Total",
+    "free": "Free",
+    "browse": "Browse collections",
+    "qty": "Qty {qty}",
+    "wallet": "Wallet",
+    "momo": "MoMo"
   },
   "meta": {
     "title": "ShopIn - Nordic Frost",
@@ -375,9 +384,8 @@
     },
     "emptyTitle": "Your cart is empty",
     "emptyBody": "Add items from our collections to get started.",
-    "browse": "Browse collections",
     "continueShopping": "Continue shopping",
-    "eyebrow": "Shopping bag",
+    "eyebrow": "Shopping",
     "title": "Your cart",
     "itemCount": "{count, plural, one {# item} other {# items}}",
     "freeShippingAdd": "Add <em>{amount}</em> more to get free shipping",
@@ -391,11 +399,6 @@
     "apply": "Apply",
     "appliedPercent": "{code} applied — {value}% off",
     "appliedAmount": "{code} applied — {amount} off",
-    "subtotal": "Subtotal",
-    "discount": "Discount",
-    "shipping": "Shipping",
-    "free": "Free",
-    "total": "Total",
     "proceed": "Proceed to checkout",
     "secureNote": "Secure checkout · Free returns within 30 days"
   },
@@ -416,12 +419,10 @@
     },
     "emptyTitle": "Nothing to check out",
     "emptyBody": "Your cart is empty. Add a few items first.",
-    "browse": "Browse collections",
     "eyebrow": "Secure checkout",
     "title": "Checkout",
     "cartTitle": "Your cart ({count, plural, one {# item} other {# items}})",
     "qtyColon": "Qty: {qty}",
-    "qty": "Qty {qty}",
     "couponApplied": "Coupon <strong>{code}</strong> applied — you save {amount}.",
     "editCart": "Edit cart / coupon",
     "deliveryTitle": "Delivery details",
@@ -432,10 +433,7 @@
     "standardSub": "5–7 business days",
     "expressLabel": "Express shipping",
     "expressSub": "1–2 business days",
-    "free": "Free",
     "paymentTitle": "Payment method",
-    "wallet": "Wallet",
-    "momo": "MoMo",
     "walletBalance": "Wallet balance",
     "notEnough": "Not enough balance for {amount}. <link>Top up</link>.",
     "deductedInstantly": "{amount} will be deducted instantly on order.",
@@ -459,11 +457,7 @@
     "continue": "Continue",
     "processing": "Processing…",
     "placeOrder": "Place order",
-    "summaryTitle": "Order summary",
-    "subtotal": "Subtotal",
-    "discount": "Discount",
-    "shipping": "Shipping",
-    "total": "Total"
+    "summaryTitle": "Order summary"
   },
   "orderConfirmation": {
     "status": {
@@ -491,20 +485,14 @@
     "completeMomo": "Complete payment on MoMo",
     "checking": "Checking status automatically…",
     "itemsOrdered": "Items ordered",
-    "qty": "Qty {qty}",
-    "subtotal": "Subtotal",
-    "discount": "Discount",
     "amountPaid": "Amount paid",
     "amountDue": "Amount due",
     "paymentMethod": "Payment method",
-    "wallet": "Wallet",
-    "momo": "MoMo",
     "viewActivity": "View activity"
   },
   "map": {
     "geoUnsupported": "Your browser doesn't support location.",
     "geoFailed": "Couldn't get your current location.",
-    "attribution": "© OpenStreetMap contributors",
     "useMyLocation": "Use my current location",
     "pinned": "Pinned: {lat}, {lng}",
     "dragHint": "Drag the pin to the delivery location."

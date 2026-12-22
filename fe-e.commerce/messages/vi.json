@@ -13,7 +13,16 @@
       "drinkware": "Ly cốc",
       "lighting": "Đèn",
       "textiles": "Dệt may"
-    }
+    },
+    "subtotal": "Tạm tính",
+    "discount": "Giảm giá",
+    "shipping": "Phí vận chuyển",
+    "total": "Tổng cộng",
+    "free": "Miễn phí",
+    "browse": "Xem bộ sưu tập",
+    "qty": "SL {qty}",
+    "wallet": "Ví",
+    "momo": "MoMo"
   },
   "meta": {
     "title": "ShopIn - Nordic Frost",
@@ -375,9 +384,8 @@
     },
     "emptyTitle": "Giỏ hàng của bạn đang trống",
     "emptyBody": "Thêm sản phẩm từ các bộ sưu tập của chúng tôi để bắt đầu.",
-    "browse": "Xem bộ sưu tập",
     "continueShopping": "Tiếp tục mua sắm",
-    "eyebrow": "Giỏ mua sắm",
+    "eyebrow": "Mua sắm",
     "title": "Giỏ hàng",
     "itemCount": "{count} sản phẩm",
     "freeShippingAdd": "Mua thêm <em>{amount}</em> để được miễn phí vận chuyển",
@@ -391,11 +399,6 @@
     "apply": "Áp dụng",
     "appliedPercent": "Đã áp dụng {code} — giảm {value}%",
     "appliedAmount": "Đã áp dụng {code} — giảm {amount}",
-    "subtotal": "Tạm tính",
-    "discount": "Giảm giá",
-    "shipping": "Phí vận chuyển",
-    "free": "Miễn phí",
-    "total": "Tổng cộng",
     "proceed": "Tiến hành thanh toán",
     "secureNote": "Thanh toán an toàn · Đổi trả miễn phí trong 30 ngày"
   },
@@ -416,12 +419,10 @@
     },
     "emptyTitle": "Chưa có gì để thanh toán",
     "emptyBody": "Giỏ hàng của bạn đang trống. Hãy thêm vài sản phẩm trước nhé.",
-    "browse": "Xem bộ sưu tập",
     "eyebrow": "Thanh toán an toàn",
     "title": "Thanh toán",
     "cartTitle": "Giỏ hàng của bạn ({count} sản phẩm)",
     "qtyColon": "Số lượng: {qty}",
-    "qty": "SL {qty}",
     "couponApplied": "Đã áp dụng mã <strong>{code}</strong> — bạn tiết kiệm {amount}.",
     "editCart": "Sửa giỏ hàng / mã giảm giá",
     "deliveryTitle": "Thông tin giao hàng",
@@ -432,10 +433,7 @@
     "standardSub": "5–7 ngày làm việc",
     "expressLabel": "Giao hàng nhanh",
     "expressSub": "1–2 ngày làm việc",
-    "free": "Miễn phí",
     "paymentTitle": "Phương thức thanh toán",
-    "wallet": "Ví",
-    "momo": "MoMo",
     "walletBalance": "Số dư ví",
     "notEnough": "Số dư không đủ để thanh toán {amount}. <link>Nạp tiền</link>.",
     "deductedInstantly": "{amount} sẽ được trừ ngay khi đặt hàng.",
@@ -459,11 +457,7 @@
     "continue": "Tiếp tục",
     "processing": "Đang xử lý…",
     "placeOrder": "Đặt hàng",
-    "summaryTitle": "Tóm tắt đơn hàng",
-    "subtotal": "Tạm tính",
-    "discount": "Giảm giá",
-    "shipping": "Phí vận chuyển",
-    "total": "Tổng cộng"
+    "summaryTitle": "Tóm tắt đơn hàng"
   },
   "orderConfirmation": {
     "status": {
@@ -491,20 +485,14 @@
     "completeMomo": "Hoàn tất thanh toán trên MoMo",
     "checking": "Đang tự động kiểm tra trạng thái…",
     "itemsOrdered": "Sản phẩm đã đặt",
-    "qty": "SL {qty}",
-    "subtotal": "Tạm tính",
-    "discount": "Giảm giá",
     "amountPaid": "Đã thanh toán",
     "amountDue": "Cần thanh toán",
     "paymentMethod": "Phương thức thanh toán",
-    "wallet": "Ví",
-    "momo": "MoMo",
     "viewActivity": "Xem hoạt động"
   },
   "map": {
     "geoUnsupported": "Trình duyệt không hỗ trợ định vị.",
     "geoFailed": "Không lấy được vị trí hiện tại.",
-    "attribution": "© Những người đóng góp OpenStreetMap",
     "useMyLocation": "Dùng vị trí hiện tại",
     "pinned": "Đã ghim: {lat}, {lng}",
     "dragHint": "Kéo ghim đến vị trí giao hàng."

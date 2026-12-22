@@ -45,6 +45,7 @@ type PromoError = { code: "notFound" | "signInAtCheckout" | "applyFailed" } | { 
 
 export default function CartPage() {
   const t = useTranslations("cart");
+  const tCommon = useTranslations("common");
   const { price: formatVND } = useFormat();
   const items = useCart();
   const [promoCode, setPromoCode] = useState("");
@@ -210,7 +211,7 @@ export default function CartPage() {
               href="/search"
               className="inline-flex items-center gap-2 bg-primary-container text-deep-navy text-label-caps font-bold px-8 py-3.5 rounded-xl border-2 border-transparent hover:border-deep-navy transition-colors active:scale-[0.97]"
             >
-              {t("browse")}
+              {tCommon("browse")}
             </Link>
           </motion.div>
         </main>
@@ -465,21 +466,21 @@ export default function CartPage() {
                 {/* Line items */}
                 <div className="space-y-2 text-sm border-t border-deep-navy/10 pt-4">
                   <div className="flex justify-between text-on-surface-variant">
-                    <span>{t("subtotal")}</span>
+                    <span>{tCommon("subtotal")}</span>
                     <span>{formatVND(subtotal)}</span>
                   </div>
                   {discount > 0 && (
                     <div className="flex justify-between text-primary font-semibold">
-                      <span>{t("discount")}</span>
+                      <span>{tCommon("discount")}</span>
                       <span>-{formatVND(discount)}</span>
                     </div>
                   )}
                   <div className="flex justify-between text-on-surface-variant">
-                    <span>{t("shipping")}</span>
-                    <span>{shipping === 0 ? t("free") : formatVND(shipping)}</span>
+                    <span>{tCommon("shipping")}</span>
+                    <span>{shipping === 0 ? tCommon("free") : formatVND(shipping)}</span>
                   </div>
                   <div className="border-t-2 border-deep-navy pt-3 flex justify-between font-bold text-deep-navy text-base">
-                    <span>{t("total")}</span>
+                    <span>{tCommon("total")}</span>
                     <span>{formatVND(total)}</span>
                   </div>
                 </div>

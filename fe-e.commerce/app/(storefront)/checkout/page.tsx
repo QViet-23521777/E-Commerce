@@ -52,12 +52,12 @@ const STEPS = [
 ] as const;
 
 const DELIVERY_FIELDS = [
-  { key: "fn", label: "firstName", span: 1 },
-  { key: "ln", label: "lastName", span: 1 },
-  { key: "phone", label: "phone", span: 2 },
-  { key: "line1", label: "street", span: 2 },
-  { key: "city", label: "city", span: 1 },
-  { key: "zip", label: "zip", span: 1 },
+  { key: "fn", labelKey: "firstName", span: 1 },
+  { key: "ln", labelKey: "lastName", span: 1 },
+  { key: "phone", labelKey: "phone", span: 2 },
+  { key: "line1", labelKey: "street", span: 2 },
+  { key: "city", labelKey: "city", span: 1 },
+  { key: "zip", labelKey: "zip", span: 1 },
 ] as const;
 
 export default function CheckoutPage() {
@@ -74,6 +74,7 @@ type OrderError = { code: "insufficientWallet" | "paymentFailed" } | { message: 
 
 function CheckoutContent() {
   const t = useTranslations("checkout");
+  const tCommon = useTranslations("common");
   const { price: formatVND } = useFormat();
   const router = useRouter();
   const voucherParam = useSearchParams().get("voucher");
@@ -281,7 +282,7 @@ function CheckoutContent() {
               href="/search"
               className="inline-flex items-center gap-2 bg-primary-container text-deep-navy text-label-caps font-bold px-8 py-3.5 rounded-xl border-2 border-transparent hover:border-deep-navy transition-colors active:scale-[0.97]"
             >
-              {t("browse")}
+              {tCommon("browse")}
             </Link>
           </div>
         </main>
@@ -408,10 +409,10 @@ function CheckoutContent() {
                     <Truck className="w-5 h-5" /> {t("deliveryTitle")}
                   </h2>
                   <div className="grid grid-cols-2 gap-4 mb-6">
-                    {DELIVERY_FIELDS.map(({ key, label, span }) => (
+                    {DELIVERY_FIELDS.map(({ key, labelKey, span }) => (
                       <div key={key} className={span === 2 ? "col-span-2" : ""}>
                         <label className="block text-xs font-semibold uppercase tracking-wider text-on-surface-variant mb-1.5">
-                          {t(`fields.${label}`)}
+                          {t(`fields.${labelKey}`)}
                           {key !== "zip" && <span className="text-error"> *</span>}
                         </label>
                         <input
@@ -441,7 +442,7 @@ function CheckoutContent() {
                   <h3 className="font-semibold text-on-surface mb-3">{t("shippingMethod")}</h3>
                   <div className="space-y-2">
                     {[
-                      { id: "standard" as const, label: t("standardLabel"), sub: t("standardSub"), price: baseShipping === 0 ? t("free") : formatVND(SHIPPING_FEE) },
+                      { id: "standard" as const, label: t("standardLabel"), sub: t("standardSub"), price: baseShipping === 0 ? tCommon("free") : formatVND(SHIPPING_FEE) },
                       { id: "express" as const, label: t("expressLabel"), sub: t("expressSub"), price: `+${formatVND(40000)}` },
                     ].map((opt) => (
                       <label
@@ -484,8 +485,8 @@ function CheckoutContent() {
                   <div className="flex border-2 border-deep-navy rounded-xl overflow-hidden mb-5">
                     {(
                       [
-                        { id: "wallet", label: t("wallet") },
-                        { id: "momo", label: t("momo") },
+                        { id: "wallet", label: tCommon("wallet") },
+                        { id: "momo", label: tCommon("momo") },
                       ] as { id: PayMethod; label: string }[]
                     ).map((m) => (
                       <button
@@ -583,7 +584,7 @@ function CheckoutContent() {
                         label: t("reviewShipping"),
                         content:
                           shipping === "standard"
-                            ? t("standardSummary", { price: baseShipping === 0 ? t("free") : formatVND(SHIPPING_FEE) })
+                            ? t("standardSummary", { price: baseShipping === 0 ? tCommon("free") : formatVND(SHIPPING_FEE) })
                             : t("expressSummary", { price: formatVND(SHIPPING_FEE + 40000) }),
                       },
                       { id: "payment", label: t("reviewPayment"), content: payMethod === "wallet" ? t("payWallet") : t("payMomo") },
@@ -669,7 +670,7 @@ function CheckoutContent() {
                   image={item.image}
                   thumbClassName="w-12 h-12 rounded-lg border border-outline-variant"
                   nameClassName="block text-xs font-semibold text-on-surface truncate"
-                  details={<p className="text-xs text-on-surface-variant">{t("qty", { qty: item.qty })}</p>}
+                  details={<p className="text-xs text-on-surface-variant">{tCommon("qty", { qty: item.qty })}</p>}
                   aside={
                     <p className="text-xs font-bold text-on-surface shrink-0">
                       {formatVND(item.price * item.qty)}
@@ -680,21 +681,21 @@ function CheckoutContent() {
             </div>
             <div className="border-t border-outline-variant pt-3 space-y-2 text-sm">
               <div className="flex justify-between text-on-surface-variant">
-                <span>{t("subtotal")}</span>
+                <span>{tCommon("subtotal")}</span>
                 <span>{formatVND(subtotal)}</span>
               </div>
               {discount > 0 && (
                 <div className="flex justify-between text-primary">
-                  <span>{t("discount")} {validation ? `(${validation.promotion.code})` : ""}</span>
+                  <span>{tCommon("discount")} {validation ? `(${validation.promotion.code})` : ""}</span>
                   <span>-{formatVND(discount)}</span>
                 </div>
               )}
               <div className="flex justify-between text-on-surface-variant">
-                <span>{t("shipping")}</span>
-                <span>{shippingFee === 0 ? t("free") : formatVND(shippingFee)}</span>
+                <span>{tCommon("shipping")}</span>
+                <span>{shippingFee === 0 ? tCommon("free") : formatVND(shippingFee)}</span>
               </div>
               <div className="flex justify-between font-bold text-on-surface border-t border-outline-variant pt-2">
-                <span>{t("total")}</span>
+                <span>{tCommon("total")}</span>
                 <span>{formatVND(total)}</span>
               </div>
             </div>
