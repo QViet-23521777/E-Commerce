@@ -9,7 +9,6 @@ import { useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { apiRequest } from "@/lib/api";
 import Footer from "@/components/Footer";
-import { translateOr } from "@/lib/i18nKeys";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
@@ -135,7 +134,7 @@ function VerifyEmailInner() {
                     <h2 className="text-[2rem] font-bold leading-tight tracking-tight text-deep-navy">
                       {t("errorTitle")}
                     </h2>
-                    <p className="text-sm text-on-surface-variant">{errorMsg ? translateOr(t, `errors.${errorMsg}`, errorMsg) : t("fallbackError")}</p>
+                    <p className="text-sm text-on-surface-variant">{errorMsg || t("fallbackError")}</p>
                   </div>
                   <div className="flex flex-col gap-3">
                     <Link

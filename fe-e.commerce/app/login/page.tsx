@@ -11,7 +11,6 @@ import { apiRequest } from "@/lib/api";
 import { saveTokens } from "@/lib/auth";
 import { mergeCartOnLogin } from "@/lib/cart";
 import { safeRedirect } from "@/lib/safeRedirect";
-import { translateOr } from "@/lib/i18nKeys";
 import OtpInput from "@/components/OtpInput";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
@@ -44,11 +43,6 @@ function LoginForm() {
   const [loading, setLoading] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
 
-  // Codes from the backend get our wording; anything else is shown as received.
-  function authError(msg: string | undefined): string | null {
-    return msg ? translateOr(t, `errors.${msg}`, msg) : null;
-  }
-
   useEffect(() => {
     if (resendCooldown <= 0) return;
     const timer = setTimeout(() => setResendCooldown((v) => v - 1), 1000);
@@ -78,7 +72,7 @@ function LoginForm() {
       setResendCooldown(30);
     } catch (err: unknown) {
       const e = err as { message?: string };
-      setError(authError(e?.message) ?? t("fallbackSignIn"));
+      setError(e?.message || t("fallbackSignIn"));
     } finally {
       setLoading(false);
     }
@@ -104,7 +98,7 @@ function LoginForm() {
       window.location.assign(redirectTo);
     } catch (err: unknown) {
       const e = err as { message?: string };
-      setError(authError(e?.message) ?? t("fallbackVerify"));
+      setError(e?.message || t("fallbackVerify"));
       setOtp("");
     } finally {
       setLoading(false);
@@ -124,7 +118,7 @@ function LoginForm() {
       setOtp("");
     } catch (err: unknown) {
       const e = err as { message?: string };
-      setError(authError(e?.message) ?? t("fallbackResend"));
+      setError(e?.message || t("fallbackResend"));
     } finally {
       setLoading(false);
     }

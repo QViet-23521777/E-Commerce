@@ -193,18 +193,7 @@
       "spamHint": "Didn't get the email? Check your spam folder.",
       "fallbackSignIn": "Invalid email or password",
       "fallbackVerify": "Verification failed. Try again.",
-      "fallbackResend": "Couldn't resend code.",
-      "errors": {
-        "INVALID_CREDENTIALS": "That email or password isn't right.",
-        "WRONG_PORTAL": "This is a staff account. Sign in at the warehouse or shipper portal.",
-        "OTP_EXPIRED": "That code has expired. Request a new one.",
-        "OTP_ATTEMPTS_EXCEEDED": "Too many wrong codes. Request a new one.",
-        "ACCOUNT_DISABLED": "This account has been suspended.",
-        "INVALID_OTP": "That code doesn't match. Try again.",
-        "OTP_REQUIRED": "Enter the 6-digit code from your email.",
-        "USER_NOT_FOUND": "Account not found.",
-        "EMAIL_NOT_VERIFIED": "Verify your email before signing in."
-      }
+      "fallbackResend": "Couldn't resend code."
     },
     "signup": {
       "ruleMinLength": "At least 8 characters",
@@ -226,16 +215,6 @@
       "fallbackError": "Registration failed. Please try again."
     },
     "forgotPassword": {
-      "errors": {
-        "USER_NOT_FOUND": "No account is registered with that email.",
-        "OTP_EXPIRED": "That code has expired. Request a new one.",
-        "OTP_ATTEMPTS_EXCEEDED": "Too many wrong codes. Request a new one.",
-        "INVALID_OTP": "That code doesn't match. Try again.",
-        "INVALID_TOKEN": "Reset link is invalid. Request a new one.",
-        "TOKEN_EXPIRED": "Reset link expired. Request a new one.",
-        "PASSWORD_SAME_AS_OLD": "Choose a password different from your current one.",
-        "MISSING_TOKEN": "Something went wrong. Try again."
-      },
       "passwordMinLength": "Password must be at least 8 characters.",
       "resetFailed": "Reset failed. The link may have expired.",
       "resetEyebrow": "PASSWORD RESET",
@@ -260,10 +239,6 @@
       "fallbackError": "Something went wrong. Try again."
     },
     "verifyEmail": {
-      "errors": {
-        "INVALID_TOKEN": "This verification link is invalid or has already been used.",
-        "TOKEN_EXPIRED": "This verification link has expired. Sign up again to receive a new one."
-      },
       "fallbackError": "We couldn't verify your email. The link may be invalid.",
       "pendingEyebrow": "VERIFYING",
       "pendingTitle": "Verifying your email",
@@ -291,10 +266,6 @@
       "loadFailed": "Couldn't load your security settings."
     },
     "changePassword": {
-      "errors": {
-        "OLD_PASSWORD_INCORRECT": "Your current password is not correct.",
-        "PASSWORD_SAME_AS_OLD": "Choose a password different from your current one."
-      },
       "newMismatch": "New passwords do not match",
       "successOthers": "Password changed. Other devices will have to sign in again.",
       "success": "Password changed successfully.",

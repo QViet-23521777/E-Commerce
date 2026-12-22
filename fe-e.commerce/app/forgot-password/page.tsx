@@ -10,15 +10,9 @@ import { useSearchParams } from "next/navigation";
 import Footer from "@/components/Footer";
 import { apiRequest } from "@/lib/api";
 import { loginPathAfterReset } from "@/lib/authPaths";
-import { translateOr } from "@/lib/i18nKeys";
 import OtpInput from "@/components/OtpInput";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
-
-// Backend codes get our wording; anything else is shown as received.
-function authError(t: ReturnType<typeof useTranslations<"auth.forgotPassword">>, msg: string | undefined) {
-  return msg ? translateOr(t, `errors.${msg}`, msg) : null;
-}
 
 function ResetPasswordCard({
   resetToken,
@@ -69,7 +63,7 @@ function ResetPasswordCard({
       setResetDone(true);
     } catch (err: unknown) {
       const e = err as { message?: string };
-      setError(authError(t, e?.message) ?? t("resetFailed"));
+      setError(e?.message || t("resetFailed"));
     } finally {
       setLoading(false);
     }
@@ -270,11 +264,11 @@ function RequestResetCard({ loginPath }: { loginPath: string }) {
         "/api/users/send-reset-password-email",
         { method: "POST", body: { email } }, // i18n-ignore HTTP method
       );
-      if (!res?.token) throw new Error("MISSING_TOKEN"); // i18n-ignore internal error code
+      if (!res?.token) throw new Error(); // no message: the fallback text below explains it
       setIssuedToken(res.token);
     } catch (err: unknown) {
       const e = err as { message?: string };
-      setError(authError(t, e?.message) ?? t("fallbackError"));
+      setError(e?.message || t("fallbackError"));
     } finally {
       setLoading(false);
     }

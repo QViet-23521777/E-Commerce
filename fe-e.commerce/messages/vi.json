@@ -193,18 +193,7 @@
       "spamHint": "Chưa nhận được email? Hãy kiểm tra thư mục spam.",
       "fallbackSignIn": "Email hoặc mật khẩu không đúng",
       "fallbackVerify": "Xác minh không thành công. Hãy thử lại.",
-      "fallbackResend": "Không thể gửi lại mã.",
-      "errors": {
-        "INVALID_CREDENTIALS": "Email hoặc mật khẩu không đúng.",
-        "WRONG_PORTAL": "Tài khoản nhân sự, hãy đăng nhập ở cổng kho hoặc shipper.",
-        "OTP_EXPIRED": "Mã đã hết hạn. Hãy yêu cầu mã mới.",
-        "OTP_ATTEMPTS_EXCEEDED": "Bạn đã nhập sai mã quá nhiều lần. Hãy yêu cầu mã mới.",
-        "ACCOUNT_DISABLED": "Tài khoản này đã bị khoá.",
-        "INVALID_OTP": "Mã không khớp. Hãy thử lại.",
-        "OTP_REQUIRED": "Nhập mã gồm 6 chữ số được gửi qua email.",
-        "USER_NOT_FOUND": "Không tìm thấy tài khoản.",
-        "EMAIL_NOT_VERIFIED": "Hãy xác minh email trước khi đăng nhập."
-      }
+      "fallbackResend": "Không thể gửi lại mã."
     },
     "signup": {
       "ruleMinLength": "Ít nhất 8 ký tự",
@@ -226,16 +215,6 @@
       "fallbackError": "Đăng ký không thành công. Vui lòng thử lại."
     },
     "forgotPassword": {
-      "errors": {
-        "USER_NOT_FOUND": "Không có tài khoản nào đăng ký bằng email này.",
-        "OTP_EXPIRED": "Mã đã hết hạn. Hãy yêu cầu mã mới.",
-        "OTP_ATTEMPTS_EXCEEDED": "Bạn đã nhập sai mã quá nhiều lần. Hãy yêu cầu mã mới.",
-        "INVALID_OTP": "Mã không khớp. Hãy thử lại.",
-        "INVALID_TOKEN": "Liên kết đặt lại không hợp lệ. Hãy yêu cầu liên kết mới.",
-        "TOKEN_EXPIRED": "Liên kết đặt lại đã hết hạn. Hãy yêu cầu liên kết mới.",
-        "PASSWORD_SAME_AS_OLD": "Hãy chọn mật khẩu khác với mật khẩu hiện tại.",
-        "MISSING_TOKEN": "Đã xảy ra lỗi. Hãy thử lại."
-      },
       "passwordMinLength": "Mật khẩu phải có ít nhất 8 ký tự.",
       "resetFailed": "Đặt lại mật khẩu không thành công. Liên kết có thể đã hết hạn.",
       "resetEyebrow": "ĐẶT LẠI MẬT KHẨU",
@@ -260,10 +239,6 @@
       "fallbackError": "Đã xảy ra lỗi. Hãy thử lại."
     },
     "verifyEmail": {
-      "errors": {
-        "INVALID_TOKEN": "Liên kết xác minh này không hợp lệ hoặc đã được dùng.",
-        "TOKEN_EXPIRED": "Liên kết xác minh này đã hết hạn. Hãy đăng ký lại để nhận liên kết mới."
-      },
       "fallbackError": "Chúng tôi không thể xác minh email của bạn. Liên kết có thể không hợp lệ.",
       "pendingEyebrow": "ĐANG XÁC MINH",
       "pendingTitle": "Đang xác minh email của bạn",
@@ -291,10 +266,6 @@
       "loadFailed": "Không thể tải cài đặt bảo mật của bạn."
     },
     "changePassword": {
-      "errors": {
-        "OLD_PASSWORD_INCORRECT": "Mật khẩu hiện tại không đúng.",
-        "PASSWORD_SAME_AS_OLD": "Hãy chọn mật khẩu khác với mật khẩu hiện tại."
-      },
       "newMismatch": "Mật khẩu mới không khớp",
       "successOthers": "Đã đổi mật khẩu. Các thiết bị khác sẽ phải đăng nhập lại.",
       "success": "Đã đổi mật khẩu thành công.",

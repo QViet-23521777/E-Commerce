@@ -5,7 +5,6 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { apiRequest } from "@/lib/api";
 import { getAccessToken, saveTokens } from "@/lib/auth";
-import { translateOr } from "@/lib/i18nKeys";
 
 function PasswordField({
   label,
@@ -109,7 +108,7 @@ export default function ChangePasswordSection() {
       setShow({ current: false, next: false, confirm: false });
     } catch (err: unknown) {
       const e = err as { message?: string };
-      setCpError(e?.message ? translateOr(t, `errors.${e.message}`, e.message) : t("failed"));
+      setCpError(e?.message || t("failed"));
     } finally {
       setCpLoading(false);
     }
