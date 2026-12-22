@@ -2,13 +2,19 @@
 
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import HeroBanner from "@/components/HeroBanner";
 import FlashDealsSection from "@/components/FlashDealsSection";
 import CategorySection from "@/components/CategorySection";
 import CategoryChip from "@/components/CategoryChip";
 import ProductCard from "@/components/ProductCard";
 import ProductRail from "@/components/ProductRail";
-import { BROWSE_CATEGORIES, toCategoryChips, type CategoryChipData } from "@/lib/homepage-data";
+import {
+  BROWSE_CATEGORIES,
+  toCategoryChips,
+  type CategoryChipData,
+  type ProductTypeKey,
+} from "@/lib/homepage-data";
 import { fetchCategories } from "@/lib/support";
 import {
   fetchTopByType,
@@ -19,6 +25,7 @@ import {
 import { fetchHomeRecommendations } from "@/lib/recommendations";
 import { trackActivity } from "@/lib/activity";
 import { getUser } from "@/lib/auth";
+import { useFormat } from "@/lib/useFormat";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
@@ -40,14 +47,19 @@ const fadeUp = {
 // Must match the canonical product `type` values in the catalogue (see
 // BROWSE_CATEGORIES). Lowercase retail slugs match nothing and render an empty
 // "Shop by Category" section.
-const FEATURED_TYPES = ["Electronics", "Fashion", "Kitchenware"] as const;
-const FEATURED_TITLES: Record<(typeof FEATURED_TYPES)[number], string> = {
-  Electronics: "Electronics",
-  Fashion: "Fashion",
-  Kitchenware: "Kitchenware",
+const FEATURED_TYPES = ["Electronics", "Fashion", "Kitchenware"] as const; // i18n-ignore product type codes
+const FEATURED_TITLES: Record<(typeof FEATURED_TYPES)[number], ProductTypeKey> = {
+  Electronics: "electronics",
+  Fashion: "fashion",
+  Kitchenware: "kitchenware",
 };
 
+const FREE_SHIPPING_FROM = 500_000;
+
 export default function Home() {
+  const t = useTranslations("home");
+  const tType = useTranslations("common.productType");
+  const format = useFormat();
   const [byType, setByType] = useState<Record<string, UIProduct[]>>({});
   const [justForYou, setJustForYou] = useState<UIProduct[]>([]);
   const [loading, setLoading] = useState(true);
@@ -89,14 +101,14 @@ export default function Home() {
     (async () => {
       try {
         const [typeResults, purchases, sale] = await Promise.all([
-          Promise.all(FEATURED_TYPES.map((t) => fetchTopByType(t, 4))),
+          Promise.all(FEATURED_TYPES.map((type) => fetchTopByType(type, 4))),
           fetchTopPurchases(10),
           fetchTopSale(10),
         ]);
         if (cancelled) return;
 
         const map: Record<string, UIProduct[]> = {};
-        FEATURED_TYPES.forEach((t, i) => (map[t] = typeResults[i]));
+        FEATURED_TYPES.forEach((type, i) => (map[type] = typeResults[i]));
         setByType(map);
 
         // Mix best sellers and biggest discounts for "Just for You", dedupe.
@@ -122,9 +134,10 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-background font-sans">
-      <div className="bg-deep-navy text-neon-cyan text-label-caps text-center py-2.5 tracking-widest overflow-hidden">
+      <div className="bg-deep-navy text-neon-cyan text-label-caps uppercase text-center py-2.5 tracking-widest overflow-hidden">
         <span>
-          FREE SHIPPING ON ORDERS OVER 500.000₫ &nbsp;·&nbsp; FLASH DEALS EVERY DAY &nbsp;·&nbsp; MILLIONS OF PRODUCTS
+          {t("promo.freeShipping", { amount: format.price(FREE_SHIPPING_FROM) })} &nbsp;·&nbsp;{" "}
+          {t("promo.dailyDeals")} &nbsp;·&nbsp; {t("promo.millions")}
         </span>
       </div>
 
@@ -136,7 +149,7 @@ export default function Home() {
           <div className="flex items-center gap-3 mb-5">
             <div className="h-px w-8 bg-primary flex-shrink-0" />
             <h2 className="text-headline-md font-bold text-deep-navy uppercase tracking-tight">
-              Browse Categories
+              {t("browseCategories")}
             </h2>
           </div>
           <div
@@ -144,7 +157,13 @@ export default function Home() {
             style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
           >
             {categories.map((cat) => (
-              <CategoryChip key={cat.slug} label={cat.label} slug={cat.slug} Icon={cat.Icon} />
+              <CategoryChip
+                key={cat.slug}
+                label={cat.label}
+                labelKey={cat.labelKey}
+                slug={cat.slug}
+                Icon={cat.Icon}
+              />
             ))}
           </div>
         </section>
@@ -152,15 +171,15 @@ export default function Home() {
         <FlashDealsSection />
 
         <ProductRail
-          title="Recommended for You"
-          subtitle="Based on your activity"
+          title={t("recommended.title")}
+          subtitle={t("recommended.subtitle")}
           products={recommended}
           onProductClick={(id) => trackActivity("click", { productId: id })}
         />
 
         <ProductRail
-          title="Recently Viewed"
-          subtitle="Pick up where you left off"
+          title={t("recentlyViewed.title")}
+          subtitle={t("recentlyViewed.subtitle")}
           products={recentlyViewed}
         />
 
@@ -168,20 +187,20 @@ export default function Home() {
           <div className="flex items-center gap-3">
             <div className="h-px w-8 bg-primary flex-shrink-0" />
             <h2 className="text-headline-md font-bold text-deep-navy uppercase tracking-tight">
-              Shop by Category
+              {t("shopByCategory")}
             </h2>
           </div>
-          {FEATURED_TYPES.map((t) => {
-            const products = byType[t] ?? [];
+          {FEATURED_TYPES.map((type) => {
+            const products = byType[type] ?? [];
             if (loading && products.length === 0) {
-              return <CategorySkeleton key={t} title={FEATURED_TITLES[t]} />;
+              return <CategorySkeleton key={type} title={tType(FEATURED_TITLES[type])} />;
             }
             if (products.length === 0) return null;
             return (
               <CategorySection
-                key={t}
-                title={FEATURED_TITLES[t]}
-                slug={t}
+                key={type}
+                title={tType(FEATURED_TITLES[type])}
+                slug={type}
                 products={products}
               />
             );
@@ -193,11 +212,11 @@ export default function Home() {
             <div className="flex items-center gap-3">
               <div className="h-px w-8 bg-primary flex-shrink-0" />
               <h2 className="text-headline-md font-bold text-deep-navy uppercase tracking-tight">
-                Just for You
+                {t("justForYou.title")}
               </h2>
             </div>
             <span className="text-label-caps text-on-surface-variant tracking-widest">
-              Personalised picks
+              {t("justForYou.subtitle")}
             </span>
           </div>
 

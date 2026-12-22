@@ -1,5 +1,90 @@
 {
   "languageSwitcher": {
     "label": "Language"
+  },
+  "common": {
+    "seeAll": "See all",
+    "productType": {
+      "electronics": "Electronics",
+      "fashion": "Fashion",
+      "kitchenware": "Kitchenware",
+      "decor": "Decor",
+      "drinkware": "Drinkware",
+      "lighting": "Lighting",
+      "textiles": "Textiles"
+    }
+  },
+  "errors": {
+    "sessionExpired": "Your session has expired",
+    "serverBusy": "The server is busy. Please try again in a few seconds."
+  },
+  "meta": {
+    "title": "ShopIn - Nordic Frost",
+    "description": "A premium marketplace for modern, organic living."
+  },
+  "nav": {
+    "home": "ShopIn - Home",
+    "live": "Livestream",
+    "searchPlaceholder": "Search products...",
+    "profile": "My account",
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "orders": "Orders",
+    "cart": "Cart",
+    "toggleMenu": "Toggle menu"
+  },
+  "footer": {
+    "terms": "Terms of service",
+    "privacy": "Privacy policy",
+    "sustainability": "Sustainability",
+    "contact": "Contact",
+    "copyright": "© 2026 ShopIn. Engineered for precision."
+  },
+  "product": {
+    "addToCart": "Add to cart",
+    "addToCartLabel": "Add {name} to cart",
+    "added": "Added",
+    "tag": {
+      "sale": "Sale",
+      "hot": "Hot"
+    }
+  },
+  "home": {
+    "promo": {
+      "freeShipping": "Free shipping on orders over {amount}",
+      "dailyDeals": "Flash deals every day",
+      "millions": "Millions of products"
+    },
+    "hero": {
+      "eyebrow": "Summer sale · Limited time",
+      "headline": "Up to 70% off\neverything",
+      "sub": "Millions of products in every category, all in one place.",
+      "cta": "Shop now",
+      "electronics": {
+        "eyebrow": "New arrivals",
+        "headline": "Latest electronics",
+        "cta": "Explore"
+      },
+      "grocery": {
+        "eyebrow": "Fresh daily",
+        "headline": "Food & grocery",
+        "cta": "Shop fresh"
+      }
+    },
+    "browseCategories": "Browse categories",
+    "flashDeals": "Flash deals",
+    "recommended": {
+      "title": "Recommended for you",
+      "subtitle": "Based on your activity"
+    },
+    "recentlyViewed": {
+      "title": "Recently viewed",
+      "subtitle": "Pick up where you left off"
+    },
+    "shopByCategory": "Shop by category",
+    "justForYou": {
+      "title": "Just for you",
+      "subtitle": "Personal picks"
+    }
   }
 }

@@ -3,8 +3,10 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ShoppingCart, Check, Star } from "lucide-react";
-import { formatVND, fetchShopByProduct } from "@/lib/products";
+import { useTranslations } from "next-intl";
+import { fetchShopByProduct } from "@/lib/products";
 import { addToCart } from "@/lib/cart";
+import { useFormat } from "@/lib/useFormat";
 
 export interface ProductCardProps {
   id: string | number;
@@ -15,10 +17,12 @@ export interface ProductCardProps {
   tag?: string;
   category?: string;
   compact?: boolean;
-  currency?: "VND" | "USD";
   rating?: number;
   numReviews?: number;
 }
+
+// Tag codes set by lib/products; any other value is shown as is.
+const TAG_KEYS: Record<string, "tag.sale" | "tag.hot"> = { Sale: "tag.sale", Hot: "tag.hot" };
 
 export default function ProductCard({
   id,
@@ -28,16 +32,18 @@ export default function ProductCard({
   image,
   tag,
   compact = false,
-  currency = "VND",
   rating,
   numReviews,
 }: ProductCardProps) {
+  const t = useTranslations("product");
+  const format = useFormat();
   const [added, setAdded] = useState(false);
   const discount = originalPrice
     ? Math.round(((originalPrice - price) / originalPrice) * 100)
     : null;
-  const fmt = (n: number) =>
-    currency === "VND" ? formatVND(n) : `$${n.toFixed(2)}`;
+  const fmt = format.price;
+  const tagKey = tag && Object.hasOwn(TAG_KEYS, tag) ? TAG_KEYS[tag] : undefined;
+  const tagLabel = tagKey ? t(tagKey) : tag;
 
   const handleAddToCart = async () => {
     setAdded(true);
@@ -93,7 +99,7 @@ export default function ProductCard({
       >
         {tag && (
           <span className="absolute top-3 left-3 bg-deep-navy text-primary-container text-[10px] font-bold uppercase px-2 py-0.5 rounded z-10 tracking-wider">
-            {tag}
+            {tagLabel}
           </span>
         )}
         {discount && !tag && (
@@ -116,9 +122,9 @@ export default function ProductCard({
           {typeof rating === "number" && rating > 0 && (
             <div className="flex items-center gap-1 mt-1">
               <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-              <span className="text-xs font-bold text-deep-navy">{rating.toFixed(1)}</span>
+              <span className="text-xs font-bold text-deep-navy">{format.number(Math.round(rating * 10) / 10)}</span>
               {typeof numReviews === "number" && numReviews > 0 && (
-                <span className="text-xs text-on-surface-variant">({numReviews})</span>
+                <span className="text-xs text-on-surface-variant">({format.number(numReviews)})</span>
               )}
             </div>
           )}
@@ -133,7 +139,7 @@ export default function ProductCard({
         </Link>
         <button
           onClick={handleAddToCart}
-          aria-label={`Add ${name} to cart`}
+          aria-label={t("addToCartLabel", { name })}
           className={`w-full py-2.5 flex items-center justify-center gap-2 border-2 rounded-lg text-xs font-bold uppercase tracking-wider transition-all duration-200 active:scale-[0.97] ${
             added
               ? "border-deep-navy bg-deep-navy text-primary-container"
@@ -143,12 +149,12 @@ export default function ProductCard({
           {added ? (
             <>
               <Check className="w-3.5 h-3.5" />
-              Added
+              {t("added")}
             </>
           ) : (
             <>
               <ShoppingCart className="w-3.5 h-3.5" />
-              Add to Cart
+              {t("addToCart")}
             </>
           )}
         </button>

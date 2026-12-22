@@ -1,5 +1,90 @@
 {
   "languageSwitcher": {
     "label": "Ngôn ngữ"
+  },
+  "common": {
+    "seeAll": "Xem tất cả",
+    "productType": {
+      "electronics": "Điện tử",
+      "fashion": "Thời trang",
+      "kitchenware": "Đồ bếp",
+      "decor": "Trang trí",
+      "drinkware": "Ly cốc",
+      "lighting": "Đèn",
+      "textiles": "Đồ vải"
+    }
+  },
+  "errors": {
+    "sessionExpired": "Phiên đăng nhập đã hết hạn",
+    "serverBusy": "Máy chủ đang bận, hãy thử lại sau ít giây."
+  },
+  "meta": {
+    "title": "ShopIn - Nordic Frost",
+    "description": "Sàn mua sắm cao cấp cho lối sống hiện đại, gần gũi thiên nhiên."
+  },
+  "nav": {
+    "home": "ShopIn - Trang chủ",
+    "live": "Livestream",
+    "searchPlaceholder": "Tìm sản phẩm...",
+    "profile": "Tài khoản của tôi",
+    "signIn": "Đăng nhập",
+    "signOut": "Đăng xuất",
+    "orders": "Đơn mua",
+    "cart": "Giỏ hàng",
+    "toggleMenu": "Mở hoặc đóng menu"
+  },
+  "footer": {
+    "terms": "Điều khoản dịch vụ",
+    "privacy": "Chính sách bảo mật",
+    "sustainability": "Phát triển bền vững",
+    "contact": "Liên hệ",
+    "copyright": "© 2026 ShopIn. Chuẩn xác đến từng chi tiết."
+  },
+  "product": {
+    "addToCart": "Thêm vào giỏ",
+    "addToCartLabel": "Thêm {name} vào giỏ hàng",
+    "added": "Đã thêm",
+    "tag": {
+      "sale": "Giảm giá",
+      "hot": "Bán chạy"
+    }
+  },
+  "home": {
+    "promo": {
+      "freeShipping": "Miễn phí vận chuyển cho đơn từ {amount}",
+      "dailyDeals": "Flash Sale mỗi ngày",
+      "millions": "Hàng triệu sản phẩm"
+    },
+    "hero": {
+      "eyebrow": "Siêu sale mùa hè · Số lượng có hạn",
+      "headline": "Giảm đến 70%\ncho mọi sản phẩm",
+      "sub": "Hàng triệu sản phẩm thuộc mọi ngành hàng, tất cả ở một nơi.",
+      "cta": "Mua ngay",
+      "electronics": {
+        "eyebrow": "Hàng mới về",
+        "headline": "Đồ điện tử mới nhất",
+        "cta": "Khám phá"
+      },
+      "grocery": {
+        "eyebrow": "Tươi mới mỗi ngày",
+        "headline": "Thực phẩm & đồ tạp hóa",
+        "cta": "Đi chợ ngay"
+      }
+    },
+    "browseCategories": "Danh mục",
+    "flashDeals": "Flash Sale",
+    "recommended": {
+      "title": "Gợi ý cho bạn",
+      "subtitle": "Dựa trên hoạt động của bạn"
+    },
+    "recentlyViewed": {
+      "title": "Đã xem gần đây",
+      "subtitle": "Tiếp tục từ chỗ bạn đã dừng"
+    },
+    "shopByCategory": "Mua theo danh mục",
+    "justForYou": {
+      "title": "Dành riêng cho bạn",
+      "subtitle": "Chọn lọc theo sở thích của bạn"
+    }
   }
 }

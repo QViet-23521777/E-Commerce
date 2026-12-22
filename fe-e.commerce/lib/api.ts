@@ -1,5 +1,7 @@
 import { getAccessToken, getRefreshToken, saveTokens, clearTokens, currentKind } from "./auth";
-import { langHeaders } from "./lang";
+import { currentLang, langHeaders } from "./lang";
+import vi from "../messages/vi.json";
+import en from "../messages/en.json";
 import { endsSession, isCredentialRequest, refreshPath } from "./authPaths";
 
 const LOGIN_BY_KIND = {
@@ -9,6 +11,11 @@ const LOGIN_BY_KIND = {
   hub: "/hub/login",
   shipper: "/shipper/login",
 } as const;
+
+// No hooks here, so pick the catalog by the language cookie.
+function errorText(key: keyof typeof vi.errors): string {
+  return (currentLang() === "en" ? en : vi).errors[key];
+}
 
 const _envUrl = process.env.NEXT_PUBLIC_API_URL;
 const BASE = _envUrl && _envUrl.startsWith("http") ? _envUrl : "http://localhost:3000";
@@ -47,7 +54,7 @@ async function doRefresh(): Promise<string | null> {
   if (!refresh) return null;
   try {
     const res = await fetch(`${BASE}${refreshPath(currentKind())}`, {
-      method: "POST",
+      method: "POST", // i18n-ignore HTTP method
       headers: { ...langHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify({ refreshToken: refresh }),
     });
@@ -78,7 +85,7 @@ export async function apiRequest<T = unknown>(
     ...(init.headers as Record<string, string>),
   };
   // A caller may bring its own token (an account just made, not signed in yet).
-  if (token && !headers["Authorization"]) headers["Authorization"] = `Bearer ${token}`;
+  if (token && !headers["Authorization"]) headers["Authorization"] = `Bearer ${token}`; // i18n-ignore HTTP header
 
   const res = await fetch(`${BASE}${path}`, {
     ...init,
@@ -89,14 +96,14 @@ export async function apiRequest<T = unknown>(
   if (res.status === 401 && _retry && !isCredentialRequest(path)) {
     const newToken = await refreshAccessToken();
     if (newToken) return apiRequest<T>(path, options, false);
-    if (!redirectOn401) throw new Error("Session expired");
+    if (!redirectOn401) throw new Error(errorText("sessionExpired"));
     // The refresh token is still here: the server could not answer, it did not refuse.
-    if (token && getRefreshToken()) throw { status: 503, message: "Máy chủ đang bận, hãy thử lại sau ít giây." };
+    if (token && getRefreshToken()) throw { status: 503, message: errorText("serverBusy") };
     clearTokens();
     if (typeof window !== "undefined") {
       window.location.href = LOGIN_BY_KIND[currentKind()];
     }
-    throw new Error("Session expired");
+    throw new Error(errorText("sessionExpired"));
   }
 
   const data = await res.json().catch(() => ({}));

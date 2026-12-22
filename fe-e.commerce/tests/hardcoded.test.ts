@@ -5,7 +5,23 @@ import ts from "typescript";
 
 // Files already moved to the message catalog, relative to fe-e.commerce/.
 // Each one must stay free of hard-coded text.
-const DONE_FILES: string[] = [];
+const DONE_FILES: string[] = [
+  // Task 3: storefront shell and home page
+  "components/Navbar.tsx",
+  "components/Footer.tsx",
+  "components/CategoryChip.tsx",
+  "components/HeroBanner.tsx",
+  "components/ProductCard.tsx",
+  "components/ProductLineItem.tsx",
+  "components/ProductRail.tsx",
+  "components/FlashDealsSection.tsx",
+  "components/CategorySection.tsx",
+  "app/(storefront)/layout.tsx",
+  "app/(storefront)/page.tsx",
+  "lib/homepage-data.ts",
+  "app/layout.tsx",
+  "lib/api.ts",
+];
 
 const EXCLUDED_ATTRS = new Set([
   "className", "key", "href", "src", "id", "type", "name", "role", "method", "target",
