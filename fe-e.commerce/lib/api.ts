@@ -1,7 +1,5 @@
 import { getAccessToken, getRefreshToken, saveTokens, clearTokens, currentKind } from "./auth";
 import { currentLang, langHeaders } from "./lang";
-import vi from "../messages/vi.json";
-import en from "../messages/en.json";
 import { endsSession, isCredentialRequest, refreshPath } from "./authPaths";
 
 const LOGIN_BY_KIND = {
@@ -12,9 +10,21 @@ const LOGIN_BY_KIND = {
   shipper: "/shipper/login",
 } as const;
 
-// No hooks here, so pick the catalog by the language cookie.
-function errorText(key: keyof typeof vi.errors): string {
-  return (currentLang() === "en" ? en : vi).errors[key];
+// No hooks here, and importing messages/*.json would ship both whole catalogs
+// to the browser, so these two strings live in a small local table.
+const ERROR_TEXT = {
+  vi: {
+    sessionExpired: "Phiên đăng nhập đã hết hạn", // i18n-ignore translation table
+    serverBusy: "Máy chủ đang bận, bạn vui lòng thử lại sau vài giây.", // i18n-ignore translation table
+  },
+  en: {
+    sessionExpired: "Your session has expired", // i18n-ignore translation table
+    serverBusy: "The server is busy. Please try again in a few seconds.", // i18n-ignore translation table
+  },
+} as const;
+
+function errorText(key: keyof (typeof ERROR_TEXT)["vi"]): string {
+  return ERROR_TEXT[currentLang()][key];
 }
 
 const _envUrl = process.env.NEXT_PUBLIC_API_URL;

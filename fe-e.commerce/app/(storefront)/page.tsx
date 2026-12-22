@@ -58,6 +58,7 @@ const FREE_SHIPPING_FROM = 500_000;
 
 export default function Home() {
   const t = useTranslations("home");
+  const tCommon = useTranslations("common");
   const tType = useTranslations("common.productType");
   const format = useFormat();
   const [byType, setByType] = useState<Record<string, UIProduct[]>>({});
@@ -136,7 +137,7 @@ export default function Home() {
     <div className="min-h-screen bg-background font-sans">
       <div className="bg-deep-navy text-neon-cyan text-label-caps uppercase text-center py-2.5 tracking-widest overflow-hidden">
         <span>
-          {t("promo.freeShipping", { amount: format.price(FREE_SHIPPING_FROM) })} &nbsp;·&nbsp;{" "}
+          {tCommon("freeShippingFrom", { amount: format.price(FREE_SHIPPING_FROM) })} &nbsp;·&nbsp;{" "}
           {t("promo.dailyDeals")} &nbsp;·&nbsp; {t("promo.millions")}
         </span>
       </div>

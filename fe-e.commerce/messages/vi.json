@@ -4,6 +4,7 @@
   },
   "common": {
     "seeAll": "Xem tất cả",
+    "freeShippingFrom": "Miễn phí vận chuyển cho đơn từ {amount}",
     "productType": {
       "electronics": "Điện tử",
       "fashion": "Thời trang",
@@ -11,19 +12,15 @@
       "decor": "Trang trí",
       "drinkware": "Ly cốc",
       "lighting": "Đèn",
-      "textiles": "Đồ vải"
+      "textiles": "Dệt may"
     }
-  },
-  "errors": {
-    "sessionExpired": "Phiên đăng nhập đã hết hạn",
-    "serverBusy": "Máy chủ đang bận, hãy thử lại sau ít giây."
   },
   "meta": {
     "title": "ShopIn - Nordic Frost",
     "description": "Sàn mua sắm cao cấp cho lối sống hiện đại, gần gũi thiên nhiên."
   },
   "nav": {
-    "home": "ShopIn - Trang chủ",
+    "homeLabel": "ShopIn - Trang chủ",
     "live": "Livestream",
     "searchPlaceholder": "Tìm sản phẩm...",
     "profile": "Tài khoản của tôi",
@@ -51,12 +48,11 @@
   },
   "home": {
     "promo": {
-      "freeShipping": "Miễn phí vận chuyển cho đơn từ {amount}",
       "dailyDeals": "Flash Sale mỗi ngày",
       "millions": "Hàng triệu sản phẩm"
     },
     "hero": {
-      "eyebrow": "Siêu sale mùa hè · Số lượng có hạn",
+      "eyebrow": "Siêu sale mùa hè · Thời gian có hạn",
       "headline": "Giảm đến 70%\ncho mọi sản phẩm",
       "sub": "Hàng triệu sản phẩm thuộc mọi ngành hàng, tất cả ở một nơi.",
       "cta": "Mua ngay",

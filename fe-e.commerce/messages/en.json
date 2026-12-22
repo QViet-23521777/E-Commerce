@@ -4,6 +4,7 @@
   },
   "common": {
     "seeAll": "See all",
+    "freeShippingFrom": "Free shipping on orders of {amount} or more",
     "productType": {
       "electronics": "Electronics",
       "fashion": "Fashion",
@@ -14,16 +15,12 @@
       "textiles": "Textiles"
     }
   },
-  "errors": {
-    "sessionExpired": "Your session has expired",
-    "serverBusy": "The server is busy. Please try again in a few seconds."
-  },
   "meta": {
     "title": "ShopIn - Nordic Frost",
     "description": "A premium marketplace for modern, organic living."
   },
   "nav": {
-    "home": "ShopIn - Home",
+    "homeLabel": "ShopIn - Home",
     "live": "Livestream",
     "searchPlaceholder": "Search products...",
     "profile": "My account",
@@ -51,7 +48,6 @@
   },
   "home": {
     "promo": {
-      "freeShipping": "Free shipping on orders over {amount}",
       "dailyDeals": "Flash deals every day",
       "millions": "Millions of products"
     },

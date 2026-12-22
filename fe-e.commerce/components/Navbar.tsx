@@ -51,7 +51,7 @@ export default function Navbar() {
         <div className="flex items-center gap-12">
           <Link
             href="/"
-            aria-label={t("home")}
+            aria-label={t("homeLabel")}
             className="group flex items-center gap-2.5 select-none"
           >
             <span className="grid place-items-center w-9 h-9 rounded-lg bg-deep-navy border-2 border-deep-navy transition-colors duration-150 group-hover:bg-primary-container">

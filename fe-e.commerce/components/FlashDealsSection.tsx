@@ -8,7 +8,8 @@ import ProductCard from "./ProductCard";
 import { fetchTopSale, type UIProduct } from "@/lib/products";
 
 export default function FlashDealsSection() {
-  const t = useTranslations();
+  const t = useTranslations("home");
+  const tCommon = useTranslations("common");
   const [deals, setDeals] = useState<UIProduct[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -38,7 +39,7 @@ export default function FlashDealsSection() {
           <div className="flex items-center gap-3">
             <Zap className="w-5 h-5 text-primary-container fill-primary-container" />
             <h2 className="text-headline-md font-bold text-white uppercase tracking-tight">
-              {t("home.flashDeals")}
+              {t("flashDeals")}
             </h2>
             {/* Countdown timer — static display */}
             <div className="flex items-center gap-1 ml-3">
@@ -56,7 +57,7 @@ export default function FlashDealsSection() {
             href="/search?sale=1"
             className="text-primary-container text-sm font-bold hover:underline underline-offset-2 tracking-wide"
           >
-            {t("common.seeAll")} →
+            {tCommon("seeAll")} →
           </a>
         </div>
 

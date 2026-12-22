@@ -17,8 +17,16 @@ export function formatVND(amount: number, locale: Locale = "vi-VN"): string {
   }).format(amount);
 }
 
-export function formatNumber(n: number, locale: Locale): string {
-  return new Intl.NumberFormat(locale).format(n);
+export interface NumberOptions {
+  minFractionDigits?: number;
+  maxFractionDigits?: number;
+}
+
+export function formatNumber(n: number, locale: Locale, options: NumberOptions = {}): string {
+  return new Intl.NumberFormat(locale, {
+    minimumFractionDigits: options.minFractionDigits,
+    maximumFractionDigits: options.maxFractionDigits,
+  }).format(n);
 }
 
 export function formatDate(value: DateInput, locale: Locale, style: "short" | "long" = "short"): string {

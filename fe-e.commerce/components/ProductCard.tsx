@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { fetchShopByProduct } from "@/lib/products";
 import { addToCart } from "@/lib/cart";
 import { useFormat } from "@/lib/useFormat";
+import { translateOr } from "@/lib/i18nKeys";
 
 export interface ProductCardProps {
   id: string | number;
@@ -20,9 +21,6 @@ export interface ProductCardProps {
   rating?: number;
   numReviews?: number;
 }
-
-// Tag codes set by lib/products; any other value is shown as is.
-const TAG_KEYS: Record<string, "tag.sale" | "tag.hot"> = { Sale: "tag.sale", Hot: "tag.hot" };
 
 export default function ProductCard({
   id,
@@ -42,8 +40,8 @@ export default function ProductCard({
     ? Math.round(((originalPrice - price) / originalPrice) * 100)
     : null;
   const fmt = format.price;
-  const tagKey = tag && Object.hasOwn(TAG_KEYS, tag) ? TAG_KEYS[tag] : undefined;
-  const tagLabel = tagKey ? t(tagKey) : tag;
+  // lib/products sets tag to "Sale" or "Hot"; any other value is shown as is.
+  const tagLabel = tag && translateOr(t, `tag.${tag.toLowerCase()}`, tag);
 
   const handleAddToCart = async () => {
     setAdded(true);
@@ -122,7 +120,7 @@ export default function ProductCard({
           {typeof rating === "number" && rating > 0 && (
             <div className="flex items-center gap-1 mt-1">
               <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-              <span className="text-xs font-bold text-deep-navy">{format.number(Math.round(rating * 10) / 10)}</span>
+              <span className="text-xs font-bold text-deep-navy">{format.number(rating, { minFractionDigits: 1, maxFractionDigits: 1 })}</span>
               {typeof numReviews === "number" && numReviews > 0 && (
                 <span className="text-xs text-on-surface-variant">({format.number(numReviews)})</span>
               )}

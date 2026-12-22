@@ -19,6 +19,14 @@ test("formatNumber groups digits per locale", () => {
   assert.equal(formatNumber(12345, "vi-VN"), "12.345");
 });
 
+test("formatNumber takes fraction digit options", () => {
+  const oneDecimal = { minFractionDigits: 1, maxFractionDigits: 1 };
+  assert.equal(formatNumber(4, "en-US", oneDecimal), "4.0");
+  assert.equal(formatNumber(4.56, "en-US", oneDecimal), "4.6");
+  assert.equal(formatNumber(4.5, "vi-VN", oneDecimal), "4,5");
+  assert.equal(formatNumber(4.25, "en-US", { maxFractionDigits: 1 }), "4.3");
+});
+
 test("formatDate in en-US shows an English date", () => {
   const s = formatDate("2026-12-23T01:00:00Z", "en-US");
   assert.ok(s.includes("Dec") || s.includes("12/23/2026"), s);
