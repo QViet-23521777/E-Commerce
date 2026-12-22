@@ -28,6 +28,8 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const acceptLanguage = request.headers.get("accept-language");
+
   try {
     const res = await fetch(`${GATEWAY}/api/admin/create`, {
       method: "POST",
@@ -35,6 +37,7 @@ export async function POST(request: NextRequest) {
       headers: {
         "Content-Type": "application/json",
         "x-admin-creation-code": secretCode,
+        ...(acceptLanguage ? { "Accept-Language": acceptLanguage } : {}),
       },
       body: JSON.stringify({ name: name.trim(), email: email.trim() }),
     });

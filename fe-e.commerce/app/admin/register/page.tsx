@@ -4,6 +4,7 @@ import { Eye, EyeOff, ArrowLeft, ShieldCheck, CheckCircle2, KeyRound } from "luc
 import { motion, AnimatePresence } from "motion/react";
 import Link from "next/link";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
+import { langHeaders } from "@/lib/lang";
 import { useState } from "react";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
@@ -41,7 +42,7 @@ export default function AdminRegisterPage() {
     try {
       const res = await fetch("/api/admin-register", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...langHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify({ name, email, secretCode }),
       });
       const data = await res.json().catch(() => ({}));

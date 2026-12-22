@@ -4,6 +4,7 @@ import { Eye, EyeOff, ArrowLeft, ShieldCheck, CheckCircle2 } from "lucide-react"
 import { motion, AnimatePresence } from "motion/react";
 import Link from "next/link";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
+import { langHeaders } from "@/lib/lang";
 import { useState } from "react";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
@@ -54,7 +55,7 @@ export default function AdminVerifyPage() {
     try {
       const res = await fetch(`${BASE}/api/admin/verify`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { ...langHeaders(), "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim(), token: token.trim(), password }),
       });
       const data = await res.json().catch(() => ({}));

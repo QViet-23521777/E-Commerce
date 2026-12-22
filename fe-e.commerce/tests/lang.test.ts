@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { currentLang, intlLocale, langCookie, parseLang, readLangCookie } from "../lib/lang.ts";
+import { currentLang, intlLocale, langHeaders, langCookie, parseLang, readLangCookie } from "../lib/lang.ts";
 
 test("parseLang keeps vi and en and falls back to vi for anything else", () => {
   assert.equal(parseLang("en"), "en");
@@ -30,4 +30,15 @@ test("intlLocale maps vi to vi-VN and en to en-US", () => {
 test("currentLang defaults to vi when there is no document (server side)", () => {
   assert.equal(typeof (globalThis as { document?: unknown }).document, "undefined");
   assert.equal(currentLang(), "vi");
+});
+
+test("langHeaders carries the chosen language as Accept-Language", () => {
+  const g = globalThis as { document?: unknown };
+  assert.deepEqual(langHeaders(), { "Accept-Language": "vi" });
+  g.document = { cookie: "lang=en" };
+  try {
+    assert.deepEqual(langHeaders(), { "Accept-Language": "en" });
+  } finally {
+    delete g.document;
+  }
 });

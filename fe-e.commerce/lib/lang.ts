@@ -29,6 +29,10 @@ export function currentLang(): Lang {
   return readLangCookie(document.cookie);
 }
 
+export function langHeaders(): { "Accept-Language": Lang } {
+  return { "Accept-Language": currentLang() };
+}
+
 export function setLang(lang: Lang): void {
   if (typeof document === "undefined") return;
   document.cookie = langCookie(lang);

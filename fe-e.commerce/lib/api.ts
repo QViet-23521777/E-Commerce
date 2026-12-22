@@ -1,4 +1,5 @@
 import { getAccessToken, getRefreshToken, saveTokens, clearTokens, currentKind } from "./auth";
+import { langHeaders } from "./lang";
 import { endsSession, isCredentialRequest, refreshPath } from "./authPaths";
 
 const LOGIN_BY_KIND = {
@@ -47,7 +48,7 @@ async function doRefresh(): Promise<string | null> {
   try {
     const res = await fetch(`${BASE}${refreshPath(currentKind())}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { ...langHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify({ refreshToken: refresh }),
     });
     if (!res.ok) {
@@ -72,6 +73,7 @@ export async function apiRequest<T = unknown>(
   const { redirectOn401 = true, ...init } = options;
   const token = getAccessToken();
   const headers: Record<string, string> = {
+    ...langHeaders(),
     "Content-Type": "application/json",
     ...(init.headers as Record<string, string>),
   };

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { getAccessToken, currentKind } from "./auth";
 import { refreshAccessToken } from "./api";
+import { langHeaders } from "./lang";
 
 /**
  * Per-account shopping cart, backed by the cart microservice (gateway
@@ -103,7 +104,7 @@ async function cartApi<T = unknown>(
   const send = (bearer: string) =>
     fetch(`${API_BASE}${path}`, {
       method,
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${bearer}` },
+      headers: { ...langHeaders(), "Content-Type": "application/json", Authorization: `Bearer ${bearer}` },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   try {

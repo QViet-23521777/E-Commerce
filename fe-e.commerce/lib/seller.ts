@@ -1,5 +1,6 @@
 import { apiRequest } from "./api";
 import { getAccessToken } from "./auth";
+import { langHeaders } from "./lang";
 import type { BackendProduct } from "./products";
 
 const _envUrl = process.env.NEXT_PUBLIC_API_URL;
@@ -136,7 +137,7 @@ export async function createListing(
   // Don't set Content-Type — the browser adds the multipart boundary itself.
   const res = await fetch(`${BASE}/api/products`, {
     method: "POST",
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    headers: { ...langHeaders(), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: form,
   });
   const data = await res.json().catch(() => ({}));
