@@ -2,6 +2,7 @@ import type http from "node:http";
 import { Server } from "socket.io";
 import type { RealtimeConfig } from "../config";
 import { verifySocketToken } from "./auth";
+import { socketLang } from "../i18n/catalog";
 import type { LiveDeps } from "../live/deps";
 import { createLiveRooms } from "./live";
 import { attachSignaling, type GetActive } from "./signaling";
@@ -41,6 +42,7 @@ export function createSocketServer(
   const presented = (t: unknown) => t !== undefined && t !== null && t !== "";
 
   io.use((socket, next) => {
+    socket.data.lang = socketLang(socket.handshake.auth?.lang);
     const token = socket.handshake.auth?.token;
     if (!presented(token)) return next();
     const user = verifySocketToken(token, cfg.jwtSecret);

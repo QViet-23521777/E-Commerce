@@ -247,7 +247,7 @@ test("live:join is rate limited per socket", async () => {
   for (let i = 0; i < 7; i++) g.emit("live:join", { sessionId: "s1" });
   await sleep(200);
   assert.equal(errs.length, 2);
-  assert.deepEqual(errs[0], { message: "Bạn gửi quá nhanh, chờ chút nhé" });
+  assert.deepEqual(errs[0], { message: "Bạn gửi quá nhanh, chờ chút nhé", code: "socket.rateLimited" });
 });
 
 test("the status cache is bounded and evicts the oldest entries", async () => {
@@ -277,7 +277,7 @@ test("join refused while scheduled; after live.started a new join succeeds", asy
   const g = await connect();
   const err = once(g, "live:error");
   g.emit("live:join", { sessionId: "sch" });
-  assert.deepEqual(await err, { message: "Buổi live chưa bắt đầu" });
+  assert.deepEqual(await err, { message: "Buổi live chưa bắt đầu", code: "socket.liveNotStarted" });
   deps.sessions.sch.status = "live";
   deliverLiveEvent(liveRoomsOf(io)!, parseLiveEvent(JSON.stringify({ type: "live.started", sessionId: "sch", sellerId: "seller1", title: "t" }))!);
   const hist = once(g, "live:history");

@@ -1,6 +1,7 @@
 import type { Server, Socket } from "socket.io";
 import type { LiveDeps } from "../live/deps";
 import { createLiveChat } from "./liveChat";
+import { localizedError } from "../i18n/catalog";
 
 const SAFE_ID = /^[A-Za-z0-9_-]{1,64}$/;
 export const DEFAULT_VIEWER_THROTTLE_MS = 3_000;
@@ -90,10 +91,10 @@ export function createLiveRooms(io: Server, deps: LiveDeps, throttleMs = DEFAULT
           joinWindow = now;
           joinCount = 0;
         }
-        if (++joinCount > JOIN_MAX) return void socket.emit("live:error", { message: "Bạn gửi quá nhanh, chờ chút nhé" });
+        if (++joinCount > JOIN_MAX) return void socket.emit("live:error", localizedError(socket, "Bạn gửi quá nhanh, chờ chút nhé"));
         const id = (payload as { sessionId?: unknown } | null)?.sessionId;
         if (typeof id !== "string" || !SAFE_ID.test(id)) return;
-        const fail = (message: string) => socket.emit("live:error", { message });
+        const fail = (message: string) => socket.emit("live:error", localizedError(socket, message));
         let info: Awaited<ReturnType<LiveDeps["status"]>>;
         try {
           info = await deps.status(id);
