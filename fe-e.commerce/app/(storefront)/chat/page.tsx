@@ -4,132 +4,16 @@ import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { Send, Paperclip, Search, ArrowLeft, Smile, Package, MoreHorizontal } from "lucide-react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { CallButton } from "@/components/call/CallButton";
+import { useFormat } from "@/lib/useFormat";
+import { INITIAL_CONVERSATIONS, type Conversation, type Message } from "./demoConversations";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
-type Sender = "buyer" | "shop";
-
-type Message = {
-  id: number;
-  from: Sender;
-  text: string;
-  time: string;
-};
-
-type Conversation = {
-  id: number;
-  shop: string;
-  avatar: string;
-  lastMessage: string;
-  time: string;
-  unread: number;
-  online: boolean;
-  messages: Message[];
-};
-
-const INITIAL_CONVERSATIONS: Conversation[] = [
-  {
-    id: 1,
-    shop: "Nordic Living Co.",
-    avatar: "NL",
-    lastMessage: "Your order has been shipped!",
-    time: "10:32 AM",
-    unread: 2,
-    online: true,
-    messages: [
-      {
-        id: 1,
-        from: "buyer",
-        text: "Hi, I wanted to check on the status of order #4918.",
-        time: "10:20 AM",
-      },
-      {
-        id: 2,
-        from: "shop",
-        text: "Hello Alex! Your V60 Ceramic Dripper has been dispatched and is on its way.",
-        time: "10:28 AM",
-      },
-      {
-        id: 3,
-        from: "shop",
-        text: "Your order has been shipped! Tracking number: NOR-4918-QW7XY via Bring Logistics.",
-        time: "10:32 AM",
-      },
-    ],
-  },
-  {
-    id: 2,
-    shop: "Craft & Grain Studio",
-    avatar: "CG",
-    lastMessage: "We can do a custom engraving for you",
-    time: "Yesterday",
-    unread: 0,
-    online: false,
-    messages: [
-      {
-        id: 1,
-        from: "buyer",
-        text: "Do you offer custom engraving on the Bamboo Lamp?",
-        time: "Yesterday",
-      },
-      {
-        id: 2,
-        from: "shop",
-        text: "We can do a custom engraving for you! Just send us the text you'd like. It's $15 extra.",
-        time: "Yesterday",
-      },
-    ],
-  },
-  {
-    id: 3,
-    shop: "Wool & Weave",
-    avatar: "WW",
-    lastMessage: "The Frost Grey is back in stock!",
-    time: "Mon",
-    unread: 1,
-    online: true,
-    messages: [
-      {
-        id: 1,
-        from: "buyer",
-        text: "Can you notify me when the Frost Grey throw is back in stock?",
-        time: "Mon",
-      },
-      {
-        id: 2,
-        from: "shop",
-        text: "The Frost Grey is back in stock! Grab it before it sells out again.",
-        time: "Mon",
-      },
-    ],
-  },
-  {
-    id: 4,
-    shop: "Minimal Works",
-    avatar: "MW",
-    lastMessage: "Sure, we can hold it for 48 hours.",
-    time: "Sun",
-    unread: 0,
-    online: false,
-    messages: [
-      {
-        id: 1,
-        from: "buyer",
-        text: "Is the Leather Journal still available? Can you hold one for me?",
-        time: "Sun",
-      },
-      {
-        id: 2,
-        from: "shop",
-        text: "Sure, we can hold it for 48 hours.",
-        time: "Sun",
-      },
-    ],
-  },
-];
-
 export default function ChatPage() {
+  const t = useTranslations("chat");
+  const { time } = useFormat();
   const [conversations, setConversations] =
     useState<Conversation[]>(INITIAL_CONVERSATIONS);
   const [activeId, setActiveId] = useState<number | null>(1);
@@ -158,10 +42,7 @@ export default function ChatPage() {
       id: Date.now(),
       from: "buyer",
       text: input.trim(),
-      time: new Date().toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
+      time: time(new Date()),
     };
     setConversations((prev) =>
       prev.map((c) =>
@@ -189,12 +70,12 @@ export default function ChatPage() {
         {/* Header */}
         <div className="mb-6 flex items-end justify-between">
           <div>
-            <p className="text-label-caps text-primary mb-1">Messages</p>
+            <p className="text-label-caps text-primary mb-1">{t("eyebrow")}</p>
             <h1 className="text-display-lg-mobile text-on-surface flex items-center gap-3">
-              Shop Chat
+              {t("title")}
               {totalUnread > 0 && (
                 <span className="text-sm font-semibold bg-deep-navy text-primary-container px-2 py-0.5 rounded-full">
-                  {totalUnread} new
+                  {t("newCount", { count: totalUnread })}
                 </span>
               )}
             </h1>
@@ -204,7 +85,7 @@ export default function ChatPage() {
             className="text-sm text-on-surface-variant hover:text-on-surface flex items-center gap-1.5 transition-colors duration-150"
           >
             <Package className="w-4 h-4" />
-            View Orders
+            {t("viewOrders")}
           </Link>
         </div>
 
@@ -225,7 +106,7 @@ export default function ChatPage() {
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-on-surface-variant pointer-events-none" />
                 <input
                   type="text"
-                  placeholder="Search conversations…"
+                  placeholder={t("searchConversations")}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   className="w-full border border-outline-variant rounded-lg pl-8 pr-3 py-2 text-xs bg-transparent text-on-surface placeholder:text-on-surface-variant"
@@ -341,10 +222,10 @@ export default function ChatPage() {
                       {active.online ? (
                         <>
                           <span className="w-1.5 h-1.5 bg-primary rounded-full inline-block" />
-                          Online
+                          {t("online")}
                         </>
                       ) : (
-                        "Offline"
+                        t("offline")
                       )}
                     </p>
                   </div>
@@ -352,7 +233,7 @@ export default function ChatPage() {
                     href="/orders"
                     className="hidden sm:flex border border-outline-variant text-on-surface-variant px-3 py-1.5 rounded-lg text-xs font-medium items-center gap-1.5 hover:border-deep-navy hover:text-on-surface transition-all duration-150"
                   >
-                    <Package className="w-3 h-3" /> Orders
+                    <Package className="w-3 h-3" /> {t("orders")}
                   </Link>
                   {/* Mock conversations have no real id yet, so the call button stays disabled. */}
                   <CallButton conversationId={null} className="text-on-surface-variant hover:text-on-surface" />
@@ -420,7 +301,7 @@ export default function ChatPage() {
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && sendMessage()}
-                    placeholder="Type a message…"
+                    placeholder={t("typeMessage")}
                     className="flex-1 border-2 border-deep-navy rounded-xl px-4 py-2.5 text-sm bg-transparent text-on-surface placeholder:text-on-surface-variant"
                   />
                   <button
@@ -442,10 +323,10 @@ export default function ChatPage() {
                   <Send className="w-6 h-6 text-primary-container" />
                 </div>
                 <p className="font-semibold text-on-surface">
-                  Select a conversation
+                  {t("selectConversation")}
                 </p>
                 <p className="text-sm text-on-surface-variant">
-                  Choose a shop to start messaging.
+                  {t("selectConversationHint")}
                 </p>
               </motion.div>
             )}

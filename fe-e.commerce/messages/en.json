@@ -756,5 +756,66 @@
       "allItems": "All items",
       "expires": "Expires {date}"
     }
+  },
+  "chat": {
+    "eyebrow": "Messages",
+    "title": "Shop Chat",
+    "newCount": "{count} new",
+    "viewOrders": "View Orders",
+    "orders": "Orders",
+    "searchConversations": "Search conversations…",
+    "searchShops": "Search shops…",
+    "online": "Online",
+    "offline": "Offline",
+    "selectConversation": "Select a conversation",
+    "selectConversationHint": "Choose a shop to start messaging.",
+    "typeMessage": "Type a message…",
+    "openChat": "Open chat",
+    "signInTitle": "Sign in to message shops",
+    "signInBody": "Log in to start a conversation with any shop and track your replies here.",
+    "signIn": "Sign In",
+    "emptyList": "No conversations yet. Open a product and tap <chat>Chat</chat> to message a shop.",
+    "youPrefix": "You: ",
+    "startConversation": "Start the conversation…",
+    "askingAbout": "Asking about",
+    "noMessages": "No messages yet.",
+    "customer": "Customer",
+    "yesterday": "Yesterday"
+  },
+  "call": {
+    "incoming": "Incoming call",
+    "videoCall": "Video call",
+    "reject": "Decline",
+    "accept": "Answer",
+    "calling": "Calling…",
+    "cancel": "Cancel",
+    "connecting": "Connecting…",
+    "hangUp": "End call",
+    "micOff": "Mute microphone",
+    "micOn": "Unmute microphone",
+    "camOff": "Turn camera off",
+    "camOn": "Turn camera on",
+    "callBack": "Call back",
+    "message": {
+      "missed": "Missed call",
+      "rejected": "Call declined",
+      "cancelled": "Call cancelled",
+      "videoSeconds": "Video call · {count, plural, one {# second} other {# seconds}}",
+      "videoMinutes": "Video call · {count, plural, one {# minute} other {# minutes}}"
+    },
+    "notice": {
+      "missed": "Missed call",
+      "noAnswer": "No answer",
+      "rejected": "Call declined",
+      "answeredElsewhere": "Answered on another device",
+      "noMedia": "Allow camera and microphone access",
+      "noConnection": "Couldn't connect",
+      "lost": "Connection lost",
+      "ended": "The call has ended",
+      "busy": "This person is busy",
+      "forbidden": "You can't call in this conversation",
+      "gone": "This call no longer exists",
+      "failed": "Couldn't place the call, please try again"
+    }
   }
 }

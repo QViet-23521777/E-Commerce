@@ -2,12 +2,14 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Mic, MicOff, Phone, PhoneOff, Video, VideoOff } from "lucide-react";
-import type { CallState } from "@/lib/call";
+import { useTranslations } from "next-intl";
+import type { CallNotice, CallState } from "@/lib/call";
+import { translateOr } from "@/lib/i18nKeys";
 import { chatInitials } from "@/lib/chat";
 
 type Props = {
   state: CallState;
-  notice: string | null;
+  notice: CallNotice | null;
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
   micOn: boolean;
@@ -85,6 +87,7 @@ function Avatar({ name }: { name: string }) {
 }
 
 export default function CallDialog(p: Props) {
+  const t = useTranslations("call");
   const { state } = p;
   useRingTone(state.phase === "incoming");
 
@@ -92,12 +95,12 @@ export default function CallDialog(p: Props) {
     <>
       {state.phase === "incoming" && (
         <div className="fixed top-6 right-6 z-[200] w-80 bg-white border-2 border-deep-navy rounded-2xl p-4 shadow-xl">
-          <p className="text-[11px] font-bold text-primary uppercase tracking-widest">Cuộc gọi đến</p>
+          <p className="text-[11px] font-bold text-primary uppercase tracking-widest">{t("incoming")}</p>
           <div className="flex items-center gap-3 mt-3">
             <Avatar name={state.call.peerName} />
             <div className="min-w-0">
               <p className="font-bold text-deep-navy truncate">{state.call.peerName}</p>
-              <p className="text-xs text-on-surface-variant">Cuộc gọi video</p>
+              <p className="text-xs text-on-surface-variant">{t("videoCall")}</p>
             </div>
           </div>
           <div className="flex gap-2 mt-4">
@@ -106,14 +109,14 @@ export default function CallDialog(p: Props) {
               onClick={p.onReject}
               className="flex-1 h-10 inline-flex items-center justify-center gap-1.5 rounded-lg bg-error text-white text-xs font-bold uppercase tracking-wide active:scale-[0.97] transition-transform"
             >
-              <PhoneOff className="w-4 h-4" /> Từ chối
+              <PhoneOff className="w-4 h-4" /> {t("reject")}
             </button>
             <button
               type="button"
               onClick={p.onAccept}
               className="flex-1 h-10 inline-flex items-center justify-center gap-1.5 rounded-lg bg-primary-container text-deep-navy text-xs font-bold uppercase tracking-wide active:scale-[0.97] transition-transform"
             >
-              <Phone className="w-4 h-4" /> Nghe
+              <Phone className="w-4 h-4" /> {t("accept")}
             </button>
           </div>
         </div>
@@ -121,12 +124,12 @@ export default function CallDialog(p: Props) {
 
       {state.phase === "outgoing" && (
         <div className="fixed top-6 right-6 z-[200] w-80 bg-white border-2 border-deep-navy rounded-2xl p-4 shadow-xl">
-          <p className="text-[11px] font-bold text-primary uppercase tracking-widest">Cuộc gọi video</p>
+          <p className="text-[11px] font-bold text-primary uppercase tracking-widest">{t("videoCall")}</p>
           <div className="flex items-center gap-3 mt-3">
             <Avatar name={state.call.peerName} />
             <div className="min-w-0">
               <p className="font-bold text-deep-navy truncate">{state.call.peerName}</p>
-              <p className="text-xs text-on-surface-variant">Đang gọi…</p>
+              <p className="text-xs text-on-surface-variant">{t("calling")}</p>
             </div>
           </div>
           <button
@@ -134,7 +137,7 @@ export default function CallDialog(p: Props) {
             onClick={p.onCancel}
             className="mt-4 w-full h-10 inline-flex items-center justify-center gap-1.5 rounded-lg bg-error text-white text-xs font-bold uppercase tracking-wide active:scale-[0.97] transition-transform"
           >
-            <PhoneOff className="w-4 h-4" /> Huỷ
+            <PhoneOff className="w-4 h-4" /> {t("cancel")}
           </button>
         </div>
       )}
@@ -145,10 +148,10 @@ export default function CallDialog(p: Props) {
             <div className="min-w-0">
               <p className="font-bold truncate">{state.call.peerName}</p>
               <p className="text-xs text-white/70">
-                {state.phase === "in-call" ? <Timer since={state.since} /> : "Đang kết nối…"}
+                {state.phase === "in-call" ? <Timer since={state.since} /> : t("connecting")}
               </p>
             </div>
-            <p className="text-[11px] font-bold text-primary-container uppercase tracking-widest">Cuộc gọi video</p>
+            <p className="text-[11px] font-bold text-primary-container uppercase tracking-widest">{t("videoCall")}</p>
           </div>
 
           <div className="relative flex-1 min-h-0">
@@ -164,7 +167,7 @@ export default function CallDialog(p: Props) {
             <button
               type="button"
               onClick={p.onToggleMic}
-              aria-label={p.micOn ? "Tắt micro" : "Bật micro"}
+              aria-label={p.micOn ? t("micOff") : t("micOn")}
               className={`${roundBtn} ${p.micOn ? "bg-white/15 text-white" : "bg-white text-deep-navy"}`}
             >
               {p.micOn ? <Mic className="w-5 h-5" /> : <MicOff className="w-5 h-5" />}
@@ -172,7 +175,7 @@ export default function CallDialog(p: Props) {
             <button
               type="button"
               onClick={p.onToggleCam}
-              aria-label={p.camOn ? "Tắt camera" : "Bật camera"}
+              aria-label={p.camOn ? t("camOff") : t("camOn")}
               className={`${roundBtn} ${p.camOn ? "bg-white/15 text-white" : "bg-white text-deep-navy"}`}
             >
               {p.camOn ? <Video className="w-5 h-5" /> : <VideoOff className="w-5 h-5" />}
@@ -182,7 +185,7 @@ export default function CallDialog(p: Props) {
               onClick={p.onHangUp}
               className="h-12 px-6 rounded-full bg-error text-white text-xs font-bold uppercase tracking-wide inline-flex items-center gap-2 active:scale-[0.97] transition-transform"
             >
-              <PhoneOff className="w-5 h-5" /> Kết thúc
+              <PhoneOff className="w-5 h-5" /> {t("hangUp")}
             </button>
           </div>
         </div>
@@ -193,7 +196,7 @@ export default function CallDialog(p: Props) {
           role="status"
           className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[210] px-4 py-2.5 rounded-xl bg-deep-navy text-white text-sm font-semibold shadow-lg"
         >
-          {p.notice}
+          {translateOr(t, `notice.${p.notice}`, p.notice)}
         </div>
       )}
     </>

@@ -756,5 +756,66 @@
       "allItems": "Mọi sản phẩm",
       "expires": "HSD {date}"
     }
+  },
+  "chat": {
+    "eyebrow": "Tin nhắn",
+    "title": "Chat với shop",
+    "newCount": "{count} tin mới",
+    "viewOrders": "Xem đơn hàng",
+    "orders": "Đơn hàng",
+    "searchConversations": "Tìm cuộc trò chuyện…",
+    "searchShops": "Tìm shop…",
+    "online": "Đang hoạt động",
+    "offline": "Ngoại tuyến",
+    "selectConversation": "Chọn một cuộc trò chuyện",
+    "selectConversationHint": "Chọn một shop để bắt đầu nhắn tin.",
+    "typeMessage": "Nhập tin nhắn…",
+    "openChat": "Mở chat",
+    "signInTitle": "Đăng nhập để nhắn tin với shop",
+    "signInBody": "Đăng nhập để bắt đầu trò chuyện với bất kỳ shop nào và theo dõi phản hồi tại đây.",
+    "signIn": "Đăng nhập",
+    "emptyList": "Chưa có cuộc trò chuyện nào. Mở một sản phẩm và bấm <chat>Chat</chat> để nhắn tin với shop.",
+    "youPrefix": "Bạn: ",
+    "startConversation": "Bắt đầu cuộc trò chuyện…",
+    "askingAbout": "Đang hỏi về",
+    "noMessages": "Chưa có tin nhắn nào.",
+    "customer": "Khách hàng",
+    "yesterday": "Hôm qua"
+  },
+  "call": {
+    "incoming": "Cuộc gọi đến",
+    "videoCall": "Cuộc gọi video",
+    "reject": "Từ chối",
+    "accept": "Nghe",
+    "calling": "Đang gọi…",
+    "cancel": "Huỷ",
+    "connecting": "Đang kết nối…",
+    "hangUp": "Kết thúc",
+    "micOff": "Tắt micro",
+    "micOn": "Bật micro",
+    "camOff": "Tắt camera",
+    "camOn": "Bật camera",
+    "callBack": "Gọi lại",
+    "message": {
+      "missed": "Cuộc gọi nhỡ",
+      "rejected": "Cuộc gọi bị từ chối",
+      "cancelled": "Cuộc gọi đã huỷ",
+      "videoSeconds": "Cuộc gọi video · {count} giây",
+      "videoMinutes": "Cuộc gọi video · {count} phút"
+    },
+    "notice": {
+      "missed": "Cuộc gọi nhỡ",
+      "noAnswer": "Không ai nghe máy",
+      "rejected": "Cuộc gọi bị từ chối",
+      "answeredElsewhere": "Đã nghe ở thiết bị khác",
+      "noMedia": "Cần cho phép camera và micro",
+      "noConnection": "Không kết nối được",
+      "lost": "Mất kết nối",
+      "ended": "Cuộc gọi đã kết thúc",
+      "busy": "Người này đang bận",
+      "forbidden": "Bạn không thể gọi trong cuộc trò chuyện này",
+      "gone": "Cuộc gọi không còn tồn tại",
+      "failed": "Không gọi được, vui lòng thử lại"
+    }
   }
 }

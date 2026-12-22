@@ -66,11 +66,11 @@ export function currentUserId(): string | null {
   return getUser()?.userId ?? null;
 }
 
-/** Display name the buyer presents to the shop (name → email local-part → "Customer"). */
-export function currentDisplayName(): string {
+/** Display name the buyer presents to the shop (name → email local-part → `fallback`). */
+export function currentDisplayName(fallback: string): string {
   const u = getUser();
-  if (!u) return "Customer";
-  return u.name || u.email?.split("@")[0] || "Customer";
+  if (!u) return fallback;
+  return u.name || u.email?.split("@")[0] || fallback;
 }
 
 export async function listConversations(): Promise<ChatConversation[]> {
@@ -107,13 +107,13 @@ export async function sendMessage(
   const res = await apiRequest<{
     success: boolean;
     data: { conversationId: string; message: ChatMessage };
-  }>("/api/chat/messages", { method: "POST", body: payload });
+  }>("/api/chat/messages", { method: "POST", body: payload }); // i18n-ignore HTTP method
   return res.data;
 }
 
 export async function markRead(conversationId: string): Promise<void> {
   await apiRequest(`/api/chat/conversations/${conversationId}/read`, {
-    method: "POST",
+    method: "POST", // i18n-ignore HTTP method
   });
 }
 
@@ -149,6 +149,7 @@ export function chatInitials(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
+// i18n: remove when the shop inbox (app/shop/(hub)/messages) uses chatTimeLabelFor
 export function chatTimeLabel(iso: string): string {
   if (!iso) return "";
   const d = new Date(iso);
@@ -156,10 +157,29 @@ export function chatTimeLabel(iso: string): string {
   const now = new Date();
   const sameDay = d.toDateString() === now.toDateString();
   if (sameDay) {
-    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); // i18n-ignore legacy shop inbox label
   }
   const yesterday = new Date(now);
   yesterday.setDate(now.getDate() - 1);
-  if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
-  return d.toLocaleDateString([], { month: "short", day: "numeric" });
+  if (d.toDateString() === yesterday.toDateString()) return "Yesterday"; // i18n-ignore legacy shop inbox label
+  return d.toLocaleDateString([], { month: "short", day: "numeric" }); // i18n-ignore legacy shop inbox label
+}
+
+/** The formatters of useFormat() this helper needs; passed in so lib stays hook-free. */
+export type ChatTimeFormat = { time(v: string): string; date(v: string): string };
+
+/**
+ * Locale-aware chatTimeLabel: today → the time, yesterday → `{ key: "chat.yesterday" }`
+ * for the caller to translate (`chat.yesterday`, from the root translator), older → the short date.
+ */
+export function chatTimeLabelFor(iso: string, fmt: ChatTimeFormat): { key: "chat.yesterday" } | { text: string } {
+  if (!iso) return { text: "" };
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return { text: "" };
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return { text: fmt.time(iso) };
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (d.toDateString() === yesterday.toDateString()) return { key: "chat.yesterday" };
+  return { text: fmt.date(iso) };
 }

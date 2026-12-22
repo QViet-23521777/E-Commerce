@@ -2,6 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { motion, AnimatePresence } from "motion/react";
 import { MessageCircle, X, Send, Search, ArrowLeft, LogIn } from "lucide-react";
 import {
@@ -17,17 +18,26 @@ import {
   markRead,
   subscribeOpenChat,
   chatInitials,
-  chatTimeLabel,
+  chatTimeLabelFor,
   mergeMessages,
 } from "@/lib/chat";
 import { CallButton } from "@/components/call/CallButton";
 import { CallMessage } from "@/components/call/CallMessage";
 import { useCallControls } from "@/components/call/CallProvider";
 import { useSocketConnected, useSocketEvent } from "@/lib/socket";
+import { useFormat } from "@/lib/useFormat";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
 export default function ChatWidget() {
+  const t = useTranslations("chat");
+  const tRoot = useTranslations(); // chatTimeLabelFor returns a root key ("chat.yesterday")
+  const { time, date } = useFormat();
+  // chatTimeLabelFor validates the date before calling the formatters.
+  const timeLabel = (iso: string) => {
+    const label = chatTimeLabelFor(iso, { time, date });
+    return "key" in label ? tRoot(label.key) : label.text;
+  };
   const [open, setOpen] = useState(false);
   const [loggedIn, setLoggedIn] = useState(false);
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
@@ -47,7 +57,7 @@ export default function ChatWidget() {
   const { call } = useCallControls();
   const active = conversations.find((c) => c.id === activeId) ?? null;
   const perspective = active?.perspective ?? "buyer";
-  const headerName = active?.otherName ?? draft?.shopName ?? "Shop Chat";
+  const headerName = active?.otherName ?? draft?.shopName ?? t("title");
   const totalUnread = conversations.reduce((n, c) => n + c.unread, 0);
 
   // Reflect login state AND drop another account's data the instant the session
@@ -197,7 +207,7 @@ export default function ChatWidget() {
           shopId: draft.shopId,
           shopName: draft.shopName,
           shopAvatar: draft.shopAvatar,
-          buyerName: currentDisplayName(),
+          buyerName: currentDisplayName(t("customer")),
           text,
           productRef: draft.productRef,
         });
@@ -251,7 +261,7 @@ export default function ChatWidget() {
                 </div>
                 <div>
                   <p className="text-[11px] font-bold text-primary-container uppercase tracking-widest leading-none">
-                    {showThread ? headerName : "Shop Chat"}
+                    {showThread ? headerName : t("title")}
                   </p>
                 </div>
               </div>
@@ -274,16 +284,16 @@ export default function ChatWidget() {
                 <div className="w-12 h-12 rounded-full bg-surface-container border-2 border-deep-navy flex items-center justify-center">
                   <MessageCircle className="w-5 h-5 text-deep-navy" />
                 </div>
-                <p className="text-sm font-bold text-deep-navy">Sign in to message shops</p>
+                <p className="text-sm font-bold text-deep-navy">{t("signInTitle")}</p>
                 <p className="text-xs text-on-surface-variant leading-relaxed">
-                  Log in to start a conversation with any shop and track your replies here.
+                  {t("signInBody")}
                 </p>
                 <Link
                   href="/login"
                   className="mt-1 inline-flex items-center gap-1.5 h-9 px-4 bg-primary-container text-deep-navy text-xs font-bold uppercase tracking-wide rounded-lg active:scale-[0.97] transition-transform"
                 >
                   <LogIn className="w-3.5 h-3.5" />
-                  Sign In
+                  {t("signIn")}
                 </Link>
               </div>
             ) : (
@@ -302,7 +312,7 @@ export default function ChatWidget() {
                         <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-on-surface-variant pointer-events-none" />
                         <input
                           type="text"
-                          placeholder="Search shops…"
+                          placeholder={t("searchShops")}
                           value={search}
                           onChange={(e) => setSearch(e.target.value)}
                           className="w-full border border-outline-variant rounded-lg pl-7 pr-3 py-1.5 text-xs bg-transparent text-on-surface placeholder:text-on-surface-variant outline-none"
@@ -316,8 +326,9 @@ export default function ChatWidget() {
                         <div className="flex flex-col items-center justify-center h-full text-center px-6 gap-2">
                           <MessageCircle className="w-7 h-7 text-outline-variant" />
                           <p className="text-xs text-on-surface-variant leading-relaxed">
-                            No conversations yet. Open a product and tap{" "}
-                            <span className="font-bold text-deep-navy">Chat</span> to message a shop.
+                            {t.rich("emptyList", {
+                              chat: (chunks) => <span className="font-bold text-deep-navy">{chunks}</span>,
+                            })}
                           </p>
                         </div>
                       ) : (
@@ -336,12 +347,12 @@ export default function ChatWidget() {
                               <div className="flex items-center justify-between">
                                 <p className="font-semibold text-xs text-on-surface truncate capitalize">{conv.otherName}</p>
                                 <span className="text-[10px] text-on-surface-variant shrink-0 ml-1">
-                                  {chatTimeLabel(conv.lastMessageAt)}
+                                  {timeLabel(conv.lastMessageAt)}
                                 </span>
                               </div>
                               <p className="text-[11px] text-on-surface-variant truncate mt-0.5">
-                                {conv.lastSenderRole === "buyer" ? "You: " : ""}
-                                {conv.lastMessage || "Start the conversation…"}
+                                {conv.lastSenderRole === "buyer" ? t("youPrefix") : ""}
+                                {conv.lastMessage || t("startConversation")}
                               </p>
                             </div>
                             {conv.unread > 0 && (
@@ -375,13 +386,13 @@ export default function ChatWidget() {
                             />
                           )}
                           <div className="min-w-0">
-                            <p className="text-[9px] font-bold uppercase tracking-widest text-on-surface-variant">Asking about</p>
+                            <p className="text-[9px] font-bold uppercase tracking-widest text-on-surface-variant">{t("askingAbout")}</p>
                             <p className="text-xs font-semibold text-deep-navy truncate">{draft.productRef.name}</p>
                           </div>
                         </div>
                       )}
                       {messages.length === 0 && !draft && (
-                        <p className="text-center text-[11px] text-on-surface-variant py-8">No messages yet.</p>
+                        <p className="text-center text-[11px] text-on-surface-variant py-8">{t("noMessages")}</p>
                       )}
                       <AnimatePresence initial={false}>
                         {messages.map((msg) => {
@@ -427,7 +438,7 @@ export default function ChatWidget() {
                                 >
                                   {msg.text}
                                 </div>
-                                <span className="text-[9px] text-on-surface-variant px-1">{chatTimeLabel(msg.createdAt)}</span>
+                                <span className="text-[9px] text-on-surface-variant px-1">{timeLabel(msg.createdAt)}</span>
                               </div>
                             </motion.div>
                           );
@@ -443,7 +454,7 @@ export default function ChatWidget() {
                         value={input}
                         onChange={(e) => setInput(e.target.value)}
                         onKeyDown={(e) => e.key === "Enter" && handleSend()}
-                        placeholder="Type a message…"
+                        placeholder={t("typeMessage")}
                         className="flex-1 border border-outline-variant rounded-lg px-3 py-2 text-xs bg-transparent text-on-surface placeholder:text-on-surface-variant outline-none focus:border-deep-navy transition-colors"
                       />
                       <button
@@ -468,7 +479,7 @@ export default function ChatWidget() {
         onClick={() => setOpen((v) => !v)}
         className="relative w-14 h-14 bg-deep-navy text-primary-container rounded-full flex items-center justify-center border-2 border-primary-container/20 transition-colors duration-150 hover:border-primary-container/50"
         style={{ boxShadow: "0 8px 24px rgba(0,26,65,0.3)" }}
-        aria-label="Open chat"
+        aria-label={t("openChat")}
       >
         <AnimatePresence mode="wait">
           {open ? (

@@ -1,11 +1,20 @@
 // Pure state machine for 1-1 video calls. No imports at all: the test runner
 // loads this file as raw .ts (node --test), and lib/call.ts re-exports it.
 
+/**
+ * What a call notice says, as a code under `call.notice.*`. The tab stores the
+ * code and the dialog translates it, so a language switch re-labels it live.
+ */
+export type CallNotice =
+  | "missed" | "noAnswer" | "rejected" | "answeredElsewhere"
+  | "noMedia" | "noConnection" | "lost" | "ended"
+  | "busy" | "forbidden" | "gone" | "failed";
+
 /** The call as this tab sees it: the peer is always the other party. */
 export type CallInfo = { id: string; conversationId: string; peerId: string; peerName: string };
 
 export type CallState =
-  | { phase: "idle"; notice?: string; endedId?: string } // endedId = a call this tab saw end
+  | { phase: "idle"; notice?: CallNotice; endedId?: string } // endedId = a call this tab saw end
   | { phase: "outgoing"; call: CallInfo; owner: boolean } // owner = this tab placed it
   | { phase: "incoming"; call: CallInfo }
   | { phase: "connecting" | "in-call"; call: CallInfo; role: "caller" | "callee"; since?: number };
@@ -17,7 +26,7 @@ export type CallAction =
   | { type: "accepted"; callId: string; mySocket: string; callerSocket: string; calleeSocket: string }
   | { type: "connected"; at: number }
   | { type: "ended"; callId: string; status: string }
-  | { type: "fail"; notice: string }
+  | { type: "fail"; notice: CallNotice }
   | { type: "reset" };
 
 /** Camera capture: 720p at most 30 fps. Audio is requested alongside. */
@@ -49,9 +58,9 @@ export function toCallInfo(v: CallParties, me: string | null): CallInfo {
   };
 }
 
-function endNotice(s: CallState, status: string): string | undefined {
-  if (status === "missed") return s.phase === "incoming" ? "Cuộc gọi nhỡ" : "Không ai nghe máy";
-  if (status === "rejected") return "Cuộc gọi bị từ chối";
+function endNotice(s: CallState, status: string): CallNotice | undefined {
+  if (status === "missed") return s.phase === "incoming" ? "missed" : "noAnswer";
+  if (status === "rejected") return "rejected";
   return undefined;
 }
 
@@ -68,15 +77,15 @@ export function ringIsStale(s: CallState, active: { id: string; status: string }
 /** A heartbeat answered 404/409: the server already closed the call. */
 export const callIsGone = (status: number | undefined): boolean => status === 404 || status === 409;
 
-/** Vietnamese copy for a failed call request; the server's own text is never shown. */
-export function callErrorText(status: number | undefined): string {
-  if (status === 409) return "Người này đang bận";
-  if (status === 403) return "Bạn không thể gọi trong cuộc trò chuyện này";
-  if (status === 404) return "Cuộc gọi không còn tồn tại";
-  return "Không gọi được, vui lòng thử lại";
+/** Notice code for a failed call request; the server's own text is never shown. */
+export function callErrorCode(status: number | undefined): CallNotice {
+  if (status === 409) return "busy";
+  if (status === 403) return "forbidden";
+  if (status === 404) return "gone";
+  return "failed";
 }
 
-const idle = (notice?: string): CallState => (notice ? { phase: "idle", notice } : { phase: "idle" });
+const idle = (notice?: CallNotice): CallState => (notice ? { phase: "idle", notice } : { phase: "idle" });
 
 export function callReducer(s: CallState, a: CallAction): CallState {
   switch (a.type) {
@@ -103,7 +112,7 @@ export function callReducer(s: CallState, a: CallAction): CallState {
       }
       if (s.phase === "incoming" && s.call.id === a.callId) {
         if (a.mySocket === a.calleeSocket) return { phase: "connecting", call: s.call, role: "callee" };
-        return idle("Đã nghe ở thiết bị khác");
+        return idle("answeredElsewhere");
       }
       return s;
     case "connected":

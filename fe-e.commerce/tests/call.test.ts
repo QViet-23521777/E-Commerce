@@ -5,7 +5,7 @@ import {
   type CallState,
   VIDEO_CONSTRAINTS,
   RING_WATCHDOG_MS,
-  callErrorText,
+  callErrorCode,
   callIsGone,
   callReducer,
   ringIsStale,
@@ -52,7 +52,7 @@ test("accepted on the callee socket while incoming → connecting as callee", ()
 test("accepted on another device while incoming → idle with a notice", () => {
   assert.deepEqual(callReducer(INCOMING, accepted("sX")), {
     phase: "idle",
-    notice: "Đã nghe ở thiết bị khác",
+    notice: "answeredElsewhere",
   });
 });
 
@@ -79,12 +79,12 @@ test("connected moves connecting → in-call with the start time", () => {
 test("ended for the current call → idle with the matching notice", () => {
   assert.deepEqual(callReducer(OUT_OWNED, { type: "ended", callId: "c1", status: "missed" }), {
     phase: "idle",
-    notice: "Không ai nghe máy",
+    notice: "noAnswer",
     endedId: "c1",
   });
   assert.deepEqual(callReducer(OUT_OWNED, { type: "ended", callId: "c1", status: "rejected" }), {
     phase: "idle",
-    notice: "Cuộc gọi bị từ chối",
+    notice: "rejected",
     endedId: "c1",
   });
   assert.deepEqual(callReducer(IN_CALL, { type: "ended", callId: "c1", status: "ended" }), {
@@ -97,10 +97,10 @@ test("ended for the current call → idle with the matching notice", () => {
   });
 });
 
-test("ended missed while still ringing on the callee side → 'Cuộc gọi nhỡ'", () => {
+test("ended missed while still ringing on the callee side → 'missed'", () => {
   assert.deepEqual(callReducer(INCOMING, { type: "ended", callId: "c1", status: "missed" }), {
     phase: "idle",
-    notice: "Cuộc gọi nhỡ",
+    notice: "missed",
     endedId: "c1",
   });
 });
@@ -130,9 +130,9 @@ test("ringingElsewhere from idle → outgoing not owned", () => {
 });
 
 test("fail and reset return to idle", () => {
-  assert.deepEqual(callReducer(CONNECTING, { type: "fail", notice: "Không kết nối được" }), {
+  assert.deepEqual(callReducer(CONNECTING, { type: "fail", notice: "noConnection" }), {
     phase: "idle",
-    notice: "Không kết nối được",
+    notice: "noConnection",
   });
   assert.deepEqual(callReducer(IN_CALL, { type: "reset" }), { phase: "idle" });
 });
@@ -158,20 +158,20 @@ test("VIDEO_CONSTRAINTS has max 1280x720 and 30fps", () => {
   });
 });
 
-test("callMessageLabel missed/rejected/cancelled", () => {
-  assert.equal(callMessageLabel("missed", null), "Cuộc gọi nhỡ");
-  assert.equal(callMessageLabel("rejected", null), "Cuộc gọi bị từ chối");
-  assert.equal(callMessageLabel("cancelled", null), "Cuộc gọi đã huỷ");
+test("callMessageLabel missed/rejected/cancelled return keys", () => {
+  assert.deepEqual(callMessageLabel("missed", null), { key: "message.missed" });
+  assert.deepEqual(callMessageLabel("rejected", null), { key: "message.rejected" });
+  assert.deepEqual(callMessageLabel("cancelled", null), { key: "message.cancelled" });
 });
 
 test("callMessageLabel ended 45 s", () => {
-  assert.equal(callMessageLabel("ended", 45), "Cuộc gọi video · 45 giây");
-  assert.equal(callMessageLabel("ended", null), "Cuộc gọi video · 0 giây");
+  assert.deepEqual(callMessageLabel("ended", 45), { key: "message.videoSeconds", count: 45 });
+  assert.deepEqual(callMessageLabel("ended", null), { key: "message.videoSeconds", count: 0 });
 });
 
 test("callMessageLabel ended 125 s", () => {
-  assert.equal(callMessageLabel("ended", 125), "Cuộc gọi video · 2 phút");
-  assert.equal(callMessageLabel("ended", 60), "Cuộc gọi video · 1 phút");
+  assert.deepEqual(callMessageLabel("ended", 125), { key: "message.videoMinutes", count: 2 });
+  assert.deepEqual(callMessageLabel("ended", 60), { key: "message.videoMinutes", count: 1 });
 });
 
 test("ended before dial: the late dial and later ring events for that call are ignored", () => {
@@ -205,12 +205,12 @@ test("callIsGone: heartbeat 404/409 mean the server ended the call", () => {
   assert.equal(callIsGone(undefined), false);
 });
 
-test("callErrorText maps statuses to Vietnamese copy", () => {
-  assert.equal(callErrorText(409), "Người này đang bận");
-  assert.equal(callErrorText(403), "Bạn không thể gọi trong cuộc trò chuyện này");
-  assert.equal(callErrorText(404), "Cuộc gọi không còn tồn tại");
-  assert.equal(callErrorText(500), "Không gọi được, vui lòng thử lại");
-  assert.equal(callErrorText(undefined), "Không gọi được, vui lòng thử lại");
+test("callErrorCode maps statuses to notice codes", () => {
+  assert.equal(callErrorCode(409), "busy");
+  assert.equal(callErrorCode(403), "forbidden");
+  assert.equal(callErrorCode(404), "gone");
+  assert.equal(callErrorCode(500), "failed");
+  assert.equal(callErrorCode(undefined), "failed");
 });
 
 test("ended while outgoing (echo first) remembers the id, so the late dial is ignored", () => {

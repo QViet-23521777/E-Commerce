@@ -57,6 +57,17 @@ const DONE_FILES: string[] = [
   "lib/tracking.ts",
   // Task 8: buyer account page
   "app/(storefront)/profile/page.tsx",
+  // Task 9: buyer chat and calls
+  "app/(storefront)/chat/page.tsx",
+  "components/ChatWidget.tsx",
+  "components/call/CallButton.tsx",
+  "components/call/CallDialog.tsx",
+  "components/call/CallProvider.tsx",
+  "components/call/CallMessage.tsx",
+  "lib/chat.ts",
+  "lib/call.ts",
+  "lib/callLabel.ts",
+  "lib/callState.ts",
 ];
 
 const EXCLUDED_ATTRS = new Set([
