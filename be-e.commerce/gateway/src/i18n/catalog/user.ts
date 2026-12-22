@@ -97,8 +97,14 @@ export const USER_CATALOG: readonly CatalogEntry[] = [
     vi: "Bạn đã nhập sai mã quá nhiều lần",
     also: ["OTP_ATTEMPTS_EXCEEDED"],
   },
-  { key: "user.invalidToken", en: "This link is invalid or has already been used", vi: "Liên kết không hợp lệ hoặc đã được dùng", also: ["INVALID_TOKEN"] },
-  { key: "user.tokenExpired", en: "This link has expired", vi: "Liên kết đã hết hạn", also: ["TOKEN_EXPIRED"] },
+  // Neutral wording: the same codes come from email links, invites and access or refresh tokens.
+  {
+    key: "user.invalidToken",
+    en: "This link or session is no longer valid",
+    vi: "Liên kết hoặc phiên đăng nhập không còn hợp lệ",
+    also: ["INVALID_TOKEN"],
+  },
+  { key: "user.tokenExpired", en: "This link or session has expired", vi: "Liên kết hoặc phiên đăng nhập đã hết hạn", also: ["TOKEN_EXPIRED"] },
   { key: "user.oldPasswordIncorrect", en: "Your current password is not correct", vi: "Mật khẩu hiện tại không đúng", also: ["OLD_PASSWORD_INCORRECT"] },
   {
     key: "user.passwordSameAsOld",
