@@ -207,7 +207,7 @@ export default function ChatWidget() {
           shopId: draft.shopId,
           shopName: draft.shopName,
           shopAvatar: draft.shopAvatar,
-          buyerName: currentDisplayName(t("customer")),
+          buyerName: currentDisplayName("Customer"), // i18n-ignore stored marker, shown to the shop
           text,
           productRef: draft.productRef,
         });

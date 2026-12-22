@@ -1,7 +1,6 @@
-// i18n-ignore demo data
-// Demo conversations for the buyer chat page. The page shows them as received:
-// shop names, message bodies and times are sample data, not interface text, so
-// they stay as written and this file is not part of the message-catalog scan.
+// Demo data: sample conversations for the buyer chat page, shown as received.
+// Shop names, message bodies and times are not interface text, so this file is
+// deliberately left out of DONE_FILES in tests/hardcoded.test.ts.
 // Real chat lives in components/ChatWidget.tsx.
 
 export type Sender = "buyer" | "shop";
