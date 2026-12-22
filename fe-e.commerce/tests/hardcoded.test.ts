@@ -28,6 +28,26 @@ function isExcludedAttr(name: string): boolean {
   return EXCLUDED_ATTRS.has(name) || name.startsWith("data-") || name.endsWith("ClassName");
 }
 
+// Attributes whose value is always shown text.
+const TEXT_ATTRS = new Set(["placeholder", "title", "alt", "label"]);
+// aria-* attributes that carry code values, not text.
+const CODE_ARIA = new Set([
+  "aria-hidden", "aria-live", "aria-current", "aria-expanded", "aria-pressed",
+  "aria-haspopup", "aria-controls", "aria-describedby", "aria-labelledby",
+]);
+
+function isTextAttr(name: string): boolean {
+  return TEXT_ATTRS.has(name) || (name.startsWith("aria-") && !CODE_ARIA.has(name));
+}
+
+// A value like mode="wait" or tone="dark": one lowercase token, no diacritics.
+function isCodeValue(node: ts.StringLiteral | ts.NoSubstitutionTemplateLiteral | ts.TemplateExpression): boolean {
+  const raw = ts.isTemplateExpression(node)
+    ? [node.head.text, ...node.templateSpans.map((s) => s.literal.text)].join("")
+    : node.text;
+  return !/\s/.test(raw) && !/\p{Lu}/u.test(raw) && !VIETNAMESE.test(raw);
+}
+
 function isTranslatorName(name: string): boolean {
   return /^t([A-Z]\w*)?$/.test(name);
 }
@@ -102,7 +122,8 @@ export function scan(fileName: string, text: string): string[] {
   const sf = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const lines = text.split(/\r?\n/);
   const errors: string[] = [];
-  const attrValues = new Set<ts.Node>();
+  // Attribute value strings, mapped to the attribute name.
+  const attrValues = new Map<ts.Node, string>();
   // Strings rendered as JSX children, e.g. {n === 1 ? "item" : "items"}.
   const childValues = new Set<ts.Node>();
 
@@ -125,8 +146,10 @@ export function scan(fileName: string, text: string): string[] {
 
     if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node) || ts.isTemplateExpression(node)) {
       const str = literalText(node);
-      if (attrValues.has(node) && /\p{L}/u.test(str)) report(node.getStart(sf), "jsx-attribute", str);
-      else if (childValues.has(node) && /\p{L}/u.test(str)) report(node.getStart(sf), "jsx-child", str);
+      const attr = attrValues.get(node);
+      if (attr !== undefined && /\p{L}/u.test(str) && (isTextAttr(attr) || !isCodeValue(node))) {
+        report(node.getStart(sf), "jsx-attribute", str);
+      } else if (childValues.has(node) && /\p{L}/u.test(str)) report(node.getStart(sf), "jsx-child", str);
       else if (VIETNAMESE.test(str)) report(node.getStart(sf), "vietnamese", str);
       else if (!codeString && looksLikeProse(str)) report(node.getStart(sf), "prose", str);
       if (ts.isTemplateExpression(node)) {
@@ -140,8 +163,10 @@ export function scan(fileName: string, text: string): string[] {
       const excluded = isExcludedAttr(name);
       const init = node.initializer;
       if (init && !excluded) {
-        if (ts.isStringLiteral(init)) attrValues.add(init);
-        else if (ts.isJsxExpression(init) && init.expression) shownStrings(init.expression, attrValues);
+        const values = new Set<ts.Node>();
+        if (ts.isStringLiteral(init)) values.add(init);
+        else if (ts.isJsxExpression(init) && init.expression) shownStrings(init.expression, values);
+        for (const v of values) attrValues.set(v, name);
       }
       if (init) visit(init, codeString || excluded);
       return;
@@ -249,6 +274,38 @@ test("scanner flags hard-coded text and skips code strings", () => {
     "x.tsx:26 jsx-child",
     "x.tsx:26 jsx-child",
   ]);
+});
+
+test("text attributes are always checked", () => {
+  const src = [
+    `<div>`,
+    `  <input placeholder="search" />`,       // 2
+    `  <img alt="logo" title="info" />`,      // 3 x2
+    `  <Field label="email" />`,              // 4
+    `  <button aria-label="close" />`,        // 5
+    `  <div aria-hidden="true" aria-live="polite" aria-current="page" aria-expanded="false" />`,
+    `  <div aria-pressed="true" aria-haspopup="menu" aria-controls="menu-1" />`,
+    `  <div aria-describedby="hint" aria-labelledby="heading" />`,
+    `</div>`,
+  ].join("\n");
+  const errors = scan("a.tsx", src).map((e) => e.split(": ")[0]);
+  assert.deepEqual(errors, ["a.tsx:2 jsx-attribute", "a.tsx:3 jsx-attribute", "a.tsx:3 jsx-attribute",
+    "a.tsx:4 jsx-attribute", "a.tsx:5 jsx-attribute"]);
+});
+
+test("other attributes skip single lowercase code tokens", () => {
+  const src = [
+    `<div>`,
+    `  <AnimatePresence mode="wait" />`,
+    `  <motion.div initial="hidden" animate={open ? "show" : "hidden"} />`,
+    `  <Badge tone="dark" value={\`item-\${id}\`} />`,
+    `  <Badge tone="very dark" />`,           // 5 space
+    `  <Badge text="Free" />`,                // 6 uppercase
+    `  <Badge text="mới" />`,                 // 7 diacritic
+    `</div>`,
+  ].join("\n");
+  const errors = scan("b.tsx", src).map((e) => e.split(": ")[0]);
+  assert.deepEqual(errors, ["b.tsx:5 jsx-attribute", "b.tsx:6 jsx-attribute", "b.tsx:7 jsx-attribute"]);
 });
 
 for (const file of DONE_FILES) {
