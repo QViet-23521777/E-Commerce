@@ -58,9 +58,15 @@ test("staff tokens are refused by every buyer API", async () => {
     for (const path of ["/api/cart", "/api/wallets", "/api/payments", "/api/users/profile", "/api/tracking/orders/o1"]) {
       const s = setup(role);
       try {
-        const res = await req(path, { headers: { Authorization: `Bearer ${s.token}` } });
+        const res = await req(path, {
+          headers: { Authorization: `Bearer ${s.token}`, "accept-language": "en" },
+        });
         assert.equal(res.status, 403, `${role} ${path}`);
-        assert.deepEqual(await res.json(), { success: false, message: "Staff accounts cannot use this API" });
+        assert.deepEqual(await res.json(), {
+          success: false,
+          message: "Staff accounts cannot use this API",
+          code: "auth.staffNotAllowed",
+        });
         assert.equal(s.calls.length, 0);
       } finally {
         s.restore();

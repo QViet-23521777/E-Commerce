@@ -236,9 +236,17 @@ test("livekit webhook returns the upstream status and body (e.g. 401)", async ()
       headers: { "content-type": "application/json" },
     })) as any;
   try {
-    const res = await req("/api/media/livekit/webhook", { method: "POST", body: "{}" });
+    const res = await req("/api/media/livekit/webhook", {
+      method: "POST",
+      body: "{}",
+      headers: { "accept-language": "en" },
+    });
     assert.equal(res.status, 401);
-    assert.deepEqual(await res.json(), { success: false, message: "Invalid signature" });
+    assert.deepEqual(await res.json(), {
+      success: false,
+      message: "Invalid signature",
+      code: "payment.invalidSignature",
+    });
   } finally {
     globalThis.fetch = prev;
     s.restore();
