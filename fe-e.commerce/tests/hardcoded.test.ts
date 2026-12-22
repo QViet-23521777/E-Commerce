@@ -60,7 +60,13 @@ function literalText(node: ts.StringLiteral | ts.NoSubstitutionTemplateLiteral |
 
 function looksLikeProse(text: string): boolean {
   const tokens = text.split(/\s+/).filter(Boolean);
-  if (tokens.length === 0 || tokens.every((tok) => CODE_TOKEN.test(tok))) return false;
+  if (tokens.length === 0) return false;
+  // Code-token strings (Tailwind classes, paths, kebab-case) are skipped only when
+  // some token has a digit or symbol: "something went wrong" is prose, but
+  // "flex items-center gap-2" is not.
+  const allCode = tokens.every((tok) => CODE_TOKEN.test(tok));
+  const allWords = tokens.every((tok) => /^\p{L}+$/u.test(tok));
+  if (allCode && !(allWords && tokens.length >= 2)) return false;
   return /\p{L}+ +\p{L}+/u.test(text) || /(^|[^\p{L}])\p{Lu}\p{L}{2,}/u.test(text);
 }
 
@@ -274,6 +280,20 @@ test("scanner flags hard-coded text and skips code strings", () => {
     "x.tsx:26 jsx-child",
     "x.tsx:26 jsx-child",
   ]);
+});
+
+test("lowercase prose outside JSX is flagged, class lists and MIME types are not", () => {
+  const src = [
+    `setError("something went wrong");`,         // 1
+    `toast.error("failed to load");`,            // 2
+    `const tabs = [{ label: "all orders" }];`,   // 3
+    `const s = ok ? "pending" : "done";`,
+    `const c = "flex items-center gap-2";`,
+    `const h = { "Content-Type": "application/json" };`,
+    `const d = "px-4 py-2 text-sm font-bold";`,
+  ].join("\n");
+  const errors = scan("p.ts", src).map((e) => e.split(": ")[0]);
+  assert.deepEqual(errors, ["p.ts:1 prose", "p.ts:2 prose", "p.ts:3 prose"]);
 });
 
 test("text attributes are always checked", () => {
