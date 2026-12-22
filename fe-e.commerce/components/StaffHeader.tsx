@@ -2,6 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { LogOut } from "lucide-react";
+import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { apiRequest } from "@/lib/api";
 import { clearTokens, getUser, subscribeAuth, type StaffPortal } from "@/lib/auth";
 
@@ -59,21 +60,24 @@ export default function StaffHeader({ portal }: { portal: StaffPortal }) {
             {PORTAL_NAME[portal]}
           </span>
         </div>
-        {email && (
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="text-sm text-white/65 truncate" title={email}>
-              {email}
-            </span>
-            <button
-              onClick={logout}
-              disabled={leaving}
-              aria-label="Đăng xuất"
-              className="flex items-center gap-1.5 shrink-0 text-sm font-semibold text-white/80 hover:text-white disabled:opacity-50"
-            >
-              <LogOut className="w-4 h-4" /> <span className="hidden sm:inline">Đăng xuất</span>
-            </button>
-          </div>
-        )}
+        <div className="flex items-center gap-4 min-w-0">
+          <LanguageSwitcher tone="dark" />
+          {email && (
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="text-sm text-white/65 truncate" title={email}>
+                {email}
+              </span>
+              <button
+                onClick={logout}
+                disabled={leaving}
+                aria-label="Đăng xuất"
+                className="flex items-center gap-1.5 shrink-0 text-sm font-semibold text-white/80 hover:text-white disabled:opacity-50"
+              >
+                <LogOut className="w-4 h-4" /> <span className="hidden sm:inline">Đăng xuất</span>
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );

@@ -2,6 +2,7 @@
 
 import { Search, User, ShoppingBag, Menu, X, Package, LogOut, Snowflake } from "lucide-react";
 import Link from "next/link";
+import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useMemo, useSyncExternalStore, type KeyboardEvent } from "react";
 import { getUser, getAccessToken, clearTokens, subscribeAuth } from "@/lib/auth";
@@ -80,6 +81,7 @@ export default function Navbar() {
 
         {/* Actions */}
         <div className="flex items-center gap-4">
+          <LanguageSwitcher />
           <div className="hidden md:flex items-center h-10 px-4 border border-deep-navy rounded-xl bg-white gap-2">
             <Search className="w-4 h-4 text-outline shrink-0" />
             <input

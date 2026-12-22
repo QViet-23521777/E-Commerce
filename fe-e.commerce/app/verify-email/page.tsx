@@ -3,6 +3,7 @@
 import { CheckCircle, XCircle, Loader2, Mail } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
+import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { Suspense, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { apiRequest } from "@/lib/api";
@@ -51,6 +52,7 @@ function VerifyEmailInner() {
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
+      <LanguageSwitcher floating />
       <header className="border-b-2 border-deep-navy bg-surface-container-lowest shrink-0">
         <div className="max-w-[1280px] mx-auto px-6 sm:px-10 h-16 flex items-center">
           <Link href="/" className="text-xl font-bold tracking-tighter text-deep-navy">

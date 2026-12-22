@@ -3,6 +3,7 @@
 import { Eye, EyeOff, ArrowLeft, ShieldCheck, CheckCircle2, KeyRound } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import Link from "next/link";
+import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { useState } from "react";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
@@ -58,6 +59,7 @@ export default function AdminRegisterPage() {
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
+      <LanguageSwitcher floating />
       <header className="border-b-2 border-deep-navy bg-surface-container-lowest shrink-0">
         <div className="max-w-[1280px] mx-auto px-6 sm:px-10 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">

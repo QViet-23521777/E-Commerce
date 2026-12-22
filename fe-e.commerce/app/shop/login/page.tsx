@@ -3,6 +3,7 @@
 import { Eye, EyeOff, ArrowLeft, Store, ShieldCheck, RotateCw } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import Link from "next/link";
+import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { useEffect, useState } from "react";
 import { apiRequest } from "@/lib/api";
 import { saveTokens, roleFromToken } from "@/lib/auth";
@@ -118,6 +119,7 @@ export default function ShopLoginPage() {
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
+      <LanguageSwitcher floating />
       <header className="border-b-2 border-deep-navy bg-surface-container-lowest shrink-0">
         <div className="max-w-[1280px] mx-auto px-6 sm:px-10 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">

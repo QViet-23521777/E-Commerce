@@ -31,6 +31,13 @@ export function disconnectSocket(): void {
   socket?.disconnect();
 }
 
+/** Reconnect a live socket so the server sees the current language (read at handshake only). */
+export function reconnectSocket(): void {
+  if (!socket || !socket.connected) return;
+  socket.disconnect();
+  socket.connect();
+}
+
 /**
  * Live rooms are public: connect even with no token (the server treats a
  * tokenless socket as a guest). SocketProvider recycles a connected guest socket on login, and the

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
@@ -58,6 +59,9 @@ function SidebarContent({ onLinkClick, orderBadge }: { onLinkClick?: () => void;
           </span>
         </div>
         <p className="text-[10px] text-white/40 mt-1.5 font-medium">Seller Hub</p>
+        <div className="mt-3">
+          <LanguageSwitcher tone="dark" />
+        </div>
       </div>
 
       {/* Nav */}
