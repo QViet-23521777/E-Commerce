@@ -91,9 +91,13 @@ export default function OrderHistoryPage() {
 
   const filtered = orders.filter((o) => {
     const matchStatus = filter === "all" || o.fulfillmentStatus === filter;
-    const title = orderTitle(o, t).toLowerCase();
+    const q = search.toLowerCase();
+    const items = o.items ?? [];
+    // Match raw item names (or the order info when there are none), never the translated title.
     const matchSearch =
-      title.includes(search.toLowerCase()) || o.orderId.includes(search);
+      items.some((i) => i.name.toLowerCase().includes(q)) ||
+      (items.length === 0 && (o.orderInfo ?? "").toLowerCase().includes(q)) ||
+      o.orderId.includes(search);
     return matchStatus && matchSearch;
   });
 
@@ -227,7 +231,9 @@ export default function OrderHistoryPage() {
                           </div>
                           <p className="text-xs text-on-surface-variant mt-1">
                             {t("orderNo", { id: order.orderId.slice(0, 8) })} ·{" "}
-                            {order.createdAt ? date(order.createdAt) : "—"} ·{" "}
+                            {order.createdAt && !Number.isNaN(new Date(order.createdAt).getTime())
+                              ? date(order.createdAt)
+                              : "—"} ·{" "}
                             {tc("qty", { qty: orderQty(order) })}
                           </p>
                         </div>

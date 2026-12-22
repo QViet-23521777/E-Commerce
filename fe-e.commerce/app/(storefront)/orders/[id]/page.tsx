@@ -592,7 +592,7 @@ export default function OrderDetailPage() {
                 </div>
                 <div className="flex justify-between text-on-surface-variant">
                   <span>{t("paymentState")}</span>
-                  <span>{translateOr(t, `paymentStatus.${order.status}`, order.status)}</span>
+                  <span className="capitalize">{translateOr(t, `paymentStatus.${order.status}`, order.status)}</span>
                 </div>
                 <div className="border-t border-outline-variant pt-2 flex justify-between font-bold text-on-surface">
                   <span>{tc("total")}</span>
