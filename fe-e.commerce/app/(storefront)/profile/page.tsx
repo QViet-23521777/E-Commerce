@@ -736,6 +736,7 @@ const fadeUp = {
 export default function ProfilePage() {
   const router = useRouter();
   const t = useTranslations("profile");
+  const tCommon = useTranslations("common");
   const tOrders = useTranslations("orders");
   const tTiers = useTranslations("profile.tiers");
   const { price, number, date } = useFormat();
@@ -1078,7 +1079,7 @@ export default function ProfilePage() {
                   <div className="flex items-center justify-between mb-5 pb-4 border-b-2 border-deep-navy">
                     <h2 className="text-sm font-bold uppercase tracking-widest text-deep-navy">{t("recentOrders")}</h2>
                     <Link href="/orders" className="text-xs font-bold text-primary hover:underline underline-offset-4">
-                      {t("viewAll")}
+                      {tCommon("seeAll")}
                     </Link>
                   </div>
                   {ordersLoading ? (

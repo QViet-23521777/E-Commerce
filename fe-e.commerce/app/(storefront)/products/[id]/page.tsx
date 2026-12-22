@@ -388,7 +388,7 @@ export default function ProductDetailPage({
                       exit={{ opacity: 0, y: -8 }}
                       transition={{ duration: 0.2, ease: EASE }}
                     >
-                      {!inStock ? t("outOfStock") : addedToCart ? t("addedCheck") : t("addToBasket")}
+                      {!inStock ? t("outOfStock") : addedToCart ? t("addedCheck") : t("addToCart")}
                     </motion.span>
                   </AnimatePresence>
                 </button>
