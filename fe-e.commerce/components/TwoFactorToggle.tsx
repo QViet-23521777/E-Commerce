@@ -28,7 +28,8 @@ export default function TwoFactorToggle({
   const t = useTranslations("auth.twoFactor");
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
+  // null = no error; message "" = no backend text, show the fallback (translated at render).
+  const [loadError, setLoadError] = useState<{ message: string } | null>(null);
   const [save, setSave] = useState<SaveState>("idle");
 
   useEffect(() => {
@@ -39,10 +40,7 @@ export default function TwoFactorToggle({
       })
       .catch((e) => {
         if (!cancelled)
-          setLoadError(
-            (e as { message?: string })?.message ||
-              t("loadFailed"),
-          );
+          setLoadError({ message: (e as { message?: string })?.message ?? "" });
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -50,7 +48,7 @@ export default function TwoFactorToggle({
     return () => {
       cancelled = true;
     };
-  }, [t]);
+  }, []);
 
   async function toggle() {
     if (enabled === null || save === "saving") return;
@@ -140,7 +138,7 @@ export default function TwoFactorToggle({
         </div>
 
         {loadError && (
-          <p className="mt-4 text-xs font-medium text-error">{loadError}</p>
+          <p className="mt-4 text-xs font-medium text-error">{loadError.message || t("loadFailed")}</p>
         )}
       </div>
     </div>

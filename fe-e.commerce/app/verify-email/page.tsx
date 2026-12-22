@@ -21,6 +21,8 @@ function VerifyEmailInner() {
   const searchParams = useSearchParams();
   const token = searchParams.get("token");
   const [status, setStatus] = useState<Status>(token ? "pending" : "missing-token");
+  // Raw backend message ("" when none); translated at render so a language switch
+  // updates the text without calling the single-use verify endpoint again.
   const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
@@ -35,12 +37,12 @@ function VerifyEmailInner() {
       } catch (err: unknown) {
         if (cancelled) return;
         const e = err as { message?: string };
-        setErrorMsg(e?.message ? translateOr(t, `errors.${e.message}`, e.message) : t("fallbackError"));
+        setErrorMsg(e?.message ?? "");
         setStatus("error");
       }
     })();
     return () => { cancelled = true; };
-  }, [token, t]);
+  }, [token]);
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
@@ -133,7 +135,7 @@ function VerifyEmailInner() {
                     <h2 className="text-[2rem] font-bold leading-tight tracking-tight text-deep-navy">
                       {t("errorTitle")}
                     </h2>
-                    <p className="text-sm text-on-surface-variant">{errorMsg}</p>
+                    <p className="text-sm text-on-surface-variant">{errorMsg ? translateOr(t, `errors.${errorMsg}`, errorMsg) : t("fallbackError")}</p>
                   </div>
                   <div className="flex flex-col gap-3">
                     <Link

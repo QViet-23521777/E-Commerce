@@ -15,6 +15,11 @@ import OtpInput from "@/components/OtpInput";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
+// Backend codes get our wording; anything else is shown as received.
+function authError(t: ReturnType<typeof useTranslations<"auth.forgotPassword">>, msg: string | undefined) {
+  return msg ? translateOr(t, `errors.${msg}`, msg) : null;
+}
+
 function ResetPasswordCard({
   resetToken,
   emailHint,
@@ -26,8 +31,6 @@ function ResetPasswordCard({
 }) {
   const t = useTranslations("auth.forgotPassword");
   const tc = useTranslations("auth.common");
-  // Codes from the backend get our wording; anything else is shown as received.
-  const authError = (msg: string | undefined) => (msg ? translateOr(t, `errors.${msg}`, msg) : null);
   const [otp, setOtp] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -40,8 +43,8 @@ function ResetPasswordCard({
   // Back to the login page by itself, after a moment to read the message.
   useEffect(() => {
     if (!resetDone) return;
-    const t = setTimeout(() => window.location.assign(loginPath), 3000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => window.location.assign(loginPath), 3000);
+    return () => clearTimeout(timer);
   }, [resetDone, loginPath]);
 
   async function handleResetPassword(e: React.FormEvent) {
@@ -66,7 +69,7 @@ function ResetPasswordCard({
       setResetDone(true);
     } catch (err: unknown) {
       const e = err as { message?: string };
-      setError(authError(e?.message) ?? t("resetFailed"));
+      setError(authError(t, e?.message) ?? t("resetFailed"));
     } finally {
       setLoading(false);
     }
@@ -253,8 +256,6 @@ function ResetPasswordCard({
 function RequestResetCard({ loginPath }: { loginPath: string }) {
   const t = useTranslations("auth.forgotPassword");
   const tc = useTranslations("auth.common");
-  // Codes from the backend get our wording; anything else is shown as received.
-  const authError = (msg: string | undefined) => (msg ? translateOr(t, `errors.${msg}`, msg) : null);
   const [email, setEmail] = useState("");
   const [issuedToken, setIssuedToken] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -273,7 +274,7 @@ function RequestResetCard({ loginPath }: { loginPath: string }) {
       setIssuedToken(res.token);
     } catch (err: unknown) {
       const e = err as { message?: string };
-      setError(authError(e?.message) ?? t("fallbackError"));
+      setError(authError(t, e?.message) ?? t("fallbackError"));
     } finally {
       setLoading(false);
     }
