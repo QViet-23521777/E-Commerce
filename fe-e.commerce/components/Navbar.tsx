@@ -44,7 +44,7 @@ export default function Navbar() {
 
   return (
     <header className="sticky top-0 z-50 bg-white border-b-2 border-deep-navy">
-      <div className="max-w-[1280px] mx-auto px-10 h-20 flex items-center justify-between">
+      <div className="max-w-[1280px] mx-auto px-4 sm:px-10 h-20 flex items-center justify-between">
         {/* Logo + Nav */}
         <div className="flex items-center gap-12">
           <Link
@@ -80,7 +80,7 @@ export default function Navbar() {
         </div>
 
         {/* Actions */}
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2 sm:gap-4">
           <LanguageSwitcher />
           <div className="hidden md:flex items-center h-10 px-4 border border-deep-navy rounded-xl bg-white gap-2">
             <Search className="w-4 h-4 text-outline shrink-0" />
@@ -139,10 +139,11 @@ export default function Navbar() {
           </Link>
           <Link
             href="/cart"
-            className="relative flex items-center gap-2 bg-primary-container px-5 py-2.5 rounded-xl border-2 border-transparent hover:border-deep-navy transition-colors text-label-caps text-deep-navy font-bold active:scale-[0.97]"
+            aria-label="Cart"
+            className="relative flex items-center gap-2 bg-primary-container px-3 sm:px-5 py-2.5 rounded-xl border-2 border-transparent hover:border-deep-navy transition-colors text-label-caps text-deep-navy font-bold active:scale-[0.97]"
           >
             <ShoppingBag className="w-4 h-4" />
-            Cart
+            <span className="hidden sm:inline">Cart</span>
             {count > 0 && (
               <span className="absolute -top-2 -right-2 min-w-5 h-5 px-1 flex items-center justify-center bg-deep-navy text-primary-container text-[10px] font-bold rounded-full">
                 {count}

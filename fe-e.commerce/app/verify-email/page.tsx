@@ -52,12 +52,12 @@ function VerifyEmailInner() {
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      <LanguageSwitcher floating />
       <header className="border-b-2 border-deep-navy bg-surface-container-lowest shrink-0">
-        <div className="max-w-[1280px] mx-auto px-6 sm:px-10 h-16 flex items-center">
+        <div className="max-w-[1280px] mx-auto px-6 sm:px-10 h-16 flex items-center justify-between">
           <Link href="/" className="text-xl font-bold tracking-tighter text-deep-navy">
             ShopIn
           </Link>
+          <LanguageSwitcher />
         </div>
       </header>
 

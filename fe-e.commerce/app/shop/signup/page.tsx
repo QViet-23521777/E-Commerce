@@ -145,7 +145,6 @@ export default function ShopSignupPage() {
 
   return (
     <div className="min-h-screen bg-background flex flex-col">
-      <LanguageSwitcher floating />
       <header className="border-b-2 border-deep-navy bg-surface-container-lowest shrink-0">
         <div className="max-w-[1280px] mx-auto px-6 sm:px-10 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
@@ -154,13 +153,16 @@ export default function ShopSignupPage() {
               Seller Hub
             </span>
           </div>
-          <Link
-            href="/shop/login"
-            className="flex items-center gap-1.5 text-sm font-medium text-on-surface-variant hover:text-deep-navy transition-colors duration-150"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Back to sign in
-          </Link>
+          <div className="flex items-center gap-5">
+            <LanguageSwitcher />
+            <Link
+              href="/shop/login"
+              className="flex items-center gap-1.5 text-sm font-medium text-on-surface-variant hover:text-deep-navy transition-colors duration-150"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              Back to sign in
+            </Link>
+          </div>
         </div>
       </header>
 
