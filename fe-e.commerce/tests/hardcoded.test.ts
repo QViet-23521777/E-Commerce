@@ -55,6 +55,8 @@ const DONE_FILES: string[] = [
   "lib/orders.ts",
   "lib/eventPlace.ts",
   "lib/tracking.ts",
+  // Task 8: buyer account page
+  "app/(storefront)/profile/page.tsx",
 ];
 
 const EXCLUDED_ATTRS = new Set([
