@@ -11,15 +11,11 @@ const INPUT =
   "block w-full h-12 px-4 border-2 border-deep-navy/30 rounded-xl bg-white text-sm text-on-surface placeholder:text-outline focus:border-primary-container outline-none transition-colors duration-150";
 const LABEL = "block text-xs font-bold uppercase tracking-[0.1em] text-deep-navy mb-2";
 
-const ERROR_TEXT: Record<string, string> = {
-  INVALID_CREDENTIALS: "Email hoặc mật khẩu không đúng.",
-  WRONG_PORTAL: "Tài khoản này không thuộc cổng này.",
-  ACCOUNT_DISABLED: "Tài khoản đã bị khoá. Hãy liên hệ admin.",
-};
-
+// The gateway translates the backend's codes (INVALID_CREDENTIALS, WRONG_PORTAL,
+// ACCOUNT_DISABLED…) into a sentence in the user's language: show it as received.
 function loginError(e: unknown): string {
   const { status, message } = (e ?? {}) as { status?: number; message?: string };
-  if (message && ERROR_TEXT[message]) return ERROR_TEXT[message];
+  if (typeof message === "string" && message.trim()) return message;
   if (status === 429) return "Đăng nhập sai quá nhiều lần. Hãy thử lại sau ít phút.";
   return "Không đăng nhập được. Hãy thử lại.";
 }
