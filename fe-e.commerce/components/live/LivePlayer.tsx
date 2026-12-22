@@ -3,13 +3,15 @@
 import { useEffect, useRef, useState } from "react";
 import { Room, RoomEvent, Track } from "livekit-client";
 import { Volume2 } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 /**
  * Connects to the shop's LiveKit room as a subscribe-only viewer and attaches
  * its video and audio. Audio starts muted (browser autoplay rules); the
- * "Bật tiếng" button unmutes it. Unmounting disconnects.
+ * unmute button unmutes it. Unmounting disconnects.
  */
 export default function LivePlayer({ url, token }: { url: string; token: string }) {
+  const t = useTranslations("live");
   const videoBox = useRef<HTMLDivElement>(null);
   const audioBox = useRef<HTMLDivElement>(null);
   const mutedRef = useRef(true);
@@ -66,7 +68,7 @@ export default function LivePlayer({ url, token }: { url: string; token: string 
       <div ref={audioBox} className="hidden" />
       {waiting && (
         <div className="absolute inset-0 flex items-center justify-center text-sm text-white/70">
-          Đang kết nối...
+          {t("connecting")}
         </div>
       )}
       {muted && (
@@ -75,7 +77,7 @@ export default function LivePlayer({ url, token }: { url: string; token: string 
           onClick={unmute}
           className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 rounded-full bg-black/70 px-3 py-1.5 text-sm font-semibold text-white hover:bg-black"
         >
-          <Volume2 className="h-4 w-4" /> Bật tiếng
+          <Volume2 className="h-4 w-4" /> {t("unmute")}
         </button>
       )}
     </div>

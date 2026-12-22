@@ -114,6 +114,27 @@ test("serverError 'đã kết thúc' ends the room", () => {
   }
 });
 
+test("serverError with code socket.liveEnded ends the room whatever the language of the message", () => {
+  for (const status of ["scheduled", "live"] as const) {
+    const s = liveReducer(
+      { ...initialLiveState, status },
+      { type: "serverError", message: "This live stream has ended", code: "socket.liveEnded" },
+    );
+    assert.equal(s.status, "ended");
+  }
+});
+
+test("serverError without a code and the old Vietnamese message still ends the room", () => {
+  const s = liveReducer({ ...initialLiveState, status: "live" }, { type: "serverError", message: "Buổi live đã kết thúc" });
+  assert.equal(s.status, "ended");
+});
+
+test("serverError with an unknown code leaves the state alone", () => {
+  const before = { ...initialLiveState, status: "live" as const };
+  const s = liveReducer(before, { type: "serverError", message: "Something else", code: "socket.other" });
+  assert.equal(s, before);
+});
+
 test("serverError 'chưa bắt đầu' only keeps scheduled, never downgrades", () => {
   const m = "Buổi live chưa bắt đầu";
   assert.equal(liveReducer({ ...initialLiveState, status: "scheduled" }, { type: "serverError", message: m }).status, "scheduled");

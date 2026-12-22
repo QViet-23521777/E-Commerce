@@ -784,5 +784,23 @@
       "gone": "This call no longer exists",
       "failed": "Couldn't place the call, please try again"
     }
+  },
+  "live": {
+    "title": "Livestream",
+    "badge": "LIVE",
+    "empty": "There are no live streams right now",
+    "watching": "Watching: {count}",
+    "notFound": "Live stream not found",
+    "ended": "This live stream has ended",
+    "notStarted": "The live stream hasn't started yet",
+    "connectFailed": "Couldn't connect to the live stream",
+    "retry": "Try again",
+    "connecting": "Connecting…",
+    "unmute": "Unmute",
+    "buyNow": "Buy now",
+    "chatPlaceholder": "Type a message…",
+    "loginToChat": "Log in to chat",
+    "send": "Send",
+    "tooFast": "You're sending too fast, please wait a moment"
   }
 }

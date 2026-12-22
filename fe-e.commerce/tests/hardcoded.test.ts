@@ -6,6 +6,13 @@ import ts from "typescript";
 // Files already moved to the message catalog, relative to fe-e.commerce/.
 // Each one must stay free of hard-coded text.
 const DONE_FILES: string[] = [
+  // Task 1: live viewer
+  "components/live/LiveChat.tsx",
+  "components/live/LivePlayer.tsx",
+  "components/live/PinnedCard.tsx",
+  "app/(storefront)/live/page.tsx",
+  "app/(storefront)/live/[id]/page.tsx",
+  "lib/liveState.ts",
   // Task 3: storefront shell and home page
   "components/Navbar.tsx",
   "components/Footer.tsx",

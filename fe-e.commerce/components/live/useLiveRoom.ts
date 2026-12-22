@@ -82,9 +82,9 @@ export function useLiveRoom(
   useSocketEvent<{ sessionId: string; reason: string }>("live:ended", (p) => {
     if (mine(p)) dispatch({ type: "ended" });
   });
-  useSocketEvent<{ message: string }>("live:error", (p) => {
+  useSocketEvent<{ message: string; code?: string }>("live:error", (p) => {
     setError(p.message);
-    dispatch({ type: "serverError", message: p.message });
+    dispatch({ type: "serverError", message: p.message, code: p.code });
   });
 
   const send = useCallback((text: string) => {

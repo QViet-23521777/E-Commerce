@@ -36,7 +36,7 @@ export type LiveAction =
   | { type: "voucher"; code: string | null }
   | { type: "ended" }
   | { type: "started" }
-  | { type: "serverError"; message: string };
+  | { type: "serverError"; message: string; code?: string };
 
 export const CHAT_INTERVAL_MS = 2000;
 export const CHAT_MAX_MESSAGES = 200;
@@ -56,8 +56,14 @@ export function appendChat(list: LiveMessage[], msg: LiveMessage, max = CHAT_MAX
   return next.length > max ? next.slice(next.length - max) : next;
 }
 
+/** A viewer count safe to show: whole, never negative. */
+export function viewersCount(n: number): number {
+  return Math.max(0, Math.floor(n) || 0);
+}
+
+// i18n: remove when shop live uses keys
 export function viewersLabel(n: number): string {
-  return `Đang xem: ${Math.max(0, Math.floor(n) || 0)}`;
+  return `Đang xem: ${viewersCount(n)}`; // i18n-ignore shop live still uses this label
 }
 
 /** Client-side mirror of the server's 1 message / 2 s limit. */
@@ -86,8 +92,10 @@ export function liveReducer(state: LiveRoomState, action: LiveAction): LiveRoomS
     case "started":
       return state.status === "ended" ? state : { ...state, status: "live" };
     case "serverError":
-      // Only these two messages say anything about the room; "chưa bắt đầu" never downgrades live/ended.
-      if (action.message === "Buổi live đã kết thúc") return { ...state, status: "ended" };
+      // Only the ended error says anything about the room; "not started" never downgrades live/ended.
+      if (action.code === "socket.liveEnded") return { ...state, status: "ended" };
+      // i18n: remove after release (old realtime sends no code)
+      if (action.message === "Buổi live đã kết thúc") return { ...state, status: "ended" }; // i18n-ignore old realtime wire text
       return state;
   }
 }
