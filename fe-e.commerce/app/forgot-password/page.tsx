@@ -5,35 +5,15 @@ import { motion, AnimatePresence } from "motion/react";
 import Link from "next/link";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { Suspense, useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import Footer from "@/components/Footer";
 import { apiRequest } from "@/lib/api";
 import { loginPathAfterReset } from "@/lib/authPaths";
+import { translateOr } from "@/lib/i18nKeys";
 import OtpInput from "@/components/OtpInput";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
-
-function translateAuthError(msg: string | undefined): string | null {
-  if (!msg) return null;
-  switch (msg) {
-    case "USER_NOT_FOUND":
-      return "No account is registered with that email.";
-    case "OTP_EXPIRED":
-      return "That code has expired. Request a new one.";
-    case "OTP_ATTEMPTS_EXCEEDED":
-      return "Too many wrong codes. Request a new one.";
-    case "INVALID_OTP":
-      return "That code doesn't match. Try again.";
-    case "INVALID_TOKEN":
-      return "Reset link is invalid. Request a new one.";
-    case "TOKEN_EXPIRED":
-      return "Reset link expired. Request a new one.";
-    case "PASSWORD_SAME_AS_OLD":
-      return "Choose a password different from your current one.";
-    default:
-      return msg;
-  }
-}
 
 function ResetPasswordCard({
   resetToken,
@@ -44,6 +24,10 @@ function ResetPasswordCard({
   emailHint?: string;
   loginPath: string;
 }) {
+  const t = useTranslations("auth.forgotPassword");
+  const tc = useTranslations("auth.common");
+  // Codes from the backend get our wording; anything else is shown as received.
+  const authError = (msg: string | undefined) => (msg ? translateOr(t, `errors.${msg}`, msg) : null);
   const [otp, setOtp] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -63,26 +47,26 @@ function ResetPasswordCard({
   async function handleResetPassword(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    if (otp.length !== 6) { setError("Enter the 6-digit code from your email."); return; }
-    if (newPassword.length < 8) { setError("Password must be at least 8 characters."); return; }
-    if (newPassword !== confirmPassword) { setError("Passwords do not match."); return; }
+    if (otp.length !== 6) { setError(tc("enterSixDigitCode")); return; }
+    if (newPassword.length < 8) { setError(t("passwordMinLength")); return; }
+    if (newPassword !== confirmPassword) { setError(tc("passwordsDoNotMatch")); return; }
 
     setLoading(true);
     try {
       // Step 1: verify the OTP against the reset token
       await apiRequest(`/api/users/verify-resetpassword?token=${encodeURIComponent(resetToken)}`, {
-        method: "POST",
+        method: "POST", // i18n-ignore HTTP method
         body: { otp },
       });
       // Step 2: change the password (no oldPassword needed for reset flow)
       await apiRequest("/api/users/change-password", {
-        method: "POST",
+        method: "POST", // i18n-ignore HTTP method
         body: { token: resetToken, newPassword },
       });
       setResetDone(true);
     } catch (err: unknown) {
       const e = err as { message?: string };
-      setError(translateAuthError(e?.message) ?? "Reset failed. The link may have expired.");
+      setError(authError(e?.message) ?? t("resetFailed"));
     } finally {
       setLoading(false);
     }
@@ -93,6 +77,7 @@ function ResetPasswordCard({
       <header className="border-b-2 border-deep-navy bg-surface-container-lowest shrink-0">
         <div className="max-w-[1280px] mx-auto px-6 sm:px-10 h-16 flex items-center justify-between">
           <Link href="/" className="text-xl font-bold tracking-tighter text-deep-navy">
+            {/* i18n-ignore store name */}
             ShopIn
           </Link>
           <LanguageSwitcher />
@@ -117,15 +102,18 @@ function ResetPasswordCard({
                     <div className="w-12 h-12 bg-primary-container/20 border-2 border-primary-container rounded-2xl flex items-center justify-center mb-5">
                       <ShieldCheck className="w-5 h-5 text-primary" />
                     </div>
-                    <p className="text-label-caps text-primary mb-2">PASSWORD RESET</p>
+                    <p className="text-label-caps text-primary mb-2">{t("resetEyebrow")}</p>
                     <h1 className="text-[2rem] font-bold leading-tight tracking-tight text-deep-navy mb-2">
-                      Set New Password
+                      {t("setNewTitle")}
                     </h1>
                     <p className="text-sm text-on-surface-variant">
                       {emailHint ? (
-                        <>We sent a 6-digit code to <strong className="text-deep-navy break-all">{emailHint}</strong>. Enter it below, then choose a new password.</>
+                        t.rich("codeSentTo", {
+                          email: emailHint,
+                          b: (chunks) => <strong className="text-deep-navy break-all">{chunks}</strong>,
+                        })
                       ) : (
-                        <>Enter the 6-digit code from your email, then choose a new password.</>
+                        t("codeFromEmail")
                       )}
                     </p>
                   </div>
@@ -133,7 +121,7 @@ function ResetPasswordCard({
                   <form className="flex flex-col gap-5" onSubmit={handleResetPassword}>
                     <div>
                       <label className="block text-xs font-bold uppercase tracking-[0.1em] text-deep-navy mb-3">
-                        Verification Code
+                        {tc("verificationCode")}
                       </label>
                       <OtpInput
                         value={otp}
@@ -145,7 +133,7 @@ function ResetPasswordCard({
 
                     <div>
                       <label className="block text-xs font-bold uppercase tracking-[0.1em] text-deep-navy mb-2">
-                        New Password
+                        {t("newPassword")}
                       </label>
                       <div className="relative">
                         <input
@@ -161,7 +149,7 @@ function ResetPasswordCard({
                           type="button"
                           onClick={() => setShowPassword((v) => !v)}
                           className="absolute right-3.5 top-1/2 -translate-y-1/2 text-outline hover:text-deep-navy transition-colors duration-150 p-0.5"
-                          aria-label={showPassword ? "Hide password" : "Show password"}
+                          aria-label={showPassword ? tc("hidePassword") : tc("showPassword")}
                         >
                           {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
@@ -170,7 +158,7 @@ function ResetPasswordCard({
 
                     <div>
                       <label className="block text-xs font-bold uppercase tracking-[0.1em] text-deep-navy mb-2">
-                        Confirm Password
+                        {tc("confirmPasswordLabel")}
                       </label>
                       <div className="relative">
                         <input
@@ -186,7 +174,7 @@ function ResetPasswordCard({
                           type="button"
                           onClick={() => setShowConfirm((v) => !v)}
                           className="absolute right-3.5 top-1/2 -translate-y-1/2 text-outline hover:text-deep-navy transition-colors duration-150 p-0.5"
-                          aria-label={showConfirm ? "Hide password" : "Show password"}
+                          aria-label={showConfirm ? tc("hidePassword") : tc("showPassword")}
                         >
                           {showConfirm ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
@@ -202,16 +190,16 @@ function ResetPasswordCard({
                       disabled={loading}
                       className="w-full h-12 bg-primary-container text-deep-navy text-sm font-bold rounded-xl border-2 border-transparent hover:border-deep-navy active:scale-[0.97] transition-all duration-150 mt-1 disabled:opacity-60"
                     >
-                      {loading ? "Saving…" : "Set New Password"}
+                      {loading ? t("saving") : t("setNewSubmit")}
                     </button>
                   </form>
                 </div>
               </div>
 
               <p className="text-center text-xs text-on-surface-variant mt-5">
-                Remembered your password?{" "}
+                {t("remembered")}{" "}
                 <Link href={loginPath} className="underline cursor-pointer hover:text-deep-navy transition-colors duration-150">
-                  Sign in
+                  {t("signIn")}
                 </Link>
               </p>
             </motion.div>
@@ -238,17 +226,17 @@ function ResetPasswordCard({
                   </motion.div>
                   <div className="space-y-2">
                     <h2 className="text-[2rem] font-bold leading-tight tracking-tight text-deep-navy">
-                      Password updated!
+                      {t("updatedTitle")}
                     </h2>
                     <p className="text-sm text-on-surface-variant">
-                      Your password has been changed. Taking you to the sign-in page…
+                      {t("updatedHint")}
                     </p>
                   </div>
                   <Link
                     href={loginPath}
                     className="flex items-center justify-center w-full h-12 bg-primary-container text-deep-navy text-sm font-bold rounded-xl border-2 border-transparent hover:border-deep-navy active:scale-[0.97] transition-all duration-150"
                   >
-                    Go to Sign In
+                    {tc("goToSignIn")}
                   </Link>
                 </div>
               </div>
@@ -263,6 +251,10 @@ function ResetPasswordCard({
 }
 
 function RequestResetCard({ loginPath }: { loginPath: string }) {
+  const t = useTranslations("auth.forgotPassword");
+  const tc = useTranslations("auth.common");
+  // Codes from the backend get our wording; anything else is shown as received.
+  const authError = (msg: string | undefined) => (msg ? translateOr(t, `errors.${msg}`, msg) : null);
   const [email, setEmail] = useState("");
   const [issuedToken, setIssuedToken] = useState<string | null>(null);
   const [error, setError] = useState("");
@@ -275,13 +267,13 @@ function RequestResetCard({ loginPath }: { loginPath: string }) {
     try {
       const res = await apiRequest<{ success: boolean; token: string }>(
         "/api/users/send-reset-password-email",
-        { method: "POST", body: { email } },
+        { method: "POST", body: { email } }, // i18n-ignore HTTP method
       );
-      if (!res?.token) throw new Error("MISSING_TOKEN");
+      if (!res?.token) throw new Error("MISSING_TOKEN"); // i18n-ignore internal error code
       setIssuedToken(res.token);
     } catch (err: unknown) {
       const e = err as { message?: string };
-      setError(translateAuthError(e?.message) ?? "Something went wrong. Try again.");
+      setError(authError(e?.message) ?? t("fallbackError"));
     } finally {
       setLoading(false);
     }
@@ -294,6 +286,7 @@ function RequestResetCard({ loginPath }: { loginPath: string }) {
       <header className="border-b-2 border-deep-navy bg-surface-container-lowest shrink-0">
         <div className="max-w-[1280px] mx-auto px-6 sm:px-10 h-16 flex items-center justify-between">
           <Link href="/" className="text-xl font-bold tracking-tighter text-deep-navy">
+            {/* i18n-ignore store name */}
             ShopIn
           </Link>
           <div className="flex items-center gap-5">
@@ -303,7 +296,7 @@ function RequestResetCard({ loginPath }: { loginPath: string }) {
               className="flex items-center gap-1.5 text-sm font-medium text-on-surface-variant hover:text-deep-navy transition-colors duration-150"
             >
               <ArrowLeft className="w-4 h-4" />
-              Back to sign in
+              {tc("backToSignIn")}
             </Link>
           </div>
         </div>
@@ -326,26 +319,26 @@ function RequestResetCard({ loginPath }: { loginPath: string }) {
                   <div className="w-12 h-12 bg-primary-container/20 border-2 border-primary-container rounded-2xl flex items-center justify-center mb-5">
                     <ShieldCheck className="w-5 h-5 text-primary" />
                   </div>
-                  <p className="text-label-caps text-primary mb-2">ACCOUNT RECOVERY</p>
+                  <p className="text-label-caps text-primary mb-2">{t("recoveryEyebrow")}</p>
                   <h1 className="text-[2rem] font-bold leading-tight tracking-tight text-deep-navy mb-2">
-                    Reset Password
+                    {t("title")}
                   </h1>
                   <p className="text-sm text-on-surface-variant">
-                    Enter your email. We&apos;ll send a 6-digit code so you can choose a new password right after.
+                    {t("intro")}
                   </p>
                 </div>
 
                 <form className="flex flex-col gap-5" onSubmit={handleRequestReset}>
                     <div>
                       <label className="block text-xs font-bold uppercase tracking-[0.1em] text-deep-navy mb-2">
-                        Email Address
+                        {tc("emailLabel")}
                       </label>
                       <input
                         type="email"
                         required
                         value={email}
                         onChange={(e) => { setEmail(e.target.value); setError(""); }}
-                        placeholder="your@email.com"
+                        placeholder="your@email.com" // i18n-ignore example email
                         className="block w-full h-12 px-4 border-2 border-deep-navy/30 rounded-xl bg-white text-sm text-on-surface placeholder:text-outline focus:border-primary-container outline-none transition-colors duration-150"
                       />
                     </div>
@@ -359,26 +352,26 @@ function RequestResetCard({ loginPath }: { loginPath: string }) {
                       disabled={loading}
                       className="w-full h-12 bg-primary-container text-deep-navy text-sm font-bold rounded-xl border-2 border-transparent hover:border-deep-navy active:scale-[0.97] transition-all duration-150 mt-1 disabled:opacity-60"
                     >
-                      {loading ? "Sending…" : "Send Reset Link"}
+                      {loading ? t("sending") : t("sendReset")}
                     </button>
                   </form>
 
                   <p className="text-center text-sm text-on-surface-variant mt-6">
-                    Know your password?{" "}
+                    {t("knowPassword")}{" "}
                     <Link
                       href={loginPath}
                       className="font-bold text-deep-navy hover:text-primary transition-colors duration-150 underline underline-offset-4"
                     >
-                      Sign in
+                      {t("signIn")}
                     </Link>
                   </p>
                 </div>
               </div>
 
               <p className="text-center text-xs text-on-surface-variant mt-5">
-                Need help?{" "}
+                {t("needHelp")}{" "}
                 <span className="underline cursor-pointer hover:text-deep-navy transition-colors duration-150">
-                  Contact support
+                  {t("contactSupport")}
                 </span>
               </p>
             </motion.div>

@@ -21,6 +21,14 @@ const DONE_FILES: string[] = [
   "lib/homepage-data.ts",
   "app/layout.tsx",
   "lib/api.ts",
+  // Task 4: buyer auth
+  "app/login/page.tsx",
+  "app/signup/page.tsx",
+  "app/forgot-password/page.tsx",
+  "app/verify-email/page.tsx",
+  "components/OtpInput.tsx",
+  "components/TwoFactorToggle.tsx",
+  "components/ChangePasswordSection.tsx",
 ];
 
 const EXCLUDED_ATTRS = new Set([

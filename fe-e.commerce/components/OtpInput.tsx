@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useTranslations } from "next-intl";
 
 type OtpInputProps = {
   value: string;
@@ -21,6 +22,7 @@ export default function OtpInput({
   error = false,
   autoFocus = true,
 }: OtpInputProps) {
+  const t = useTranslations("auth.common");
   const refs = useRef<Array<HTMLInputElement | null>>([]);
 
   useEffect(() => {
@@ -91,7 +93,7 @@ export default function OtpInput({
           onKeyDown={(e) => handleKeyDown(i, e)}
           onPaste={i === 0 ? handlePaste : undefined}
           onFocus={(e) => e.target.select()}
-          aria-label={`Digit ${i + 1} of ${length}`}
+          aria-label={t("otpDigit", { index: i + 1, total: length })}
           className={`w-11 h-14 sm:w-12 text-center text-xl font-bold tabular-nums rounded-xl bg-white outline-none transition-colors duration-150 border-2 disabled:opacity-50 ${
             error
               ? "border-error text-error focus:border-error"

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import { ShieldCheck, Loader2, Check, AlertCircle } from "lucide-react";
 import { apiRequest } from "@/lib/api";
 
@@ -24,6 +25,7 @@ export default function TwoFactorToggle({
 }: {
   className?: string;
 }) {
+  const t = useTranslations("auth.twoFactor");
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -31,7 +33,7 @@ export default function TwoFactorToggle({
 
   useEffect(() => {
     let cancelled = false;
-    apiRequest<ProfileResponse>("/api/users/profile", { method: "GET" })
+    apiRequest<ProfileResponse>("/api/users/profile", { method: "GET" }) // i18n-ignore HTTP method
       .then((res) => {
         if (!cancelled) setEnabled(res.data.twoFactorEnabled !== false);
       })
@@ -39,7 +41,7 @@ export default function TwoFactorToggle({
         if (!cancelled)
           setLoadError(
             (e as { message?: string })?.message ||
-              "Couldn't load your security settings.",
+              t("loadFailed"),
           );
       })
       .finally(() => {
@@ -48,7 +50,7 @@ export default function TwoFactorToggle({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [t]);
 
   async function toggle() {
     if (enabled === null || save === "saving") return;
@@ -57,7 +59,7 @@ export default function TwoFactorToggle({
     setSave("saving");
     try {
       await apiRequest("/api/users/profile", {
-        method: "PUT",
+        method: "PUT", // i18n-ignore HTTP method
         body: { twoFactorEnabled: next },
       });
       setSave("saved");
@@ -82,38 +84,34 @@ export default function TwoFactorToggle({
           </div>
 
           <div className="flex-1 min-w-0">
-            <p className="text-label-caps text-primary mb-1">Login Security</p>
+            <p className="text-label-caps text-primary mb-1">{t("eyebrow")}</p>
             <h3 className="text-headline-md text-deep-navy leading-tight">
-              Email Verification
+              {t("title")}
             </h3>
             <p className="text-sm text-on-surface-variant mt-1.5 max-w-md">
-              When on, we email a 6-digit code each time you sign in. Turn it off
-              to log in faster with just your password.
+              {t("description")}
             </p>
 
             {/* Status line */}
             <div className="h-5 mt-3 flex items-center gap-1.5 text-xs font-semibold">
               {save === "saving" && (
                 <span className="flex items-center gap-1.5 text-on-surface-variant">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving…
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" /> {t("saving")}
                 </span>
               )}
               {save === "saved" && (
                 <span className="flex items-center gap-1.5 text-primary">
-                  <Check className="w-3.5 h-3.5" /> Saved
+                  <Check className="w-3.5 h-3.5" /> {t("saved")}
                 </span>
               )}
               {save === "error" && (
                 <span className="flex items-center gap-1.5 text-error">
-                  <AlertCircle className="w-3.5 h-3.5" /> Couldn&apos;t save —
-                  try again
+                  <AlertCircle className="w-3.5 h-3.5" /> {t("saveFailed")}
                 </span>
               )}
               {save === "idle" && enabled !== null && (
                 <span className="text-on-surface-variant">
-                  {enabled
-                    ? "Verification is ON — most secure."
-                    : "Verification is OFF — faster sign-in."}
+                  {enabled ? t("on") : t("off")}
                 </span>
               )}
             </div>
@@ -124,7 +122,7 @@ export default function TwoFactorToggle({
             type="button"
             role="switch"
             aria-checked={enabled === true}
-            aria-label="Toggle email verification at login"
+            aria-label={t("toggleLabel")}
             disabled={loading || enabled === null || !!loadError}
             onClick={toggle}
             className={`relative shrink-0 mt-1 w-14 h-8 rounded-full border-2 transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed ${
