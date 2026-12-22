@@ -7,11 +7,11 @@ import type { CatalogEntry } from "../translate";
 export const INVENTORY_CATALOG: readonly CatalogEntry[] = [
   // Stock
   { key: "inventory.missingFields", en: "Missing required fields", vi: "Thiếu thông tin bắt buộc" },
-  { key: "inventory.deleted", en: "Inventory deleted successfully", vi: "Đã xoá tồn kho" },
-  { key: "inventory.itemsRequired", vi: "items phải là một mảng không trống", en: "items must be a non-empty array" },
-  { key: "inventory.itemShape", vi: "Mỗi item phải có inventoryId và quantity", en: "Each item needs an inventoryId and a quantity" },
-  { key: "inventory.eligible", vi: "Inventory đủ điều kiện", en: "Stock is sufficient" },
-  { key: "inventory.quantityRequired", vi: "quantity là bắt buộc", en: "quantity is required" },
+  { key: "inventory.deleted", en: "Inventory deleted successfully", vi: "Đã xóa tồn kho" },
+  { key: "inventory.itemsRequired", vi: "Danh sách sản phẩm không được để trống", en: "The item list can't be empty", also: ["items phải là một mảng không trống"] },
+  { key: "inventory.itemShape", vi: "Mỗi sản phẩm cần có mã tồn kho và số lượng", en: "Each item needs a stock ID and a quantity", also: ["Mỗi item phải có inventoryId và quantity"] },
+  { key: "inventory.eligible", vi: "Tồn kho đủ điều kiện", en: "Stock is sufficient", also: ["Inventory đủ điều kiện"] },
+  { key: "inventory.quantityRequired", vi: "Vui lòng nhập số lượng", en: "Please enter a quantity", also: ["quantity là bắt buộc"] },
   { key: "inventory.invalidQuantity", en: "Invalid quantity", vi: "Số lượng không hợp lệ" },
   { key: "inventory.alreadyExists", en: "Inventory already exists for this product", vi: "Sản phẩm này đã có tồn kho" },
   { key: "inventory.notFound", en: "Inventory not found", vi: "Không tìm thấy tồn kho", also: ["No inventory found"] },
@@ -30,13 +30,13 @@ export const INVENTORY_CATALOG: readonly CatalogEntry[] = [
   },
 
   // Products and search
-  { key: "inventory.typeRequired", vi: "type là bắt buộc", en: "type is required" },
+  { key: "inventory.typeRequired", vi: "Thiếu loại sản phẩm", en: "A type is required", also: ["type là bắt buộc"] },
   { key: "inventory.keywordRequired", vi: "Từ khóa tìm kiếm là bắt buộc", en: "A search keyword is required" },
   { key: "inventory.keywordTooShort", vi: "Từ khóa phải có ít nhất 2 ký tự", en: "The keyword must be at least 2 characters long" },
-  { key: "inventory.ratingRequired", vi: "rating là bắt buộc (1-5)", en: "A rating from 1 to 5 is required" },
-  { key: "inventory.reviewTextInvalid", vi: "text hoặc author không hợp lệ", en: "The review text or author is invalid" },
-  { key: "inventory.limitNotNumber", vi: "limit phải là số", en: "limit must be a number" },
-  { key: "inventory.limitTooSmall", vi: "limit phải lớn hơn 0", en: "limit must be greater than 0" },
+  { key: "inventory.ratingRequired", vi: "Vui lòng chọn số sao (1-5)", en: "Please choose a rating from 1 to 5", also: ["rating là bắt buộc (1-5)"] },
+  { key: "inventory.reviewTextInvalid", vi: "Nội dung hoặc tác giả đánh giá không hợp lệ", en: "The review text or author is invalid", also: ["text hoặc author không hợp lệ"] },
+  { key: "inventory.limitNotNumber", vi: "Giới hạn phải là một số", en: "The limit must be a number", also: ["limit phải là số"] },
+  { key: "inventory.limitTooSmall", vi: "Giới hạn phải lớn hơn 0", en: "The limit must be greater than 0", also: ["limit phải lớn hơn 0"] },
 
   // Reviews (codes returned as `message`)
   { key: "inventory.reviewNotFound", en: "Review not found", vi: "Không tìm thấy đánh giá", also: ["REVIEW_NOT_FOUND"] },

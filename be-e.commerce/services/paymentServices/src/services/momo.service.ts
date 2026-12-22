@@ -47,6 +47,13 @@ export class PaymentGatewayError extends Error {
   }
 }
 
+// Node's fetch reports every network failure as "fetch failed"; the useful part is cause.code.
+const describeFailure = (error: unknown): string => {
+  if (!(error instanceof Error)) return String(error);
+  const code = (error as { cause?: { code?: unknown } }).cause?.code;
+  return typeof code === "string" ? `${error.message} (${code})` : error.message;
+};
+
 const readRequiredEnv = (key: string): string => {
   const value = process.env[key];
   if (!value) {
@@ -129,7 +136,7 @@ export const createMomoPayment = async (
   } catch (error) {
     console.error("[createMomoPayment] MoMo request failed", error);
     throw new PaymentGatewayError(
-      error instanceof Error ? error.message : String(error),
+      describeFailure(error),
     );
   }
 };

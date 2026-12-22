@@ -7,11 +7,11 @@ export const PAYMENT_CATALOG: readonly CatalogEntry[] = [
   { key: "payment.notConfigured", en: "{key} is not configured", vi: "Chưa cấu hình {key}" },
 
   // Requests
-  { key: "payment.actionRequired", en: "action is required", vi: "Thiếu thao tác cần thực hiện" },
-  { key: "payment.trackingNoInvalid", en: "trackingNo must be a string without NUL", vi: "Mã vận đơn không hợp lệ" },
+  { key: "payment.actionRequired", vi: "Thiếu thao tác cần thực hiện", en: "An action is required", also: ["action is required"] },
+  { key: "payment.trackingNoInvalid", vi: "Mã vận đơn không hợp lệ", en: "The tracking number is invalid", also: ["trackingNo must be a string without NUL"] },
   { key: "payment.userIdRequired", en: "userId is required", vi: "Thiếu mã người dùng" },
   { key: "payment.invalidUserId", en: "Invalid userId", vi: "Mã người dùng không hợp lệ" },
-  { key: "payment.amountRequired", en: "amount is required when items are not provided", vi: "Cần có số tiền khi không có sản phẩm" },
+  { key: "payment.amountRequired", vi: "Cần có số tiền khi không có sản phẩm", en: "An amount is required when there are no items", also: ["amount is required when items are not provided"] },
   { key: "payment.productNotFound", en: "Product not found", vi: "Không tìm thấy sản phẩm" },
   { key: "payment.restoreInventoryFailed", en: "Failed to restore inventory", vi: "Không hoàn lại được hàng vào kho" },
 
@@ -29,19 +29,21 @@ export const PAYMENT_CATALOG: readonly CatalogEntry[] = [
   { key: "payment.orderBusy", en: "Order is busy, retry", vi: "Đơn hàng đang được xử lý, vui lòng thử lại" },
   { key: "payment.invalidAction", en: "Invalid fulfillment action", vi: "Thao tác xử lý đơn hàng không hợp lệ" },
   { key: "payment.orderNotPaid", en: "Order is not paid", vi: "Đơn hàng chưa được thanh toán" },
-  { key: "payment.orderCancelled", en: "Order is cancelled", vi: "Đơn hàng đã bị huỷ" },
+  { key: "payment.orderCancelled", en: "Order is cancelled", vi: "Đơn hàng đã bị hủy" },
   { key: "payment.cannotConfirm", en: 'Cannot confirm an order in status "{status}"', vi: 'Không thể xác nhận đơn hàng ở trạng thái "{status}"' },
   { key: "payment.cannotShip", en: 'Cannot ship an order in status "{status}"', vi: 'Không thể giao đơn hàng ở trạng thái "{status}"' },
   { key: "payment.cannotDeliver", en: 'Cannot deliver an order in status "{status}"', vi: 'Không thể xác nhận đã giao đơn hàng ở trạng thái "{status}"' },
-  { key: "payment.cannotCancel", en: 'Cannot cancel an order that is already "{status}"', vi: 'Không thể huỷ đơn hàng đang ở trạng thái "{status}"' },
+  { key: "payment.cannotCancel", en: 'Cannot cancel an order that is already "{status}"', vi: 'Không thể hủy đơn hàng đang ở trạng thái "{status}"' },
   {
     key: "payment.carrierTooLate",
-    vi: "Đơn đã được giao cho đơn vị vận chuyển, không thể huỷ",
+    vi: "Đơn đã được giao cho đơn vị vận chuyển, không thể hủy",
+    also: ["Đơn đã được giao cho đơn vị vận chuyển, không thể huỷ"],
     en: "The order has already been handed to the carrier and can't be cancelled",
   },
   {
     key: "payment.trackingUnavailable",
-    vi: "Không huỷ được đơn lúc này, vui lòng thử lại",
+    vi: "Không hủy được đơn lúc này, vui lòng thử lại",
+    also: ["Không huỷ được đơn lúc này, vui lòng thử lại"],
     en: "Can't cancel the order right now, please try again",
   },
 

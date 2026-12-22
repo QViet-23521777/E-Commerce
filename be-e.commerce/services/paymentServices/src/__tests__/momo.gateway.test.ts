@@ -81,3 +81,15 @@ test("our own configuration error is not replaced", async () => {
   globalThis.fetch = async () => assert.fail("fetch must not be called");
   await assert.rejects(createMomoPayment(request), { message: "MOMO_ACCESS_KEY is not configured" });
 });
+
+test("a real network failure keeps the cause code in originalMessage", async () => {
+  globalThis.fetch = async () => {
+    throw Object.assign(new TypeError("fetch failed"), { cause: { code: "ECONNREFUSED" } });
+  };
+  await assert.rejects(createMomoPayment(request), (e: unknown) => {
+    assert.ok(e instanceof PaymentGatewayError);
+    assert.equal(e.originalMessage, "fetch failed (ECONNREFUSED)");
+    assert.equal(e.message, PAYMENT_FAILED_MESSAGE);
+    return true;
+  });
+});

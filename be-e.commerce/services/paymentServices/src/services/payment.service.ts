@@ -2,6 +2,7 @@ import crypto from "crypto";
 import {
   createMomoPayment,
   getMomoPartnerCode,
+  PaymentGatewayError,
   verifyMomoIpnSignature,
 } from "./momo.service";
 import {
@@ -606,7 +607,12 @@ export const createMomoPaymentSession = guardDb(async (
       failedAt: sql`now()`,
       gateway: {
         meta,
-        message: (error as { originalMessage?: string }).originalMessage ?? (error instanceof Error ? error.message : "Failed to create MoMo payment"),
+        message:
+          error instanceof PaymentGatewayError
+            ? error.originalMessage
+            : error instanceof Error
+              ? error.message
+              : "Failed to create MoMo payment",
       },
     });
     throw error;
