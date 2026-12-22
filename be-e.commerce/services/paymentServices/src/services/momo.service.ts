@@ -130,7 +130,6 @@ export const createMomoPayment = async (
     console.error("[createMomoPayment] MoMo request failed", error);
     throw new PaymentGatewayError(
       error instanceof Error ? error.message : String(error),
-      error,
     );
   }
 };
