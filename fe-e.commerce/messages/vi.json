@@ -369,7 +369,6 @@
     "rateStars": "Đánh giá {count} trên 5 sao",
     "send": "Gửi tin nhắn",
     "sending": "Đang gửi…",
-    "guestAuthor": "Khách",
     "errors": {
       "sendFailed": "Không gửi được tin nhắn. Bạn vui lòng thử lại."
     }

@@ -369,7 +369,6 @@
     "rateStars": "Rate {count} out of 5",
     "send": "Send message",
     "sending": "Sending…",
-    "guestAuthor": "Guest",
     "errors": {
       "sendFailed": "Could not send your message. Please try again."
     }

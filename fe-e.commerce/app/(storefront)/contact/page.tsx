@@ -32,7 +32,7 @@ export default function ContactPage() {
         subject: subject.trim(),
         message: message.trim(),
         rating,
-        author: me?.name || me?.email || t("guestAuthor"),
+        author: me?.name || me?.email || "Guest", // i18n-ignore stored marker, shown to admin
         email: email.trim() || me?.email || "",
       });
       setSubmitted(true);
