@@ -47,6 +47,12 @@ test("placeholder names match between vi and en", () => {
   }
 });
 
+test("en.json has no Vietnamese diacritics", () => {
+  const diacritics = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/iu;
+  const bad = [...en].filter(([, v]) => diacritics.test(v)).map(([k]) => k);
+  assert.deepEqual(bad, [], `Vietnamese text in en: ${bad.join(", ")}`);
+});
+
 test("has languageSwitcher.label", () => {
   assert.ok(vi.has("languageSwitcher.label"));
   assert.ok(en.has("languageSwitcher.label"));
