@@ -496,5 +496,140 @@
     "useMyLocation": "Use my current location",
     "pinned": "Pinned: {lat}, {lng}",
     "dragHint": "Drag the pin to the delivery location."
+  },
+  "orders": {
+    "accountLabel": "Buyer account",
+    "historyTitle": "My orders",
+    "historySubtitle": "Track and manage all your purchases.",
+    "searchPlaceholder": "Search by product or order ID…",
+    "filterAll": "All",
+    "status": {
+      "to_confirm": "To confirm",
+      "processing": "Processing",
+      "shipped": "Shipped",
+      "delivered": "Delivered",
+      "cancelled": "Cancelled"
+    },
+    "paymentStatus": {
+      "pending": "Pending",
+      "paid": "Paid",
+      "failed": "Failed"
+    },
+    "emptyTitle": "No orders found",
+    "emptyNone": "You haven't placed any orders yet.",
+    "emptyFiltered": "Try adjusting your search or filter.",
+    "startShopping": "Start shopping",
+    "loadFailed": "Failed to load orders.",
+    "fallbackTitle": "Order",
+    "moreItems": "{name} + {count} more",
+    "orderNo": "Order #{id}",
+    "backToOrders": "Back to orders",
+    "detailTitle": "Order details",
+    "placedOn": "Placed on {date}",
+    "cancelOrder": "Cancel order",
+    "writeReview": "Write a review",
+    "cancelFailed": "Failed to cancel order.",
+    "notFoundTitle": "Order not found",
+    "notFoundBody": "We couldn't find this order on your account.",
+    "cancelledTitle": "Order cancelled",
+    "refundedOn": "Refunded on {date}",
+    "wasCancelled": "This order was cancelled.",
+    "paymentConfirmed": "Payment confirmed",
+    "awaitingPayment": "Awaiting payment",
+    "current": "Current",
+    "steps": {
+      "placed": "Order placed",
+      "paymentConfirmed": "Payment confirmed",
+      "processing": "Processing",
+      "shipped": "Shipped",
+      "delivered": "Delivered"
+    },
+    "stepDate": {
+      "paid": "Paid",
+      "pending": "Pending",
+      "confirmed": "Confirmed",
+      "tracking": "Tracking {no}",
+      "completed": "Completed"
+    },
+    "itemsOrdered": "Items ordered",
+    "summary": "Order summary",
+    "payment": "Payment",
+    "paymentState": "Status",
+    "deliveryAddress": "Delivery address",
+    "trackingNumber": "Tracking number",
+    "soldBy": "Sold by",
+    "review": {
+      "stars": {
+        "poor": "Poor",
+        "fair": "Fair",
+        "good": "Good",
+        "great": "Great",
+        "excellent": "Excellent"
+      },
+      "anonymous": "Anonymous",
+      "submitFailed": "Could not submit your review. Please try again.",
+      "posted": "Review posted",
+      "thanks": "Thank you!",
+      "thanksBody": "Your review helps other shoppers make better decisions.",
+      "continueShopping": "Continue shopping",
+      "experience": "Your experience",
+      "title": "Write a review",
+      "loading": "Loading your order…",
+      "nothingTitle": "Nothing to review",
+      "nothingBody": "We couldn't find any products on this order.",
+      "choose": "Choose a product to review",
+      "reviewing": "Reviewing",
+      "overall": "Overall rating",
+      "rateStars": "Rate {count} stars",
+      "selectRating": "Select a rating to continue",
+      "reviewTitle": "Review title",
+      "titlePlaceholder": "Summarize your experience in a few words",
+      "detailed": "Detailed review",
+      "bodyPlaceholder": "What did you like or dislike? How was the quality, packaging or delivery?",
+      "submitting": "Submitting…",
+      "submit": "Submit review",
+      "cancel": "Cancel"
+    }
+  },
+  "tracking": {
+    "title": "Order journey",
+    "eta": "Estimated delivery: <b>{date}</b>",
+    "current": "Current",
+    "to": "to",
+    "arrivedAt": "Arrived {time}",
+    "departedAt": "Departed {time}",
+    "waitingDeparture": "Waiting to depart",
+    "notStarted": "Not started",
+    "latestUpdates": "Latest updates",
+    "vehicle": {
+      "road": "By road",
+      "air": "By air",
+      "sea": "By sea",
+      "last_mile": "Last-mile delivery"
+    },
+    "place": {
+      "recipientAddress": "At the recipient's address",
+      "shipperLeft": "Courier left {hub}",
+      "hub": "{hub}"
+    },
+    "event": {
+      "picked_up": "Picked up",
+      "arrived_hub": "Arrived at hub",
+      "departed_hub": "Left hub",
+      "out_for_delivery": "Out for delivery",
+      "delivered": "Delivered",
+      "failed_attempt": "Delivery attempt failed",
+      "customs_cleared": "Cleared customs"
+    },
+    "status": {
+      "created": "Shipment created",
+      "picked_up": "Picked up",
+      "in_transit": "In transit",
+      "at_hub": "At hub",
+      "in_customs": "In customs",
+      "out_for_delivery": "Out for delivery",
+      "delivered": "Delivered",
+      "cancelled": "Cancelled"
+    }
   }
 }

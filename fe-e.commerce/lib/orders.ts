@@ -35,7 +35,7 @@ export async function fetchMyOrders(
 ): Promise<Order[]> {
   const qs = status ? `?status=${encodeURIComponent(status)}` : "";
   const res = await apiRequest<DataResponse<Order[]>>(`/api/payments${qs}`, {
-    method: "GET",
+    method: "GET", // i18n-ignore HTTP method
   });
   return res.data ?? [];
 }
@@ -45,7 +45,7 @@ export async function fetchOrderById(orderId: string): Promise<Order | null> {
   try {
     const res = await apiRequest<DataResponse<Order>>(
       `/api/payments/${encodeURIComponent(orderId)}`,
-      { method: "GET" },
+      { method: "GET" }, // i18n-ignore HTTP method
     );
     return res.data ?? null;
   } catch {
@@ -60,7 +60,7 @@ export async function fetchSellerOrders(
   const qs = status ? `?status=${encodeURIComponent(status)}` : "";
   const res = await apiRequest<DataResponse<Order[]>>(
     `/api/payments/seller${qs}`,
-    { method: "GET" },
+    { method: "GET" }, // i18n-ignore HTTP method
   );
   return res.data ?? [];
 }
@@ -73,7 +73,7 @@ export async function advanceOrderFulfillment(
 ): Promise<Order> {
   const res = await apiRequest<DataResponse<Order>>(
     `/api/payments/${encodeURIComponent(orderId)}/fulfillment`,
-    { method: "PATCH", body: { action, trackingNo } },
+    { method: "PATCH", body: { action, trackingNo } }, // i18n-ignore HTTP method
   );
   return res.data;
 }
@@ -82,19 +82,20 @@ export async function advanceOrderFulfillment(
 export async function cancelOrder(orderId: string): Promise<Order> {
   const res = await apiRequest<DataResponse<Order>>(
     `/api/payments/${encodeURIComponent(orderId)}/cancel`,
-    { method: "POST" },
+    { method: "POST" }, // i18n-ignore HTTP method
   );
   return res.data;
 }
 
 // ── Display helpers ──────────────────────────────────────────────────────────
 
+// i18n: remove when profile and shop pages use keys (orders.status.<code>)
 export const FULFILLMENT_LABEL: Record<FulfillmentStatus, string> = {
-  to_confirm: "To Confirm",
-  processing: "Processing",
-  shipped: "Shipped",
-  delivered: "Delivered",
-  cancelled: "Cancelled",
+  to_confirm: "To Confirm", // i18n-ignore legacy table
+  processing: "Processing", // i18n-ignore legacy table
+  shipped: "Shipped", // i18n-ignore legacy table
+  delivered: "Delivered", // i18n-ignore legacy table
+  cancelled: "Cancelled", // i18n-ignore legacy table
 };
 
 /** Whether an order can still be cancelled (early in the lifecycle). */

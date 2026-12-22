@@ -47,6 +47,14 @@ const DONE_FILES: string[] = [
   "lib/payments.ts",
   "lib/promotions.ts",
   "lib/wallet.ts",
+  // Task 7: orders, order detail, review, tracking timeline
+  "app/(storefront)/orders/page.tsx",
+  "app/(storefront)/orders/[id]/page.tsx",
+  "app/(storefront)/orders/[id]/review/page.tsx",
+  "components/OrderTimeline.tsx",
+  "lib/orders.ts",
+  "lib/eventPlace.ts",
+  "lib/tracking.ts",
 ];
 
 const EXCLUDED_ATTRS = new Set([

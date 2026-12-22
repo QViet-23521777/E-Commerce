@@ -2,6 +2,8 @@ import { apiRequest } from "./api";
 import type { DispatchView, DriverCard, DriverKind, DriverParcel } from "./dispatch";
 import type { ShipperProfile, StaffAssignment } from "./staff";
 
+export { labelKey } from "./trackingLabels";
+
 export type ScanType =
   | "picked_up"
   | "arrived_hub"
@@ -127,25 +129,27 @@ export interface AdminHub {
   staff: string[];
 }
 
+// i18n: remove when hub and dispatch use keys (labelKey)
 export const SCAN_LABEL: Record<ScanType, string> = {
-  picked_up: "Đã lấy hàng",
-  arrived_hub: "Đến kho",
-  departed_hub: "Rời kho",
-  out_for_delivery: "Đang giao",
-  delivered: "Đã giao",
-  failed_attempt: "Giao không thành công",
-  customs_cleared: "Đã thông quan",
+  picked_up: "Đã lấy hàng", // i18n-ignore legacy table
+  arrived_hub: "Đến kho", // i18n-ignore legacy table
+  departed_hub: "Rời kho", // i18n-ignore legacy table
+  out_for_delivery: "Đang giao", // i18n-ignore legacy table
+  delivered: "Đã giao", // i18n-ignore legacy table
+  failed_attempt: "Giao không thành công", // i18n-ignore legacy table
+  customs_cleared: "Đã thông quan", // i18n-ignore legacy table
 };
 
+// i18n: remove when hub and dispatch use keys (labelKey)
 export const STATUS_LABEL: Record<ShipmentStatus, string> = {
-  created: "Đã tạo vận đơn",
-  picked_up: "Đã lấy hàng",
-  in_transit: "Đang vận chuyển",
-  at_hub: "Tại kho",
-  in_customs: "Đang thông quan",
-  out_for_delivery: "Đang giao",
-  delivered: "Đã giao",
-  cancelled: "Đã hủy",
+  created: "Đã tạo vận đơn", // i18n-ignore legacy table
+  picked_up: "Đã lấy hàng", // i18n-ignore legacy table
+  in_transit: "Đang vận chuyển", // i18n-ignore legacy table
+  at_hub: "Tại kho", // i18n-ignore legacy table
+  in_customs: "Đang thông quan", // i18n-ignore legacy table
+  out_for_delivery: "Đang giao", // i18n-ignore legacy table
+  delivered: "Đã giao", // i18n-ignore legacy table
+  cancelled: "Đã hủy", // i18n-ignore legacy table
 };
 
 /** Payload of the "tracking:gps" socket event. */
@@ -173,7 +177,7 @@ export async function fetchTracking(orderId: string): Promise<TrackingView | nul
   try {
     const res = await apiRequest<DataResponse<TrackingView>>(
       `/api/tracking/orders/${encodeURIComponent(orderId)}`,
-      { method: "GET" },
+      { method: "GET" }, // i18n-ignore HTTP method
     );
     return res.data ?? null;
   } catch (e) {
@@ -186,7 +190,7 @@ export async function fetchTracking(orderId: string): Promise<TrackingView | nul
 export async function fetchMyHub(): Promise<MyHub | null> {
   try {
     const res = await apiRequest<DataResponse<MyHub>>("/api/hub/me", {
-      method: "GET",
+      method: "GET", // i18n-ignore HTTP method
     });
     return res.data ?? null;
   } catch (e) {
@@ -199,7 +203,7 @@ export async function fetchMyHub(): Promise<MyHub | null> {
 export async function fetchShipperJobs(): Promise<ShipperMe | null> {
   try {
     const res = await apiRequest<DataResponse<ShipperMe>>("/api/shipper/me", {
-      method: "GET",
+      method: "GET", // i18n-ignore HTTP method
     });
     return res.data ?? null;
   } catch (e) {
@@ -215,7 +219,7 @@ export async function sendLocation(
 ): Promise<boolean> {
   const res = await apiRequest<DataResponse<{ accepted: boolean }>>(
     `/api/shipper/orders/${encodeURIComponent(orderId)}/location`,
-    { method: "POST", body: p },
+    { method: "POST", body: p }, // i18n-ignore HTTP method
   );
   return !!res.data?.accepted;
 }
@@ -227,14 +231,14 @@ export async function completeJob(
 ): Promise<TrackingView> {
   const res = await apiRequest<DataResponse<TrackingView>>(
     `/api/shipper/orders/${encodeURIComponent(orderId)}/complete`,
-    { method: "POST", body: { result, ...(note ? { note } : {}) } },
+    { method: "POST", body: { result, ...(note ? { note } : {}) } }, // i18n-ignore HTTP method
   );
   return res.data;
 }
 
 export async function fetchAdminHubs(): Promise<AdminHub[]> {
   const res = await apiRequest<DataResponse<AdminHub[]>>("/api/tracking/admin/hubs", {
-    method: "GET",
+    method: "GET", // i18n-ignore HTTP method
   });
   return res.data ?? [];
 }
@@ -242,21 +246,21 @@ export async function fetchAdminHubs(): Promise<AdminHub[]> {
 /** Every hub staff member and shipper with their hub (admin only). */
 export async function fetchAdminStaff(): Promise<StaffAssignment[]> {
   const res = await apiRequest<DataResponse<StaffAssignment[]>>("/api/tracking/admin/staff", {
-    method: "GET",
+    method: "GET", // i18n-ignore HTTP method
   });
   return res.data ?? [];
 }
 
 export async function assignHubStaff(userId: string, hubCode: string): Promise<void> {
   await apiRequest(`/api/tracking/admin/hub-staff/${encodeURIComponent(userId)}`, {
-    method: "PUT",
+    method: "PUT", // i18n-ignore HTTP method
     body: { hubCode },
   });
 }
 
 export async function removeHubStaff(userId: string): Promise<void> {
   await apiRequest(`/api/tracking/admin/hub-staff/${encodeURIComponent(userId)}`, {
-    method: "DELETE",
+    method: "DELETE", // i18n-ignore HTTP method
   });
 }
 
@@ -266,14 +270,14 @@ export async function assignShipper(
   opts: { kind?: DriverKind; capacity?: number } = {},
 ): Promise<void> {
   await apiRequest(`/api/tracking/admin/shippers/${encodeURIComponent(userId)}`, {
-    method: "PUT",
+    method: "PUT", // i18n-ignore HTTP method
     body: { hubCode, ...opts },
   });
 }
 
 export async function removeShipper(userId: string): Promise<void> {
   await apiRequest(`/api/tracking/admin/shippers/${encodeURIComponent(userId)}`, {
-    method: "DELETE",
+    method: "DELETE", // i18n-ignore HTTP method
   });
 }
 
@@ -283,7 +287,7 @@ export async function simulate(
 ): Promise<{ started: boolean; speed: number }> {
   const res = await apiRequest<DataResponse<{ started: boolean; speed: number }>>(
     `/api/tracking/admin/shipments/${encodeURIComponent(orderId)}/simulate`,
-    { method: "POST", body: { speed } },
+    { method: "POST", body: { speed } }, // i18n-ignore HTTP method
   );
   return res.data;
 }

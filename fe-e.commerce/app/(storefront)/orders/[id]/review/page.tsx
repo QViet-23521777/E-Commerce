@@ -5,19 +5,15 @@ import { useParams } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
 import { Star, Check, ChevronLeft } from "lucide-react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { fetchOrderById, type OrderItem } from "@/lib/orders";
 import { submitProductReview } from "@/lib/products";
 import { getUser } from "@/lib/auth";
 
+const PLACEHOLDER_IMG = "https://placehold.co/80x80/e2e2e2/6a7a7b?text=IMG"; // i18n-ignore image URL
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
-const STAR_LABELS: Record<number, string> = {
-  1: "Poor",
-  2: "Fair",
-  3: "Good",
-  4: "Great",
-  5: "Excellent",
-};
+const STAR_KEYS = ["poor", "fair", "good", "great", "excellent"] as const;
 
 // A reviewable line: prefer the catalog product id (reviews live on the Product).
 type Reviewable = {
@@ -38,6 +34,7 @@ const toReviewable = (items: OrderItem[]): Reviewable[] =>
 export default function WriteReviewPage() {
   const params = useParams<{ id: string }>();
   const orderId = params?.id;
+  const t = useTranslations("orders");
 
   const [products, setProducts] = useState<Reviewable[]>([]);
   const [selectedId, setSelectedId] = useState<string>("");
@@ -49,7 +46,7 @@ export default function WriteReviewPage() {
   const [body, setBody] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     if (!orderId) return;
@@ -73,7 +70,7 @@ export default function WriteReviewPage() {
     e.preventDefault();
     if (rating === 0 || !selected) return;
     setSubmitting(true);
-    setError(null);
+    setFailed(false);
     try {
       const me = getUser();
       // Compose the review text from the optional title + body.
@@ -81,11 +78,11 @@ export default function WriteReviewPage() {
       await submitProductReview(selected.productId, {
         rating,
         text,
-        author: me?.name || me?.email || "Anonymous",
+        author: me?.name || me?.email || t("review.anonymous"),
       });
       setSubmitted(true);
     } catch {
-      setError("Could not submit your review. Please try again.");
+      setFailed(true);
     } finally {
       setSubmitting(false);
     }
@@ -108,25 +105,25 @@ export default function WriteReviewPage() {
             </div>
             <div className="flex items-center justify-center gap-2 mb-3">
               <div className="h-px w-6 bg-primary-container" />
-              <p className="text-label-caps text-primary">Review Posted</p>
+              <p className="text-label-caps text-primary">{t("review.posted")}</p>
               <div className="h-px w-6 bg-primary-container" />
             </div>
-            <h1 className="text-headline-md text-deep-navy mb-2">Thank you!</h1>
+            <h1 className="text-headline-md text-deep-navy mb-2">{t("review.thanks")}</h1>
             <p className="text-sm text-on-surface-variant mb-8">
-              Your review helps other shoppers make better decisions.
+              {t("review.thanksBody")}
             </p>
             <div className="flex flex-col gap-3">
               <Link
                 href="/orders"
                 className="flex items-center justify-center gap-2 h-12 bg-primary-container text-deep-navy text-label-caps font-bold rounded-xl border-2 border-transparent hover:border-deep-navy transition-colors active:scale-[0.97]"
               >
-                Back to Orders
+                {t("backToOrders")}
               </Link>
               <Link
                 href="/"
                 className="flex items-center justify-center h-12 border-2 border-deep-navy text-deep-navy text-label-caps font-bold rounded-xl hover:bg-surface-container transition-colors active:scale-[0.97]"
               >
-                Continue Shopping
+                {t("review.continueShopping")}
               </Link>
             </div>
           </motion.div>
@@ -145,7 +142,7 @@ export default function WriteReviewPage() {
             className="inline-flex items-center gap-1.5 text-sm text-on-surface-variant hover:text-on-surface mb-8 transition-colors duration-150"
           >
             <ChevronLeft className="w-4 h-4" />
-            Back to Orders
+            {t("backToOrders")}
           </Link>
 
           {/* Header */}
@@ -157,20 +154,20 @@ export default function WriteReviewPage() {
           >
             <div className="flex items-center gap-2.5 mb-1">
               <div className="h-px w-6 bg-primary-container flex-shrink-0" />
-              <p className="text-label-caps text-primary">Your Experience</p>
+              <p className="text-label-caps text-primary">{t("review.experience")}</p>
             </div>
-            <h1 className="text-display-lg-mobile text-deep-navy">Write a Review</h1>
+            <h1 className="text-display-lg-mobile text-deep-navy">{t("review.title")}</h1>
           </motion.div>
 
           {loading ? (
             <div className="bg-white border-2 border-deep-navy rounded-2xl p-10 text-center text-sm text-on-surface-variant">
-              Loading your order…
+              {t("review.loading")}
             </div>
           ) : products.length === 0 ? (
             <div className="bg-white border-2 border-deep-navy rounded-2xl p-10 text-center">
-              <p className="font-bold text-deep-navy mb-1">Nothing to review</p>
+              <p className="font-bold text-deep-navy mb-1">{t("review.nothingTitle")}</p>
               <p className="text-sm text-on-surface-variant">
-                We couldn&apos;t find any products on this order.
+                {t("review.nothingBody")}
               </p>
             </div>
           ) : (
@@ -183,7 +180,7 @@ export default function WriteReviewPage() {
                 className="p-5 bg-white border-2 border-deep-navy rounded-2xl mb-6"
               >
                 <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant mb-3">
-                  {products.length > 1 ? "Choose a product to review" : "Reviewing"}
+                  {products.length > 1 ? t("review.choose") : t("review.reviewing")}
                 </p>
                 <div className="flex flex-col gap-2">
                   {products.map((p) => {
@@ -202,12 +199,12 @@ export default function WriteReviewPage() {
                         <div className="w-16 h-16 border border-deep-navy/15 rounded-xl bg-surface-container-low p-2 shrink-0">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
-                            src={p.image || "https://placehold.co/80x80/e2e2e2/6a7a7b?text=IMG"}
+                            src={p.image || PLACEHOLDER_IMG}
                             alt={p.name}
                             className="w-full h-full object-contain"
                             onError={(e) => {
                               (e.target as HTMLImageElement).src =
-                                "https://placehold.co/80x80/e2e2e2/6a7a7b?text=IMG";
+                                PLACEHOLDER_IMG;
                             }}
                           />
                         </div>
@@ -239,7 +236,7 @@ export default function WriteReviewPage() {
                   {/* Star rating */}
                   <div>
                     <label className="block text-[10px] font-bold uppercase tracking-widest text-on-surface-variant mb-4">
-                      Overall Rating
+                      {t("review.overall")}
                     </label>
                     <div className="flex items-center gap-2">
                       {[1, 2, 3, 4, 5].map((star) => (
@@ -250,7 +247,7 @@ export default function WriteReviewPage() {
                           onMouseEnter={() => setHovered(star)}
                           onMouseLeave={() => setHovered(0)}
                           className="transition-transform duration-100 active:scale-[0.88]"
-                          aria-label={`Rate ${star} stars`}
+                          aria-label={t("review.rateStars", { count: star })}
                         >
                           <Star
                             className={`w-9 h-9 transition-colors duration-100 ${
@@ -272,26 +269,26 @@ export default function WriteReviewPage() {
                             transition={{ duration: 0.15, ease: EASE }}
                             className="ml-3 text-sm font-bold text-deep-navy"
                           >
-                            {STAR_LABELS[displayRating]}
+                            {t(`review.stars.${STAR_KEYS[displayRating - 1]}`)}
                           </motion.span>
                         )}
                       </AnimatePresence>
                     </div>
                     {rating === 0 && (
-                      <p className="text-[10px] text-outline mt-2">Select a rating to continue</p>
+                      <p className="text-[10px] text-outline mt-2">{t("review.selectRating")}</p>
                     )}
                   </div>
 
                   {/* Title */}
                   <div>
                     <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-on-surface-variant mb-2.5">
-                      Review Title
+                      {t("review.reviewTitle")}
                     </label>
                     <input
                       type="text"
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
-                      placeholder="Summarise your experience in a few words"
+                      placeholder={t("review.titlePlaceholder")}
                       maxLength={80}
                       className="w-full h-11 px-0 bg-transparent border-b-2 border-deep-navy/20 text-sm font-medium text-deep-navy placeholder:text-outline focus:border-primary-container outline-none transition-colors duration-200 rounded-none"
                     />
@@ -300,19 +297,19 @@ export default function WriteReviewPage() {
                   {/* Body */}
                   <div>
                     <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-on-surface-variant mb-2.5">
-                      Detailed Review
+                      {t("review.detailed")}
                     </label>
                     <textarea
                       value={body}
                       onChange={(e) => setBody(e.target.value)}
-                      placeholder="What did you like or dislike? How was the quality, packaging, or delivery?"
+                      placeholder={t("review.bodyPlaceholder")}
                       rows={5}
                       className="w-full px-0 bg-transparent border-b-2 border-deep-navy/20 text-sm text-deep-navy placeholder:text-outline focus:border-primary-container outline-none transition-colors duration-200 rounded-none resize-none leading-relaxed"
                     />
                   </div>
 
-                  {error && (
-                    <p className="text-sm font-semibold text-red-600">{error}</p>
+                  {failed && (
+                    <p className="text-sm font-semibold text-red-600">{t("review.submitFailed")}</p>
                   )}
 
                   {/* Actions */}
@@ -339,7 +336,7 @@ export default function WriteReviewPage() {
                             className="flex items-center gap-2 text-white"
                           >
                             <span className="w-3.5 h-3.5 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-                            Submitting…
+                            {t("review.submitting")}
                           </motion.span>
                         ) : (
                           <motion.span
@@ -349,7 +346,7 @@ export default function WriteReviewPage() {
                             exit={{ opacity: 0, y: -6 }}
                             transition={{ duration: 0.2, ease: EASE }}
                           >
-                            Submit Review
+                            {t("review.submit")}
                           </motion.span>
                         )}
                       </AnimatePresence>
@@ -358,7 +355,7 @@ export default function WriteReviewPage() {
                       href="/orders"
                       className="h-11 px-8 border-2 border-deep-navy/30 text-deep-navy text-label-caps font-bold rounded-xl hover:border-deep-navy hover:bg-surface-container transition-colors duration-150 active:scale-[0.97] flex items-center"
                     >
-                      Cancel
+                      {t("review.cancel")}
                     </Link>
                   </div>
                 </div>

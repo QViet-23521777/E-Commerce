@@ -496,5 +496,140 @@
     "useMyLocation": "Dùng vị trí hiện tại",
     "pinned": "Đã ghim: {lat}, {lng}",
     "dragHint": "Kéo ghim đến vị trí giao hàng."
+  },
+  "orders": {
+    "accountLabel": "Tài khoản người mua",
+    "historyTitle": "Đơn mua",
+    "historySubtitle": "Theo dõi và quản lý tất cả đơn hàng của bạn.",
+    "searchPlaceholder": "Tìm theo sản phẩm hoặc mã đơn hàng…",
+    "filterAll": "Tất cả",
+    "status": {
+      "to_confirm": "Chờ xác nhận",
+      "processing": "Đang xử lý",
+      "shipped": "Đang giao",
+      "delivered": "Đã giao",
+      "cancelled": "Đã hủy"
+    },
+    "paymentStatus": {
+      "pending": "Chờ thanh toán",
+      "paid": "Đã thanh toán",
+      "failed": "Thanh toán thất bại"
+    },
+    "emptyTitle": "Không tìm thấy đơn hàng",
+    "emptyNone": "Bạn chưa có đơn hàng nào.",
+    "emptyFiltered": "Hãy thử đổi từ khóa hoặc bộ lọc.",
+    "startShopping": "Mua sắm ngay",
+    "loadFailed": "Không tải được danh sách đơn hàng.",
+    "fallbackTitle": "Đơn hàng",
+    "moreItems": "{name} và {count} sản phẩm khác",
+    "orderNo": "Đơn hàng #{id}",
+    "backToOrders": "Quay lại đơn mua",
+    "detailTitle": "Chi tiết đơn hàng",
+    "placedOn": "Đặt lúc {date}",
+    "cancelOrder": "Hủy đơn",
+    "writeReview": "Viết đánh giá",
+    "cancelFailed": "Không hủy được đơn hàng.",
+    "notFoundTitle": "Không tìm thấy đơn hàng",
+    "notFoundBody": "Chúng tôi không tìm thấy đơn hàng này trong tài khoản của bạn.",
+    "cancelledTitle": "Đơn hàng đã hủy",
+    "refundedOn": "Đã hoàn tiền lúc {date}",
+    "wasCancelled": "Đơn hàng này đã bị hủy.",
+    "paymentConfirmed": "Đã xác nhận thanh toán",
+    "awaitingPayment": "Chờ thanh toán",
+    "current": "Hiện tại",
+    "steps": {
+      "placed": "Đã đặt hàng",
+      "paymentConfirmed": "Đã xác nhận thanh toán",
+      "processing": "Đang xử lý",
+      "shipped": "Đang giao",
+      "delivered": "Đã giao"
+    },
+    "stepDate": {
+      "paid": "Đã thanh toán",
+      "pending": "Đang chờ",
+      "confirmed": "Đã xác nhận",
+      "tracking": "Mã vận đơn {no}",
+      "completed": "Hoàn tất"
+    },
+    "itemsOrdered": "Sản phẩm đã đặt",
+    "summary": "Tóm tắt đơn hàng",
+    "payment": "Thanh toán",
+    "paymentState": "Trạng thái",
+    "deliveryAddress": "Địa chỉ giao hàng",
+    "trackingNumber": "Mã vận đơn",
+    "soldBy": "Bán bởi",
+    "review": {
+      "stars": {
+        "poor": "Tệ",
+        "fair": "Tạm được",
+        "good": "Tốt",
+        "great": "Rất tốt",
+        "excellent": "Tuyệt vời"
+      },
+      "anonymous": "Ẩn danh",
+      "submitFailed": "Không gửi được đánh giá. Vui lòng thử lại.",
+      "posted": "Đã đăng đánh giá",
+      "thanks": "Cảm ơn bạn!",
+      "thanksBody": "Đánh giá của bạn giúp những người mua khác chọn hàng tốt hơn.",
+      "continueShopping": "Tiếp tục mua sắm",
+      "experience": "Trải nghiệm của bạn",
+      "title": "Viết đánh giá",
+      "loading": "Đang tải đơn hàng…",
+      "nothingTitle": "Không có gì để đánh giá",
+      "nothingBody": "Chúng tôi không tìm thấy sản phẩm nào trong đơn hàng này.",
+      "choose": "Chọn sản phẩm để đánh giá",
+      "reviewing": "Đang đánh giá",
+      "overall": "Đánh giá chung",
+      "rateStars": "Chấm {count} sao",
+      "selectRating": "Chọn số sao để tiếp tục",
+      "reviewTitle": "Tiêu đề đánh giá",
+      "titlePlaceholder": "Tóm tắt trải nghiệm của bạn trong vài từ",
+      "detailed": "Đánh giá chi tiết",
+      "bodyPlaceholder": "Bạn thích hay chưa thích điều gì? Chất lượng, đóng gói hay giao hàng thế nào?",
+      "submitting": "Đang gửi…",
+      "submit": "Gửi đánh giá",
+      "cancel": "Hủy"
+    }
+  },
+  "tracking": {
+    "title": "Hành trình đơn hàng",
+    "eta": "Dự kiến giao: <b>{date}</b>",
+    "current": "Hiện tại",
+    "to": "đến",
+    "arrivedAt": "Đã đến {time}",
+    "departedAt": "Xuất phát {time}",
+    "waitingDeparture": "Đang chờ xuất phát",
+    "notStarted": "Chưa bắt đầu",
+    "latestUpdates": "Cập nhật mới nhất",
+    "vehicle": {
+      "road": "Đường bộ",
+      "air": "Đường hàng không",
+      "sea": "Đường biển",
+      "last_mile": "Giao tận nơi"
+    },
+    "place": {
+      "recipientAddress": "Tại địa chỉ người nhận",
+      "shipperLeft": "Shipper rời {hub}",
+      "hub": "{hub}"
+    },
+    "event": {
+      "picked_up": "Đã lấy hàng",
+      "arrived_hub": "Đến kho",
+      "departed_hub": "Rời kho",
+      "out_for_delivery": "Đang giao",
+      "delivered": "Đã giao",
+      "failed_attempt": "Giao không thành công",
+      "customs_cleared": "Đã thông quan"
+    },
+    "status": {
+      "created": "Đã tạo vận đơn",
+      "picked_up": "Đã lấy hàng",
+      "in_transit": "Đang vận chuyển",
+      "at_hub": "Tại kho",
+      "in_customs": "Đang thông quan",
+      "out_for_delivery": "Đang giao",
+      "delivered": "Đã giao",
+      "cancelled": "Đã hủy"
+    }
   }
 }
