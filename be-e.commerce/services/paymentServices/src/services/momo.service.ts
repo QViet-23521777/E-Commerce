@@ -40,6 +40,13 @@ type MomoIpnPayload = {
 /** Catalog key payment.failedGeneric; the gateway translates it. */
 export const PAYMENT_FAILED_MESSAGE = "Payment failed, please try again";
 
+/** The buyer-facing error; `originalMessage` keeps MoMo's own text for the DB record. */
+export class PaymentGatewayError extends Error {
+  constructor(readonly originalMessage: string) {
+    super(PAYMENT_FAILED_MESSAGE);
+  }
+}
+
 const readRequiredEnv = (key: string): string => {
   const value = process.env[key];
   if (!value) {
@@ -121,7 +128,10 @@ export const createMomoPayment = async (
     return data;
   } catch (error) {
     console.error("[createMomoPayment] MoMo request failed", error);
-    throw new Error(PAYMENT_FAILED_MESSAGE);
+    throw new PaymentGatewayError(
+      error instanceof Error ? error.message : String(error),
+      error,
+    );
   }
 };
 

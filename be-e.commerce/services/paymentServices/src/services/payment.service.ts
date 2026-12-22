@@ -606,7 +606,7 @@ export const createMomoPaymentSession = guardDb(async (
       failedAt: sql`now()`,
       gateway: {
         meta,
-        message: error instanceof Error ? error.message : "Failed to create MoMo payment",
+        message: (error as { originalMessage?: string }).originalMessage ?? (error instanceof Error ? error.message : "Failed to create MoMo payment"),
       },
     });
     throw error;

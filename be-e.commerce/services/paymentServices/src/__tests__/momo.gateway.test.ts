@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, mock, test } from "node:test";
 import assert from "node:assert/strict";
-import { createMomoPayment, PAYMENT_FAILED_MESSAGE } from "../services/momo.service";
+import { createMomoPayment, PAYMENT_FAILED_MESSAGE, PaymentGatewayError } from "../services/momo.service";
 
 // No network and no database: fetch is replaced for every test.
 const request = {
@@ -49,12 +49,19 @@ test("a network failure becomes the known payment error and the original is logg
   await assert.rejects(createMomoPayment(request), { message: PAYMENT_FAILED_MESSAGE });
   assert.equal(PAYMENT_FAILED_MESSAGE, "Payment failed, please try again");
   assert.match(String(logged[0][1]), /ECONNREFUSED/);
+  await assert.rejects(createMomoPayment(request), (e: unknown) => e instanceof PaymentGatewayError && /ECONNREFUSED/.test(e.originalMessage));
 });
 
 test("a non-2xx MoMo answer hides MoMo's wording behind the known error", async () => {
   globalThis.fetch = reply(500, { message: "Merchant temporarily suspended" });
   await assert.rejects(createMomoPayment(request), { message: PAYMENT_FAILED_MESSAGE });
   assert.match(String(logged[0][1]), /Merchant temporarily suspended/);
+  await assert.rejects(createMomoPayment(request), (e: unknown) => {
+    assert.ok(e instanceof PaymentGatewayError);
+    assert.equal(e.originalMessage, "Merchant temporarily suspended");
+    assert.equal(e.message, PAYMENT_FAILED_MESSAGE);
+    return true;
+  });
 });
 
 test("an unreadable MoMo body becomes the known error", async () => {
