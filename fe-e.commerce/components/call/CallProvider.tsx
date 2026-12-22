@@ -24,6 +24,7 @@ import {
   toCallInfo,
 } from "@/lib/call";
 import { subscribeAuth } from "@/lib/auth";
+import { setCallPhase } from "@/lib/callBusy";
 import { currentUserId } from "@/lib/chat";
 import { getSocket, useSocketConnected, useSocketEvent } from "@/lib/socket";
 import { type Peer, type Signal, type SignalKind, createPeer } from "./peer";
@@ -167,7 +168,12 @@ export default function CallProvider({ children }: { children: React.ReactNode }
         HEARTBEAT_MS,
       );
     }
+    // Last, so a language switch that waited for this call reconnects after teardown.
+    setCallPhase(next.phase);
   };
+
+  // No provider, no call: never leave a deferred reconnect waiting.
+  useEffect(() => () => setCallPhase("idle"), []);
 
   /** A notice that must not clobber a call that started meanwhile. */
   const notifyIfIdle = (text: CallNotice) => {

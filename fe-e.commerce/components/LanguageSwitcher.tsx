@@ -3,6 +3,7 @@
 import { useLocale, useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { LANGS, setLang, type Lang } from "@/lib/lang";
+import { runWhenCallIdle } from "@/lib/callBusy";
 import { reconnectSocket } from "@/lib/socket";
 
 const TONES = {
@@ -25,8 +26,9 @@ export default function LanguageSwitcher({
   function choose(lang: Lang) {
     if (lang === locale) return;
     setLang(lang);
-    // The socket sends its language only when it connects.
-    reconnectSocket();
+    // The socket sends its language only when it connects. A reconnect drops a
+    // call that is still being set up, so it waits until no call is up.
+    runWhenCallIdle(reconnectSocket);
     router.refresh();
   }
 
