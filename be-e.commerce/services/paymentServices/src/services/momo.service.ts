@@ -37,6 +37,9 @@ type MomoIpnPayload = {
   transId: number;
 };
 
+/** Catalog key payment.failedGeneric; the gateway translates it. */
+export const PAYMENT_FAILED_MESSAGE = "Payment failed, please try again";
+
 const readRequiredEnv = (key: string): string => {
   const value = process.env[key];
   if (!value) {
@@ -96,24 +99,30 @@ export const createMomoPayment = async (
     ...(storeId ? { storeId } : {}),
   };
 
-  const response = await fetch(`${endpoint}${createPath}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(requestBody),
-  });
+  // MoMo's own wording is not ours to translate: log it, tell the buyer a known sentence.
+  try {
+    const response = await fetch(`${endpoint}${createPath}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(requestBody),
+    });
 
-  const data = (await response.json()) as MomoCreateResponse;
+    const data = (await response.json()) as MomoCreateResponse;
 
-  if (!response.ok) {
-    throw new Error(
-      (typeof data.message === "string" && data.message) ||
-        `MoMo create request failed with status ${response.status}`,
-    );
+    if (!response.ok) {
+      throw new Error(
+        (typeof data.message === "string" && data.message) ||
+          `MoMo create request failed with status ${response.status}`,
+      );
+    }
+
+    return data;
+  } catch (error) {
+    console.error("[createMomoPayment] MoMo request failed", error);
+    throw new Error(PAYMENT_FAILED_MESSAGE);
   }
-
-  return data;
 };
 
 export const verifyMomoIpnSignature = (payload: MomoIpnPayload): boolean => {

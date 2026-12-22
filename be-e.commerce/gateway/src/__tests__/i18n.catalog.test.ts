@@ -71,3 +71,23 @@ test("a template with a variable keeps the value (no userServices sentence has o
   ]);
   assert.deepEqual(translate("Role seller is missing", "vi"), { text: "Thiếu vai trò seller", key: "test.rolesMissing" });
 });
+
+test("buyer-facing services: Vietnamese original to English, English original to Vietnamese, template, shared", () => {
+  const translate = createTranslator(CATALOG);
+  assert.deepEqual(translate("Lỗi khi lấy giỏ hàng", "en"), { text: "Couldn't load your cart", key: "cart.loadFailed" });
+  assert.deepEqual(translate("Promotion has expired", "vi"), { text: "Mã giảm giá đã hết hạn", key: "promotion.expired" });
+  assert.deepEqual(translate("Minimum redemption is 100 points", "vi"), {
+    text: "Cần đổi tối thiểu 100 điểm",
+    key: "payment.minRedeem",
+  });
+  assert.deepEqual(translate("Đã flush 7 events", "en"), { text: "Flushed 7 events", key: "activity.flushed" });
+  // The sentence paymentServices raises when MoMo fails (momo.service.ts PAYMENT_FAILED_MESSAGE).
+  assert.deepEqual(translate("Payment failed, please try again", "vi"), {
+    text: "Thanh toán thất bại, vui lòng thử lại",
+    key: "payment.failedGeneric",
+  });
+  // Sentences shared by several services resolve to one common entry.
+  assert.equal(translate("orderId là bắt buộc", "en").text, "orderId is required");
+  assert.equal(translate("Lỗi hệ thống", "en").key, "common.internalError");
+  assert.equal(translate("Internal server error", "vi").key, "common.internalError");
+});

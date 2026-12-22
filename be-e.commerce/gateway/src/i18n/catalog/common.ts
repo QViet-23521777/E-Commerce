@@ -7,5 +7,12 @@ export const COMMON_CATALOG: readonly CatalogEntry[] = [
   { key: "common.adminRequired", en: "Admin access required", vi: "Cần quyền quản trị viên" },
   { key: "common.databaseUnavailable", en: "Database unavailable", vi: "Cơ sở dữ liệu tạm thời không khả dụng" },
   { key: "common.databaseNotConfigured", en: "DATABASE_URL is not set", vi: "Hệ thống chưa được cấu hình cơ sở dữ liệu" },
-  { key: "common.internalError", en: "Internal error", vi: "Đã xảy ra lỗi hệ thống" },
+  {
+    key: "common.internalError",
+    en: "Internal error",
+    vi: "Đã xảy ra lỗi hệ thống",
+    also: ["Internal server error", "Lỗi hệ thống"],
+  },
+  { key: "common.orderNotFound", en: "Order not found", vi: "Không tìm thấy đơn hàng" },
+  { key: "common.orderIdRequired", en: "orderId is required", vi: "Thiếu mã đơn hàng", also: ["orderId là bắt buộc"] },
 ];

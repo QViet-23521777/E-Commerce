@@ -538,7 +538,7 @@ export const createMomoPaymentSession = guardDb(async (
       console.log("[createMomoPaymentSession] MOCK mode");
       momoResponse = {
         resultCode: 0,
-        message: "Thành công",
+        message: "Thành công", // i18n-ignore mock MoMo reply, stored in gateway.message only
         payUrl: `https://test-payment.momo.vn/mock?orderId=${orderId}`,
         deeplink: `momo://mock?orderId=${orderId}`,
         qrCodeUrl: `https://test-payment.momo.vn/mock/qr?orderId=${orderId}`,
@@ -891,7 +891,7 @@ export const checkoutWithWallet = guardDb(async (
         shippingMethod: payload.shippingMethod || null,
         items,
         // Ví nội bộ không đi qua cổng nào — chỉ ghi kết quả.
-        gateway: { resultCode: "0", message: "Thanh toán bằng ví thành công" },
+        gateway: { resultCode: "0", message: "Thanh toán bằng ví thành công" }, // i18n-ignore stored in gateway.message, not a response message
         paidAt: sql`now()`,
         pointsAwarded: earned > 0 ? earned : 0,
       });

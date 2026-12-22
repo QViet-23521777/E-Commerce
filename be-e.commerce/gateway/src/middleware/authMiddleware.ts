@@ -152,7 +152,7 @@ const creationCode = async (c: Context, next: Next) => {
   if (code === undefined) return next();
 
   if (!secretMatches(code, process.env.ADMIN_CREATION_CODE)) {
-    return c.json({ success: false, message: "INVALID_SECRET" }, 403);
+    return c.json({ success: false, message: "INVALID_SECRET" }, 403); // i18n-ignore frontend matches this code
   }
   // Minimal identity so the user service's requireAdmin accepts the call.
   c.set("viaCreationCode", true);
