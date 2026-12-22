@@ -83,8 +83,9 @@ export const USER_CATALOG: readonly CatalogEntry[] = [
   },
   {
     key: "user.wrongPortal",
-    en: "This account does not belong to this portal",
-    vi: "Tài khoản này không thuộc cổng này",
+    // Sent by buyer sign-in for a staff account and by staff sign-in for the wrong role.
+    en: "This account can't sign in here. Staff accounts sign in at the warehouse or shipper portal.",
+    vi: "Tài khoản này không đăng nhập được ở đây. Tài khoản nhân sự đăng nhập ở cổng kho hoặc shipper.",
     also: ["WRONG_PORTAL"],
   },
   { key: "user.otpRequired", en: "Enter the 6-digit code from your email", vi: "Nhập mã gồm 6 chữ số được gửi qua email", also: ["OTP_REQUIRED"] },
