@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
 import OfferPopup from "@/components/dispatch/OfferPopup";
+import { getTranslations } from "next-intl/server";
 import StaffHeader from "@/components/StaffHeader";
 
-export const metadata: Metadata = { title: "Cổng shipper - ShopIn" };
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("staff.meta");
+  return { title: t("shipperTitle") };
+}
 
 export default function ShipperLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (

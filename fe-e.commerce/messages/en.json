@@ -1693,6 +1693,37 @@
       "noMatch": "Nobody matches the search."
     }
   },
+  "staff": {
+    "portal": {
+      "hub": "Hub portal",
+      "shipper": "Shipper portal"
+    },
+    "meta": {
+      "hubTitle": "Hub portal - ShopIn",
+      "shipperTitle": "Shipper portal - ShopIn"
+    },
+    "login": {
+      "title": "Sign in",
+      "subtitle": "Use the staff account issued by an admin.",
+      "email": "Email",
+      "password": "Password",
+      "forgot": "Forgot password?",
+      "showPassword": "Show password",
+      "hidePassword": "Hide password",
+      "submit": "Sign in",
+      "submitting": "Signing in…",
+      "tooMany": "Too many failed sign-in attempts. Please try again in a few minutes.",
+      "failed": "Could not sign in. Please try again.",
+      "error": {
+        "INVALID_CREDENTIALS": "Incorrect email or password.",
+        "WRONG_PORTAL": "This account cannot be used on this portal.",
+        "ACCOUNT_DISABLED": "This account has been disabled."
+      }
+    },
+    "header": {
+      "logout": "Sign out"
+    }
+  },
   "dispatch": {
     "state": {
       "off": "Off duty",

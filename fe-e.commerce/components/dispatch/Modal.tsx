@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef } from "react";
 import { X } from "lucide-react";
+import { useTranslations } from "next-intl";
 
 /** A titled dialog; Escape, the backdrop and the cross close it. */
 export default function Modal({
@@ -13,6 +14,7 @@ export default function Modal({
   onClose: () => void;
   children: React.ReactNode;
 }) {
+  const t = useTranslations("common");
   const titleId = useId();
   const box = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
@@ -48,7 +50,7 @@ export default function Modal({
           <h3 id={titleId} className="font-semibold text-on-surface">
             {title}
           </h3>
-          <button onClick={onClose} aria-label="Đóng" className="p-1 text-on-surface-variant hover:text-deep-navy">
+          <button onClick={onClose} aria-label={t("close")} className="p-1 text-on-surface-variant hover:text-deep-navy">
             <X className="w-5 h-5" />
           </button>
         </div>

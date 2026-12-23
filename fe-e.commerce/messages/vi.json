@@ -1693,6 +1693,37 @@
       "noMatch": "Không có ai khớp từ khoá."
     }
   },
+  "staff": {
+    "portal": {
+      "hub": "Cổng kho",
+      "shipper": "Cổng shipper"
+    },
+    "meta": {
+      "hubTitle": "Cổng kho - ShopIn",
+      "shipperTitle": "Cổng shipper - ShopIn"
+    },
+    "login": {
+      "title": "Đăng nhập",
+      "subtitle": "Dùng tài khoản nhân sự do admin cấp.",
+      "email": "Email",
+      "password": "Mật khẩu",
+      "forgot": "Quên mật khẩu?",
+      "showPassword": "Hiện mật khẩu",
+      "hidePassword": "Ẩn mật khẩu",
+      "submit": "Đăng nhập",
+      "submitting": "Đang đăng nhập…",
+      "tooMany": "Đăng nhập sai quá nhiều lần. Hãy thử lại sau ít phút.",
+      "failed": "Không đăng nhập được. Hãy thử lại.",
+      "error": {
+        "INVALID_CREDENTIALS": "Email hoặc mật khẩu không đúng.",
+        "WRONG_PORTAL": "Tài khoản này không dùng được ở cổng này.",
+        "ACCOUNT_DISABLED": "Tài khoản đã bị khoá."
+      }
+    },
+    "header": {
+      "logout": "Đăng xuất"
+    }
+  },
   "dispatch": {
     "state": {
       "off": "Nghỉ",
