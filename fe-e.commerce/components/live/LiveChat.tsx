@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { canSend, type LiveMessage } from "@/lib/liveState";
+import { liveChatNameDesc } from "@/lib/liveChatName";
 
 export default function LiveChat({
   messages,
@@ -59,12 +60,17 @@ export default function LiveChat({
   return (
     <div className="flex h-full min-h-[320px] flex-col rounded-xl border-2 border-deep-navy bg-white">
       <div ref={listRef} className="flex-1 space-y-2 overflow-y-auto p-3">
-        {messages.map((m) => (
-          <p key={m.id} className="text-sm break-words">
-            <span className="font-bold text-deep-navy">{m.userName}: </span>
-            <span className="text-on-surface">{m.text}</span>
-          </p>
-        ))}
+        {messages.map((m) => {
+          const desc = liveChatNameDesc(m.userName);
+          return (
+            <p key={m.id} className="text-sm break-words">
+              <span className="font-bold text-deep-navy">
+                {desc ? t(desc.key, "values" in desc ? desc.values : undefined) : m.userName}:{" "}
+              </span>
+              <span className="text-on-surface">{m.text}</span>
+            </p>
+          );
+        })}
       </div>
       {error && <p className="px-3 pb-1 text-xs text-red-600">{error}</p>}
       <form onSubmit={submit} className="flex gap-2 border-t-2 border-deep-navy p-2">

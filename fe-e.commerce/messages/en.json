@@ -828,7 +828,11 @@
     "chatPlaceholder": "Type a message…",
     "loginToChat": "Log in to chat",
     "send": "Send",
-    "tooFast": "You're sending too fast, please wait a moment"
+    "tooFast": "You're sending too fast, please wait a moment",
+    "chat": {
+      "shopName": "Shop",
+      "guestName": "Customer {id}"
+    }
   },
   "shop": {
     "nav": {

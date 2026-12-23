@@ -828,7 +828,11 @@
     "chatPlaceholder": "Nhập tin nhắn...",
     "loginToChat": "Đăng nhập để chat",
     "send": "Gửi",
-    "tooFast": "Bạn gửi quá nhanh, chờ chút nhé"
+    "tooFast": "Bạn gửi quá nhanh, chờ chút nhé",
+    "chat": {
+      "shopName": "Shop",
+      "guestName": "Khách hàng {id}"
+    }
   },
   "shop": {
     "nav": {
