@@ -1406,6 +1406,103 @@
       "passwordsMismatch": "Passwords don't match.",
       "passwordTooShort": "Password must be at least 8 characters.",
       "fallback": "Verification failed. Try again."
+    },
+    "dashboard": {
+      "eyebrow": "Platform overview",
+      "title": "Admin dashboard",
+      "subtitle": "ShopIn Platform · {date}",
+      "stats": {
+        "totalUsers": "Total users",
+        "totalProducts": "Total products",
+        "pendingApprovals": "Pending approvals",
+        "openFeedback": "Open feedback"
+      },
+      "thisMonthPct": "{pct} this month",
+      "pendingReview": "{count, plural, one {# product pending review} other {# products pending review}}",
+      "needsAttention": "Needs attention",
+      "markedUrgent": "{count, plural, other {# marked urgent}}",
+      "growth": "Growth",
+      "newRegistrations": "New user registrations",
+      "trailing6": "Trailing 6 months",
+      "newUsersThisMonth": "{count, plural, one {# new user this month} other {# new users this month}}",
+      "pendingTitle": "Pending approvals",
+      "awaitingReview": "Products awaiting review",
+      "noPending": "No products awaiting review.",
+      "reviewAll": "Review all",
+      "recentFeedback": "Recent feedback",
+      "viewAll": "View all",
+      "columns": {
+        "author": "Author",
+        "subject": "Subject",
+        "rating": "Rating",
+        "status": "Status",
+        "date": "Date"
+      },
+      "noFeedback": "No feedback yet.",
+      "status": {
+        "resolved": "Resolved",
+        "urgent": "Urgent",
+        "open": "Open"
+      }
+    },
+    "accounts": {
+      "eyebrow": "Users",
+      "title": "Account management",
+      "subtitle": "Manage platform users: buyers, sellers, staff and admins.",
+      "tabs": {
+        "all": "All",
+        "buyers": "Buyers",
+        "sellers": "Sellers",
+        "staff": "Staff",
+        "admins": "Admins"
+      },
+      "role": {
+        "user": "Buyer",
+        "seller": "Seller",
+        "admin": "Admin",
+        "superadmin": "Superadmin",
+        "hub_staff": "Hub staff",
+        "shipper": "Shipper"
+      },
+      "searchPlaceholder": "Search accounts…",
+      "columns": {
+        "account": "Account",
+        "email": "Email",
+        "role": "Role",
+        "status": "Status",
+        "joined": "Joined"
+      },
+      "loading": "Loading accounts…",
+      "empty": "No accounts match this view.",
+      "status": {
+        "active": "Active",
+        "suspended": "Suspended"
+      },
+      "view": "View",
+      "showing": "Showing {shown} of {count, plural, one {# account} other {# accounts}}.",
+      "loadFailed": "Couldn't load accounts.",
+      "updateFailed": "Couldn't update the account.",
+      "detailsTitle": "Account details",
+      "contactInfo": "Contact info",
+      "joined": "Joined {date}",
+      "verified": "Verified",
+      "twoFa": "2FA",
+      "roleLabel": "Role",
+      "yes": "Yes",
+      "no": "No",
+      "on": "On",
+      "off": "Off",
+      "actions": "Actions",
+      "activate": "Activate account",
+      "suspend": "Suspend account",
+      "topUp": {
+        "title": "Wallet top-up",
+        "placeholder": "Amount (₫)",
+        "add": "Add",
+        "invalid": "Enter a positive amount.",
+        "added": "Added {amount}. New balance: {balance}.",
+        "failed": "Top-up failed."
+      }
     }
   }
 }

@@ -1406,6 +1406,103 @@
       "passwordsMismatch": "Mật khẩu không khớp.",
       "passwordTooShort": "Mật khẩu phải có ít nhất 8 ký tự.",
       "fallback": "Xác minh không thành công. Hãy thử lại."
+    },
+    "dashboard": {
+      "eyebrow": "Tổng quan nền tảng",
+      "title": "Bảng điều khiển quản trị",
+      "subtitle": "Nền tảng ShopIn · {date}",
+      "stats": {
+        "totalUsers": "Tổng người dùng",
+        "totalProducts": "Tổng sản phẩm",
+        "pendingApprovals": "Chờ phê duyệt",
+        "openFeedback": "Phản hồi đang mở"
+      },
+      "thisMonthPct": "{pct} trong tháng này",
+      "pendingReview": "{count, number} sản phẩm chờ duyệt",
+      "needsAttention": "Cần xử lý",
+      "markedUrgent": "{count, number} phản hồi khẩn",
+      "growth": "Tăng trưởng",
+      "newRegistrations": "Đăng ký mới",
+      "trailing6": "6 tháng gần nhất",
+      "newUsersThisMonth": "{count, number} người dùng mới trong tháng này",
+      "pendingTitle": "Chờ phê duyệt",
+      "awaitingReview": "Sản phẩm đang chờ duyệt",
+      "noPending": "Không có sản phẩm nào chờ duyệt.",
+      "reviewAll": "Duyệt tất cả",
+      "recentFeedback": "Phản hồi gần đây",
+      "viewAll": "Xem tất cả",
+      "columns": {
+        "author": "Người gửi",
+        "subject": "Tiêu đề",
+        "rating": "Đánh giá",
+        "status": "Trạng thái",
+        "date": "Ngày"
+      },
+      "noFeedback": "Chưa có phản hồi nào.",
+      "status": {
+        "resolved": "Đã xử lý",
+        "urgent": "Khẩn",
+        "open": "Đang mở"
+      }
+    },
+    "accounts": {
+      "eyebrow": "Người dùng",
+      "title": "Quản lý tài khoản",
+      "subtitle": "Quản lý người dùng nền tảng: người mua, người bán, nhân viên và quản trị viên.",
+      "tabs": {
+        "all": "Tất cả",
+        "buyers": "Người mua",
+        "sellers": "Người bán",
+        "staff": "Nhân viên",
+        "admins": "Quản trị viên"
+      },
+      "role": {
+        "user": "Người mua",
+        "seller": "Người bán",
+        "admin": "Quản trị viên",
+        "superadmin": "Quản trị cấp cao",
+        "hub_staff": "Nhân viên kho",
+        "shipper": "Shipper"
+      },
+      "searchPlaceholder": "Tìm tài khoản…",
+      "columns": {
+        "account": "Tài khoản",
+        "email": "Email",
+        "role": "Vai trò",
+        "status": "Trạng thái",
+        "joined": "Ngày tham gia"
+      },
+      "loading": "Đang tải tài khoản…",
+      "empty": "Không có tài khoản nào khớp.",
+      "status": {
+        "active": "Hoạt động",
+        "suspended": "Đã khóa"
+      },
+      "view": "Xem",
+      "showing": "Hiển thị {shown} / {count, number} tài khoản.",
+      "loadFailed": "Không tải được danh sách tài khoản.",
+      "updateFailed": "Không cập nhật được tài khoản.",
+      "detailsTitle": "Chi tiết tài khoản",
+      "contactInfo": "Thông tin liên hệ",
+      "joined": "Tham gia {date}",
+      "verified": "Đã xác minh",
+      "twoFa": "2FA",
+      "roleLabel": "Vai trò",
+      "yes": "Có",
+      "no": "Không",
+      "on": "Bật",
+      "off": "Tắt",
+      "actions": "Thao tác",
+      "activate": "Mở khóa tài khoản",
+      "suspend": "Khóa tài khoản",
+      "topUp": {
+        "title": "Nạp ví",
+        "placeholder": "Số tiền (₫)",
+        "add": "Nạp",
+        "invalid": "Nhập số tiền lớn hơn 0.",
+        "added": "Đã nạp {amount}. Số dư mới: {balance}.",
+        "failed": "Nạp ví thất bại."
+      }
     }
   }
 }

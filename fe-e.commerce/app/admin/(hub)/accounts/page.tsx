@@ -18,14 +18,20 @@ import {
   Wallet,
   Plus,
 } from "lucide-react";
+import { useTranslations } from "next-intl";
 import {
   fetchAccounts,
   setAccountActive,
   type Account,
   type AccountRole,
+  type AccountTab,
+  filterAccounts,
+  isAdminRole,
+  isStaffRole,
 } from "@/lib/accounts";
 import { adminCreditWallet } from "@/lib/wallet";
-import { formatVND } from "@/lib/products";
+import { useFormat } from "@/lib/useFormat";
+import { hasValidDate } from "@/lib/analytics";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
@@ -38,17 +44,10 @@ const ROLE_META: Record<AccountRole, string> = {
   shipper: "bg-ice-blue text-deep-navy border-deep-navy/20",
 };
 
-const ROLE_LABEL: Record<AccountRole, string> = {
-  user: "buyer",
-  seller: "seller",
-  admin: "admin",
-  superadmin: "superadmin",
-  hub_staff: "hub staff",
-  shipper: "shipper",
-};
+const TABS: AccountTab[] = ["all", "buyers", "sellers", "staff", "admins"];
 
-type FilterTab = "All" | "Buyers" | "Sellers" | "Staff" | "Admins";
-const TABS: FilterTab[] = ["All", "Buyers", "Sellers", "Staff", "Admins"];
+type PageError = { kind: "load" | "update"; message?: string };
+type TopUpError = { kind: "invalid" | "failed"; message?: string };
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -57,24 +56,15 @@ function initials(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-function formatJoined(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-}
-
-const isStaffRole = (r: AccountRole) => r === "hub_staff" || r === "shipper";
-const isAdminRole = (r: AccountRole) => r === "admin" || r === "superadmin";
-
 export default function AccountsPage() {
+  const t = useTranslations("admin.accounts");
+  const tCommon = useTranslations("common");
+  const f = useFormat();
+  const formatJoined = (iso: string) => (hasValidDate(iso) ? f.date(iso) : "—");
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
-  const [activeTab, setActiveTab] = useState<FilterTab>("All");
+  const [loadError, setLoadError] = useState<PageError | null>(null);
+  const [activeTab, setActiveTab] = useState<AccountTab>("all");
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState<Account | null>(null);
   const [acting, setActing] = useState(false);
@@ -82,32 +72,32 @@ export default function AccountsPage() {
   // ── Wallet top-up (for the selected account) ──
   const [topUpAmount, setTopUpAmount] = useState("");
   const [topUpLoading, setTopUpLoading] = useState(false);
-  const [topUpError, setTopUpError] = useState("");
-  const [topUpSuccess, setTopUpSuccess] = useState("");
+  const [topUpError, setTopUpError] = useState<TopUpError | null>(null);
+  const [topUpSuccess, setTopUpSuccess] = useState<{ amount: number; balance: number } | null>(null);
 
   // Reset the top-up form whenever a different account is opened.
   useEffect(() => {
     setTopUpAmount("");
-    setTopUpError("");
-    setTopUpSuccess("");
+    setTopUpError(null);
+    setTopUpSuccess(null);
   }, [selected?.id]);
 
   async function handleTopUp() {
     if (!selected) return;
-    setTopUpError("");
-    setTopUpSuccess("");
+    setTopUpError(null);
+    setTopUpSuccess(null);
     const amount = Math.floor(Number(topUpAmount));
     if (!Number.isFinite(amount) || amount <= 0) {
-      setTopUpError("Enter a positive amount.");
+      setTopUpError({ kind: "invalid" });
       return;
     }
     setTopUpLoading(true);
     try {
       const updated = await adminCreditWallet(selected.id, amount);
-      setTopUpSuccess(`Added ${formatVND(amount)}. New balance: ${formatVND(updated.balance)}.`);
+      setTopUpSuccess({ amount, balance: updated.balance });
       setTopUpAmount("");
     } catch (err: unknown) {
-      setTopUpError((err as { message?: string })?.message ?? "Top-up failed.");
+      setTopUpError({ kind: "failed", message: (err as { message?: string })?.message });
     } finally {
       setTopUpLoading(false);
     }
@@ -115,13 +105,11 @@ export default function AccountsPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    setLoadError("");
+    setLoadError(null);
     try {
       setAccounts(await fetchAccounts());
     } catch (err: unknown) {
-      setLoadError(
-        (err as { message?: string })?.message ?? "Couldn't load accounts.",
-      );
+      setLoadError({ kind: "load", message: (err as { message?: string })?.message });
     } finally {
       setLoading(false);
     }
@@ -131,16 +119,10 @@ export default function AccountsPage() {
     load();
   }, [load]);
 
-  const filtered = accounts.filter((a) => {
-    if (activeTab === "Buyers" && a.role !== "user") return false;
-    if (activeTab === "Sellers" && a.role !== "seller") return false;
-    if (activeTab === "Staff" && !isStaffRole(a.role)) return false;
-    if (activeTab === "Admins" && !isAdminRole(a.role)) return false;
-    const q = query.trim().toLowerCase();
-    if (q && !a.name.toLowerCase().includes(q) && !a.email.toLowerCase().includes(q))
-      return false;
-    return true;
-  });
+  const q = query.trim().toLowerCase();
+  const filtered = filterAccounts(accounts, activeTab).filter(
+    (a) => !q || a.name.toLowerCase().includes(q) || a.email.toLowerCase().includes(q),
+  );
 
   async function toggleSuspend(account: Account) {
     setActing(true);
@@ -154,9 +136,7 @@ export default function AccountsPage() {
         prev && prev.id === account.id ? { ...prev, isActive: nextActive } : prev,
       );
     } catch (err: unknown) {
-      setLoadError(
-        (err as { message?: string })?.message ?? "Couldn't update the account.",
-      );
+      setLoadError({ kind: "update", message: (err as { message?: string })?.message });
     } finally {
       setActing(false);
     }
@@ -168,10 +148,10 @@ export default function AccountsPage() {
       <div className="mb-6">
         <div className="flex items-center gap-2 mb-1">
           <div className="h-px w-5 bg-red-400" />
-          <p className="text-label-caps text-red-500">Users</p>
+          <p className="text-label-caps text-red-500">{t("eyebrow")}</p>
         </div>
-        <h1 className="text-2xl font-bold text-deep-navy tracking-tight">Account Management</h1>
-        <p className="text-sm text-on-surface-variant mt-0.5">Manage platform users — buyers, sellers, staff, and admins.</p>
+        <h1 className="text-2xl font-bold text-deep-navy tracking-tight">{t("title")}</h1>
+        <p className="text-sm text-on-surface-variant mt-0.5">{t("subtitle")}</p>
       </div>
 
       {/* Toolbar */}
@@ -187,7 +167,7 @@ export default function AccountsPage() {
                   : "bg-white text-on-surface-variant border-outline-variant hover:border-deep-navy"
               }`}
             >
-              {tab}
+              {t(`tabs.${tab}`)}
             </button>
           ))}
         </div>
@@ -197,7 +177,7 @@ export default function AccountsPage() {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search accounts…"
+            placeholder={t("searchPlaceholder")}
             className="h-9 pl-9 pr-4 border-2 border-outline-variant rounded-xl text-sm bg-white focus:border-primary-container outline-none transition-colors w-56"
           />
         </div>
@@ -205,8 +185,8 @@ export default function AccountsPage() {
 
       {loadError && (
         <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border-2 border-red-200 bg-red-50 px-4 py-2.5 text-sm text-red-600">
-          <span>{loadError}</span>
-          <button onClick={load} className="font-bold underline hover:no-underline">Retry</button>
+          <span>{loadError.message || t(loadError.kind === "load" ? "loadFailed" : "updateFailed")}</span>
+          <button onClick={load} className="font-bold underline hover:no-underline">{tCommon("retry")}</button>
         </div>
       )}
 
@@ -216,9 +196,9 @@ export default function AccountsPage() {
           <table className="w-full">
             <thead>
               <tr className="bg-surface-container-low border-b-2 border-deep-navy">
-                {["Account", "Email", "Role", "Status", "Joined", ""].map((h) => (
-                  <th key={h} className="text-left text-[10px] font-bold uppercase tracking-widest text-on-surface-variant px-5 py-3 first:pl-6">
-                    {h}
+                {(["account", "email", "role", "status", "joined", ""] as const).map((h, i) => (
+                  <th key={i} className="text-left text-[10px] font-bold uppercase tracking-widest text-on-surface-variant px-5 py-3 first:pl-6">
+                    {h && t(`columns.${h}`)}
                   </th>
                 ))}
               </tr>
@@ -228,13 +208,13 @@ export default function AccountsPage() {
                 <tr>
                   <td colSpan={6} className="px-6 py-16 text-center text-on-surface-variant">
                     <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2" />
-                    Loading accounts…
+                    {t("loading")}
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-6 py-16 text-center text-sm text-on-surface-variant">
-                    No accounts match this view.
+                    {t("empty")}
                   </td>
                 </tr>
               ) : (
@@ -255,8 +235,8 @@ export default function AccountsPage() {
                       </td>
                       <td className="px-5 py-3.5 text-sm text-on-surface-variant">{account.email}</td>
                       <td className="px-5 py-3.5">
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border capitalize ${ROLE_META[account.role]}`}>
-                          {ROLE_LABEL[account.role]}
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${ROLE_META[account.role]}`}>
+                          {t(`role.${account.role}`)}
                         </span>
                       </td>
                       <td className="px-5 py-3.5">
@@ -266,7 +246,7 @@ export default function AccountsPage() {
                             : "bg-primary/10 text-primary border-primary/20"
                         }`}>
                           {isSuspended ? <Ban className="w-2.5 h-2.5" /> : <CheckCircle2 className="w-2.5 h-2.5" />}
-                          {isSuspended ? "Suspended" : "Active"}
+                          {isSuspended ? t("status.suspended") : t("status.active")}
                         </span>
                       </td>
                       <td className="px-5 py-3.5 text-sm text-on-surface-variant">{formatJoined(account.createdAt)}</td>
@@ -276,7 +256,7 @@ export default function AccountsPage() {
                           className="flex items-center gap-1 text-xs font-bold text-primary hover:text-deep-navy transition-colors"
                         >
                           <Eye className="w-3.5 h-3.5" />
-                          View
+                          {t("view")}
                         </button>
                       </td>
                     </tr>
@@ -290,7 +270,7 @@ export default function AccountsPage() {
 
       {!loading && (
         <p className="mt-3 text-xs text-on-surface-variant">
-          Showing {filtered.length} of {accounts.length} account{accounts.length === 1 ? "" : "s"}.
+          {t("showing", { shown: f.number(filtered.length), count: accounts.length })}
         </p>
       )}
 
@@ -315,7 +295,7 @@ export default function AccountsPage() {
             >
               {/* Panel header */}
               <div className="flex items-center justify-between px-6 py-4 border-b-2 border-deep-navy shrink-0">
-                <h2 className="font-bold text-deep-navy">Account Details</h2>
+                <h2 className="font-bold text-deep-navy">{t("detailsTitle")}</h2>
                 <button
                   onClick={() => setSelected(null)}
                   className="p-1.5 hover:bg-surface-container rounded-lg text-on-surface-variant hover:text-deep-navy transition-colors"
@@ -333,15 +313,15 @@ export default function AccountsPage() {
                   <div>
                     <h3 className="text-lg font-bold text-deep-navy capitalize">{selected.name}</h3>
                     <div className="flex items-center gap-2 mt-1">
-                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border capitalize ${ROLE_META[selected.role]}`}>
-                        {ROLE_LABEL[selected.role]}
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${ROLE_META[selected.role]}`}>
+                        {t(`role.${selected.role}`)}
                       </span>
                       <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border ${
                         !selected.isActive
                           ? "bg-red-50 text-red-500 border-red-200"
                           : "bg-primary/10 text-primary border-primary/20"
                       }`}>
-                        {selected.isActive ? "Active" : "Suspended"}
+                        {selected.isActive ? t("status.active") : t("status.suspended")}
                       </span>
                     </div>
                   </div>
@@ -349,14 +329,14 @@ export default function AccountsPage() {
 
                 {/* Contact */}
                 <div className="bg-surface-container-low rounded-xl p-4 space-y-2.5">
-                  <p className="text-label-caps text-on-surface-variant mb-3">Contact Info</p>
+                  <p className="text-label-caps text-on-surface-variant mb-3">{t("contactInfo")}</p>
                   <div className="flex items-center gap-2.5 text-sm text-on-surface">
                     <Mail className="w-3.5 h-3.5 text-outline shrink-0" />
                     {selected.email}
                   </div>
                   <div className="flex items-center gap-2.5 text-sm text-on-surface">
                     <Calendar className="w-3.5 h-3.5 text-outline shrink-0" />
-                    Joined {formatJoined(selected.createdAt)}
+                    {t("joined", { date: formatJoined(selected.createdAt) })}
                   </div>
                   <div className="flex items-center gap-2.5 text-sm text-on-surface font-mono text-xs">
                     <ShieldCheck className="w-3.5 h-3.5 text-outline shrink-0" />
@@ -368,25 +348,25 @@ export default function AccountsPage() {
                 <div className="grid grid-cols-3 gap-3">
                   <div className="bg-white border-2 border-deep-navy rounded-xl p-3 text-center">
                     <BadgeCheck className="w-4 h-4 text-deep-navy mx-auto mb-1.5" />
-                    <p className="text-sm font-bold text-deep-navy">{selected.isVerified ? "Yes" : "No"}</p>
-                    <p className="text-[10px] text-on-surface-variant">Verified</p>
+                    <p className="text-sm font-bold text-deep-navy">{selected.isVerified ? t("yes") : t("no")}</p>
+                    <p className="text-[10px] text-on-surface-variant">{t("verified")}</p>
                   </div>
                   <div className="bg-white border-2 border-deep-navy rounded-xl p-3 text-center">
                     <KeyRound className="w-4 h-4 text-deep-navy mx-auto mb-1.5" />
-                    <p className="text-sm font-bold text-deep-navy">{selected.twoFactorEnabled ? "On" : "Off"}</p>
-                    <p className="text-[10px] text-on-surface-variant">2FA</p>
+                    <p className="text-sm font-bold text-deep-navy">{selected.twoFactorEnabled ? t("on") : t("off")}</p>
+                    <p className="text-[10px] text-on-surface-variant">{t("twoFa")}</p>
                   </div>
                   <div className="bg-white border-2 border-deep-navy rounded-xl p-3 text-center">
                     <UserCog className="w-4 h-4 text-deep-navy mx-auto mb-1.5" />
-                    <p className="text-sm font-bold text-deep-navy capitalize">{ROLE_LABEL[selected.role]}</p>
-                    <p className="text-[10px] text-on-surface-variant">Role</p>
+                    <p className="text-sm font-bold text-deep-navy">{t(`role.${selected.role}`)}</p>
+                    <p className="text-[10px] text-on-surface-variant">{t("roleLabel")}</p>
                   </div>
                 </div>
 
                 {/* Actions */}
                 {!isAdminRole(selected.role) && (
                   <div className="pt-2 space-y-2">
-                    <p className="text-label-caps text-on-surface-variant mb-3">Actions</p>
+                    <p className="text-label-caps text-on-surface-variant mb-3">{t("actions")}</p>
                     <button
                       onClick={() => toggleSuspend(selected)}
                       disabled={acting}
@@ -399,9 +379,9 @@ export default function AccountsPage() {
                       {acting ? (
                         <Loader2 className="w-4 h-4 animate-spin" />
                       ) : !selected.isActive ? (
-                        <><CheckCircle2 className="w-4 h-4" /> Activate Account</>
+                        <><CheckCircle2 className="w-4 h-4" /> {t("activate")}</>
                       ) : (
-                        <><Ban className="w-4 h-4" /> Suspend Account</>
+                        <><Ban className="w-4 h-4" /> {t("suspend")}</>
                       )}
                     </button>
                   </div>
@@ -414,15 +394,15 @@ export default function AccountsPage() {
                   <div className="pt-4 border-t-2 border-surface-container space-y-3">
                     <div className="flex items-center gap-2">
                       <Wallet className="w-3.5 h-3.5 text-deep-navy" />
-                      <p className="text-label-caps text-on-surface-variant">Wallet Top-Up</p>
+                      <p className="text-label-caps text-on-surface-variant">{t("topUp.title")}</p>
                     </div>
                     <div className="flex gap-2">
                       <input
                         type="number"
                         min={1}
                         value={topUpAmount}
-                        onChange={(e) => { setTopUpAmount(e.target.value); setTopUpError(""); setTopUpSuccess(""); }}
-                        placeholder="Amount (₫)"
+                        onChange={(e) => { setTopUpAmount(e.target.value); setTopUpError(null); setTopUpSuccess(null); }}
+                        placeholder={t("topUp.placeholder")}
                         className="flex-1 h-10 px-3 border-2 border-outline-variant rounded-xl text-sm bg-white focus:border-primary-container outline-none transition-colors"
                       />
                       <button
@@ -430,11 +410,11 @@ export default function AccountsPage() {
                         disabled={topUpLoading}
                         className="flex items-center justify-center gap-1.5 h-10 px-4 rounded-xl text-sm font-bold border-2 border-deep-navy bg-deep-navy text-white hover:bg-deep-navy/90 transition-all duration-150 disabled:opacity-60 shrink-0"
                       >
-                        {topUpLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <><Plus className="w-4 h-4" /> Add</>}
+                        {topUpLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <><Plus className="w-4 h-4" /> {t("topUp.add")}</>}
                       </button>
                     </div>
-                    {topUpError && <p className="text-xs font-medium text-red-500">{topUpError}</p>}
-                    {topUpSuccess && <p className="text-xs font-medium text-primary">{topUpSuccess}</p>}
+                    {topUpError && <p className="text-xs font-medium text-red-500">{topUpError.message || t(`topUp.${topUpError.kind}`)}</p>}
+                    {topUpSuccess && <p className="text-xs font-medium text-primary">{t("topUp.added", { amount: f.price(topUpSuccess.amount), balance: f.price(topUpSuccess.balance) })}</p>}
                   </div>
                 )}
               </div>
