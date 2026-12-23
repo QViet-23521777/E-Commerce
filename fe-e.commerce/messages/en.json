@@ -1809,7 +1809,7 @@
       "unnamed": "Name unknown",
       "noPlate": "No plate yet",
       "sample": "Sample",
-      "holding": "holding {held}/{capacity} parcels"
+      "holding": "holding {held}/{capacity, plural, one {# parcel} other {# parcels}}"
     },
     "incoming": {
       "title": "Coming to your hub",

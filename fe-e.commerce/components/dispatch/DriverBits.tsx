@@ -101,7 +101,7 @@ export function useLogLine(): (e: LogEntry) => string {
 export function LogList({ entries, showHub = false }: { entries: LogEntry[]; showHub?: boolean }) {
   const t = useTranslations();
   const line = useLogLine();
-  const when = useWhen();
+  const at = useWhen();
   if (entries.length === 0) return <p className="text-sm text-on-surface-variant">{t("dispatch.channel.empty")}</p>;
   return (
     <ul className="space-y-2">
@@ -110,7 +110,7 @@ export function LogList({ entries, showHub = false }: { entries: LogEntry[]; sho
           <span className="text-on-surface">{line(e)}</span>{" "}
           <span className="text-xs text-on-surface-variant whitespace-nowrap">
             {showHub ? `${e.hubName} · ` : ""}
-            {when(e.at)}
+            {at(e.at)}
           </span>
         </li>
       ))}

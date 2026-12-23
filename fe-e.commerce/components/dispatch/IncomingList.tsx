@@ -2,6 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import type { Incoming } from "@/lib/dispatch";
+import { hasValidDate } from "@/lib/analytics";
 import { placeText } from "@/lib/i18nKeys";
 import { useWhen } from "./DriverBits";
 import { CARD } from "./styles";
@@ -35,7 +36,7 @@ export default function IncomingList({ incoming }: { incoming: Incoming[] }) {
                 {t("dispatch.incoming.line", {
                   from: placeText(t, i.from),
                   count: i.count,
-                  eta: i.eta ? t("dispatch.incoming.expected", { time: when(i.eta) }) : t("dispatch.incoming.notLeft"),
+                  eta: i.eta && hasValidDate(i.eta) ? t("dispatch.incoming.expected", { time: when(i.eta) }) : t("dispatch.incoming.notLeft"),
                 })}
               </p>
             </li>

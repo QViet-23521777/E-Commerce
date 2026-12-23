@@ -176,13 +176,18 @@ export default function HubPage() {
   }
 
   const scanLabel = (type: string) => translateOr(t, `tracking.event.${type}`, type);
+  /** A notice as text; the scan label is looked up now, so a language switch changes it too. */
+  const showNotice = (n: Notice) =>
+    "values" in n && n.values && "scan" in n.values
+      ? noticeText(t, { key: n.key, values: { ...n.values, label: scanLabel(String(n.values.scan)) } })
+      : noticeText(t, n);
   const ids = (parcels: HubShipment[]) => parcels.map((s) => s.orderId);
 
   const scanAll = (parcels: HubShipment[], type: ScanType, transport?: { company: string; ref: string }) =>
     run(async () => {
       const r = await inParts(ids(parcels), (part) => scanMany(part, type, transport));
       return {
-        ok: r.done.length ? { key: "hub.scanDone", values: { label: scanLabel(type), done: r.done.length, total: parcels.length } } : null,
+        ok: r.done.length ? { key: "hub.scanDone", values: { scan: type, done: r.done.length, total: parcels.length } } : null,
         failed: r.failed.length ? { failed: r.failed } : null,
       };
     }, ids(parcels));
@@ -284,7 +289,7 @@ export default function HubPage() {
         )}
         {notice && (
           <div role="status" className="mb-4 flex items-center gap-2 text-sm text-emerald-800 border-2 border-emerald-200 bg-emerald-50 rounded-xl px-4 py-3">
-            <CheckCircle2 className="w-4 h-4 shrink-0" /> {noticeText(t, notice)}
+            <CheckCircle2 className="w-4 h-4 shrink-0" /> {showNotice(notice)}
           </div>
         )}
 
