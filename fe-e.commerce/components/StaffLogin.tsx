@@ -46,7 +46,7 @@ export default function StaffLogin({ portal }: { portal: StaffPortal }) {
     try {
       const { tokens } = await apiRequest<{ tokens: { accessToken: string; refreshToken: string } }>(
         `/api/${portal}/login`,
-        { method: "POST", body: { email, password } },
+        { method: "POST", body: { email, password } }, // i18n-ignore HTTP method
       );
       saveTokens(tokens.accessToken, tokens.refreshToken, portal);
       window.location.assign(`/${portal}`);

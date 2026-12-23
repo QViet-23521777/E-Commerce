@@ -42,7 +42,7 @@ export default function Modal({
         ref={box}
         tabIndex={-1}
         role="dialog"
-        aria-modal="true"
+        aria-modal="true" // i18n-ignore ARIA token
         aria-labelledby={titleId}
         className="w-full max-w-lg max-h-full flex flex-col bg-white rounded-xl border-2 border-deep-navy outline-none"
       >

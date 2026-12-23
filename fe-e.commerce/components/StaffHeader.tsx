@@ -47,7 +47,7 @@ export default function StaffHeader({ portal }: { portal: StaffPortal }) {
   async function logout() {
     setLeaving(true);
     // Sign out on this device even when the server cannot be reached.
-    await apiRequest(`/api/${portal}/logout`, { method: "POST", redirectOn401: false }).catch(() => {});
+    await apiRequest(`/api/${portal}/logout`, { method: "POST", redirectOn401: false }).catch(() => {}); // i18n-ignore HTTP method
     clearTokens(portal);
     window.location.assign(`/${portal}/login`);
   }
@@ -56,6 +56,7 @@ export default function StaffHeader({ portal }: { portal: StaffPortal }) {
     <header className="bg-deep-navy">
       <div className="max-w-[1200px] mx-auto px-4 sm:px-10 h-16 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 shrink-0">
+          {/* i18n-ignore store name */}
           <span className="text-xl font-bold tracking-tighter text-white">ShopIn</span>
           <span
             className={`text-[10px] font-bold uppercase tracking-widest border px-2 py-0.5 rounded-full ${PORTAL_ACCENT[portal].badge}`}

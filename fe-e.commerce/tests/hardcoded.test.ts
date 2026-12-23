@@ -6,6 +6,12 @@ import ts from "typescript";
 // Files already moved to the message catalog, relative to fe-e.commerce/.
 // Each one must stay free of hard-coded text.
 const DONE_FILES: string[] = [
+  // Phase 4 Task 4: staff sign-in and frame
+  "components/StaffLogin.tsx",
+  "components/StaffHeader.tsx",
+  "app/hub/layout.tsx",
+  "app/shipper/layout.tsx",
+  "components/dispatch/Modal.tsx",
   // Phase 3 Task 6: admin tracking and staff panel
   "app/admin/(hub)/tracking/page.tsx",
   "components/StaffPanel.tsx",

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
-import OfferPopup from "@/components/dispatch/OfferPopup";
 import { getTranslations } from "next-intl/server";
+import OfferPopup from "@/components/dispatch/OfferPopup";
 import StaffHeader from "@/components/StaffHeader";
 
 export async function generateMetadata(): Promise<Metadata> {
