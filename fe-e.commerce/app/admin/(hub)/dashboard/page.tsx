@@ -197,7 +197,7 @@ export default function AdminDashboardPage() {
               const isLatest = i === signups.length - 1;
               const barH = Math.round((bar.value / maxSignup) * 104);
               return (
-                <div key={`${translateOr(tMonth, bar.month.toLowerCase(), bar.month)}-${i}`} className="flex-1 flex flex-col items-center gap-1.5">
+                <div key={`${bar.month}-${i}`} className="flex-1 flex flex-col items-center gap-1.5">
                   <div className="w-full flex flex-col justify-end" style={{ height: 104 }}>
                     <motion.div
                       initial={{ height: 0 }}
@@ -211,7 +211,7 @@ export default function AdminDashboardPage() {
                     />
                   </div>
                   <span className={`text-[10px] font-medium ${isLatest ? "text-deep-navy font-bold" : "text-on-surface-variant"}`}>
-                    {bar.month}
+                    {translateOr(tMonth, bar.month.toLowerCase(), bar.month)}
                   </span>
                 </div>
               );
