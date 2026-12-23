@@ -23,6 +23,7 @@ import {
   monthlyRevenue,
   revenueSummary,
   ordersToTransactions,
+  hasValidDate,
 } from "@/lib/analytics";
 import { useFormat } from "@/lib/useFormat";
 import { translateOr } from "@/lib/i18nKeys";
@@ -364,7 +365,7 @@ export default function FinancePage() {
                       </div>
                       <div>
                         <p className="text-sm font-medium text-on-surface">{t(`history.type.${tx.type}`, { short: tx.short })}</p>
-                        <p className="text-[10px] text-on-surface-variant">{f.date(tx.date)}</p>
+                        <p className="text-[10px] text-on-surface-variant">{hasValidDate(tx.date) ? f.date(tx.date) : "—"}</p>
                       </div>
                     </div>
                     <div className="text-right shrink-0">

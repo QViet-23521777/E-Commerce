@@ -119,3 +119,8 @@ export function ordersToTransactions(orders: Order[]): DerivedTransaction[] {
     (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
   );
 }
+
+/** True when a transaction date can be formatted ("" and garbage cannot). */
+export function hasValidDate(iso: string): boolean {
+  return !!iso && !isNaN(new Date(iso).getTime());
+}
