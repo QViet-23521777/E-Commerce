@@ -384,7 +384,7 @@ export default function ShipperPage() {
         <div
           className="fixed inset-0 z-[2000] bg-black/40 flex items-center justify-center px-4"
           role="dialog"
-          aria-modal
+          aria-modal="true" // i18n-ignore ARIA token
           aria-labelledby="complete-title"
         >
           <div className="w-full max-w-md bg-white rounded-xl border-2 border-deep-navy p-6">

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { answerOffer, errorNotice, fetchOffer, type OfferView } from "@/lib/dispatch";
-import { noticeText, type Notice } from "@/lib/i18nKeys";
+import { noticeText, placeText, type Notice } from "@/lib/i18nKeys";
 import { useFormat } from "@/lib/useFormat";
 import { clock, remainingMs } from "@/lib/dispatchView";
 import { isLoggedIn } from "@/lib/auth";
@@ -100,7 +100,7 @@ export default function OfferPopup() {
     return () => clearInterval(timer);
   }, [offerId]);
 
-  const route = shown ? `${shown.offer.from} → ${shown.offer.to}` : "";
+  const route = shown ? `${placeText(t, shown.offer.from)} → ${placeText(t, shown.offer.to)}` : "";
   useEffect(() => {
     if (!offerId || document.visibilityState === "visible") return;
     if (!("Notification" in window) || Notification.permission !== "granted") return; // i18n-ignore browser API name
@@ -159,7 +159,7 @@ export default function OfferPopup() {
             ref={box}
             tabIndex={-1}
             role="alertdialog"
-            aria-modal
+            aria-modal="true" // i18n-ignore ARIA token
             aria-labelledby="offer-title"
             aria-describedby="offer-route"
             className="w-full max-w-md bg-white rounded-2xl border-2 border-deep-navy overflow-hidden outline-none"
@@ -174,7 +174,7 @@ export default function OfferPopup() {
             </div>
             <div className="p-5">
               <p id="offer-route" className="text-lg font-bold text-deep-navy">
-                {shown.offer.from} → {shown.offer.to}
+                {route}
               </p>
               <p className="text-sm text-on-surface-variant mt-1">
                 {[
