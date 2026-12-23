@@ -8,7 +8,7 @@ import { useTranslations } from "next-intl";
 import { CallButton } from "@/components/call/CallButton";
 import { useFormat } from "@/lib/useFormat";
 import { useCallPreview } from "@/lib/useCallPreview";
-import { INITIAL_CONVERSATIONS, type Conversation, type Message } from "./demoConversations";
+import type { Conversation, Message } from "./types";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
@@ -17,8 +17,8 @@ export default function ChatPage() {
   const { time } = useFormat();
   const previewText = useCallPreview();
   const [conversations, setConversations] =
-    useState<Conversation[]>(INITIAL_CONVERSATIONS);
-  const [activeId, setActiveId] = useState<number | null>(1);
+    useState<Conversation[]>([]);
+  const [activeId, setActiveId] = useState<number | null>(null);
   const [input, setInput] = useState("");
   const [search, setSearch] = useState("");
   const [mobileView, setMobileView] = useState<"list" | "chat">("list");
@@ -118,6 +118,13 @@ export default function ChatPage() {
 
             {/* List */}
             <div className="flex-1 overflow-y-auto">
+              {filtered.length === 0 && (
+                <p className="px-6 py-10 text-center text-xs text-on-surface-variant leading-relaxed">
+                  {t.rich("emptyList", {
+                    chat: (chunks) => <span className="font-bold text-deep-navy">{chunks}</span>,
+                  })}
+                </p>
+              )}
               {filtered.map((conv) => (
                 <button
                   key={conv.id}

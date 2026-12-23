@@ -7,8 +7,6 @@ import ts from "typescript";
 // Files not scanned, relative to fe-e.commerce/, each with the reason. Every other
 // .ts/.tsx file under app, components and lib must stay free of hard-coded text.
 const EXEMPT: Record<string, string> = {
-  "app/(storefront)/chat/demoConversations.ts":
-    "Sample conversations shown as received: shop names, message bodies and times are data, not interface text.",
   "lib/callPreview.ts":
     "Keeps the stored Vietnamese call summaries byte-for-byte to map them to message keys.",
 };
