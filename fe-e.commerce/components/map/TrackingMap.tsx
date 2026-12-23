@@ -5,6 +5,7 @@ import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useState } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, TileLayer, useMap } from "react-leaflet";
+import MapChrome from "./MapChrome";
 import { currentDot, legPoints, pointAlong, toLatLng, type LatLng } from "@/lib/geo";
 import type { TrackingLeg, TrackingView } from "@/lib/tracking";
 
@@ -172,12 +173,14 @@ export default function TrackingMap({
         center={all[0]}
         zoom={6}
         scrollWheelZoom={false}
+        zoomControl={false}
         className="h-full w-full"
       >
         <TileLayer
           url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
           attribution="© OpenStreetMap contributors" // i18n-ignore OpenStreetMap licence credit, a proper name
         />
+        <MapChrome />
         <Viewport all={all} focus={focus} />
         {drawn.map(({ leg, points }) =>
           points.length >= 2 ? (

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import L from "leaflet";
 import { useTranslations } from "next-intl";
 import { MapContainer, Marker, TileLayer, useMap } from "react-leaflet";
+import MapChrome from "./MapChrome";
 import { LocateFixed, Loader2 } from "lucide-react";
 import { defaultPinCenter, type LatLng } from "@/lib/geo";
 
@@ -122,11 +123,12 @@ export default function PinPicker({
   return (
     <div>
       <div className="isolate relative z-0 h-56 w-full overflow-hidden rounded-lg border-2 border-deep-navy">
-        <MapContainer center={at} zoom={13} scrollWheelZoom={false} className="h-full w-full">
+        <MapContainer center={at} zoom={13} scrollWheelZoom={false} zoomControl={false} className="h-full w-full">
           <TileLayer
             url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
             attribution="© OpenStreetMap contributors" // i18n-ignore license attribution
           />
+          <MapChrome />
           <Recenter at={at} />
           <Marker position={at} icon={PIN_ICON} draggable eventHandlers={handlers} />
         </MapContainer>

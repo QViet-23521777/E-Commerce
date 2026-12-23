@@ -483,7 +483,9 @@
     "geoFailed": "Không lấy được vị trí hiện tại.",
     "useMyLocation": "Dùng vị trí hiện tại",
     "pinned": "Đã ghim: {lat}, {lng}",
-    "dragHint": "Kéo ghim đến vị trí giao hàng."
+    "dragHint": "Kéo ghim đến vị trí giao hàng.",
+    "zoomIn": "Phóng to",
+    "zoomOut": "Thu nhỏ"
   },
   "orders": {
     "accountLabel": "Tài khoản người mua",

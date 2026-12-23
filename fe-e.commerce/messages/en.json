@@ -483,7 +483,9 @@
     "geoFailed": "Couldn't get your current location.",
     "useMyLocation": "Use my current location",
     "pinned": "Pinned: {lat}, {lng}",
-    "dragHint": "Drag the pin to the delivery location."
+    "dragHint": "Drag the pin to the delivery location.",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out"
   },
   "orders": {
     "accountLabel": "Buyer account",

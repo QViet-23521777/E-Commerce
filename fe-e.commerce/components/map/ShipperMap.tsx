@@ -5,6 +5,7 @@ import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
+import MapChrome from "./MapChrome";
 import { toLatLng, HCM_CENTER, type LatLng } from "@/lib/geo";
 import type { ShipperJob } from "@/lib/tracking";
 
@@ -63,11 +64,13 @@ export default function ShipperMap({
       zoom={12}
       className="h-full w-full rounded-xl"
       scrollWheelZoom
+      zoomControl={false}
     >
       <TileLayer
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
         attribution="© OpenStreetMap contributors" // i18n-ignore OpenStreetMap licence credit, a proper name
       />
+      <MapChrome />
       <Fit points={fitPoints} />
       {stops.map((s) => (
         <Marker key={s.job.orderId} position={s.at} icon={numberIcon(s.n, s.job.orderId === activeId)}>
