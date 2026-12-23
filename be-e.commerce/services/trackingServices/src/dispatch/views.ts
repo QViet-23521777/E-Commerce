@@ -20,8 +20,8 @@ import { DriverRow, driverLocations, heldLegs } from "./drivers";
 import type { LogType } from "./log";
 import { DriverKind, DriverState, LegKind, driverState } from "./rules";
 
-const SELLER = "Người bán";
-const BUYER = "Người nhận";
+const SELLER = "Người bán"; // i18n-ignore: data, the FE translates it
+const BUYER = "Người nhận"; // i18n-ignore: data, the FE translates it
 const LOG_ROWS = 100;
 const LEG_ROWS = 200;
 

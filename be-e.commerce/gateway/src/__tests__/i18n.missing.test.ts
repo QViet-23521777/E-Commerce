@@ -9,6 +9,7 @@ test("extractMessages picks literals after message:, new Error( and new XError("
     "Lỗi khi lấy giỏ hàng",
     "Invalid cart item",
     "Bad",
+    "Hi {n}",
   ]);
 });
 
@@ -45,5 +46,48 @@ test("extractMessages picks literals passed to err(status, ...) and fail(c, stat
     'return err(409, ENDED);',
     'return err(400, `Plain ${x}`);',
   ].join("\n");
-  assert.deepEqual(extractMessages(source), ["Call not found", "Bạn cần đăng nhập"]);
+  assert.deepEqual(extractMessages(source), ["Call not found", "Bạn cần đăng nhập", "Plain {x}"]);
+});
+
+test("extractMessages picks ScanError, pass() and uppercase constants", () => {
+  const source = [
+    'throw new ScanError(400, "Thiếu mã kho");',
+    'const NOT_FOUND = "Không tìm thấy yêu cầu";',
+    'const local = "không phải hằng";',
+  ].join("\n");
+  assert.deepEqual(extractMessages(source), ["Thiếu mã kho", "Không tìm thấy yêu cầu"]);
+});
+
+test("extractMessages normalises template placeholders to the name after the last dot", () => {
+  const source = [
+    "throw new ScanError(400, `Hãy chọn từ 1 đến ${MAX_PARCELS} kiện`);",
+    "throw new ScanError(400, `Đơn ${p.orderId} không chờ giao ở kho của bạn`);",
+    "throw new ScanError(400, `Còn ${held.length} kiện`);",
+  ].join("\n");
+  assert.deepEqual(extractMessages(source), [
+    "Hãy chọn từ 1 đến {MAX_PARCELS} kiện",
+    "Đơn {orderId} không chờ giao ở kho của bạn",
+    "Còn {length} kiện",
+  ]);
+});
+
+test("extractMessages reads every literal of a multi-line ?: inside an Error call", () => {
+  const source = 'throw new ScanError(\n  409,\n  cond\n    ? "Câu A"\n    : "Câu B",\n);\nx("Ngoài");';
+  assert.deepEqual(extractMessages(source), ["Câu A", "Câu B"]);
+});
+
+test("extractMessages skips console logs, comment lines and i18n-ignore", () => {
+  const source = [
+    "console.error(`[tracking] lỗi ${x}`);",
+    '// throw new Error("in a comment");',
+    ' * message: "in a doc comment"',
+    'throw new ScanError(400, "Thật"); // i18n-ignore: data',
+  ].join("\n");
+  assert.deepEqual(extractMessages(source), []);
+});
+
+test("extractMessages picks the literal passed to pass(...)", () => {
+  assert.deepEqual(extractMessages('return pass("Bạn không chở được chặng này");'), [
+    "Bạn không chở được chặng này",
+  ]);
 });

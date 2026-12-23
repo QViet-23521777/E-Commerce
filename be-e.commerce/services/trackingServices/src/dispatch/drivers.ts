@@ -172,7 +172,7 @@ export const setDuty = (userId: string, on: boolean): Promise<DriverRow> =>
 
 const clean = (v: unknown, max: number, label: string, upper = false): string => {
   const text = typeof v === "string" ? v.trim() : "";
-  if (!text || text.length > max || text.includes("\0")) throw new ScanError(400, `${label} cần từ 1 đến ${max} ký tự`);
+  if (!text || text.length > max || text.includes("\0")) throw new ScanError(400, `${label} cần từ 1 đến ${max} ký tự`); // i18n-ignore: label-joining template, Task 2 adds the concrete sentences
   return upper ? text.toUpperCase() : text;
 };
 

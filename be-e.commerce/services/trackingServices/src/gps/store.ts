@@ -86,7 +86,7 @@ export class MemoryGpsStore implements GpsStore {
   failing = false;
 
   private check() {
-    if (this.failing) throw new Error("memory gps store is failing");
+    if (this.failing) throw new Error("memory gps store is failing"); // i18n-ignore: internal, test-only store
   }
 
   async getLast(orderId: string) {

@@ -126,7 +126,7 @@ const run = async (orderId: string, speed: number, sleep: Sleep): Promise<void> 
       orderId,
       type: step.type,
       actor: { id: "system", role: "system", hubId: null },
-      note: "Mô phỏng",
+      note: "Mô phỏng", // i18n-ignore: data, the FE translates it
     });
     if (step.type === "delivered") return;
   }

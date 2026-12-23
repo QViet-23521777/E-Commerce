@@ -14,7 +14,7 @@ const LAST_MILE_MIN = 180;
 
 export const planRoute = (pickup: HubRef, delivery: HubRef, edges: Edge[]): PlannedLeg[] => {
   const path = shortestPath(edges, pickup.id, delivery.id);
-  if (!path) throw new Error("NO_ROUTE");
+  if (!path) throw new Error("NO_ROUTE"); // i18n-ignore: internal code, caught by the consumer
   const legs: Omit<PlannedLeg, "seq">[] = [
     { fromHubId: null, toHubId: pickup.id, mode: "road", plannedMin: SHOP_TO_PICKUP_MIN },
     ...path.map((e) => ({

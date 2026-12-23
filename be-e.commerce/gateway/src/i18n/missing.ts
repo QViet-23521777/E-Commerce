@@ -3,19 +3,101 @@ import path from "node:path";
 import { createTranslator } from "./translate";
 import { CATALOG } from "./catalog";
 
-const LITERAL =
-  /(?:\bmessage:\s*|\bnew\s+\w*Error\(\s*|\b(?:err|fail)\(\s*(?:\w+,\s*)?\d+,\s*)(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\$]|\\.|\$(?!\{))*)`)/g;
+// Single-literal sites: the sentence is the literal right after the prefix.
+const SINGLE =
+  /(?:\bmessage:\s*|\bpass\(\s*|\b(?:err|fail)\(\s*(?:\w+,\s*)?\d+,\s*|\bconst\s+[A-Z][A-Z0-9_]*(?:\s*:\s*string)?\s*=\s*)(?=["'`])/g;
+// Error constructors: every literal up to the matching ")" counts (covers ?: chains).
+const ERROR_CALL = /\bnew\s+\w*Error\(/g;
+
+interface Literal {
+  text: string;
+  end: number;
+}
+
+/** `${held.length}` becomes `{length}`: the part after the last dot. */
+function placeholderName(expr: string): string {
+  const tail = expr.trim().split(".").pop() ?? "";
+  return /^[A-Za-z_$][\w$]*/.exec(tail)?.[0] ?? "value";
+}
+
+/** Reads the string literal starting at source[at]; template `${}` become `{name}`. */
+function readLiteral(source: string, at: number): Literal | null {
+  const quote = source[at];
+  if (quote !== '"' && quote !== "'" && quote !== "`") return null;
+  let text = "";
+  let i = at + 1;
+  while (i < source.length) {
+    const ch = source[i];
+    if (ch === "\\") {
+      text += source[i + 1] ?? "";
+      i += 2;
+      continue;
+    }
+    if (ch === quote) return { text, end: i + 1 };
+    if (quote !== "`" && ch === "\n") return null;
+    if (quote === "`" && ch === "$" && source[i + 1] === "{") {
+      let depth = 1;
+      let j = i + 2;
+      while (j < source.length && depth > 0) {
+        if (source[j] === "{") depth++;
+        else if (source[j] === "}") depth--;
+        j++;
+      }
+      text += `{${placeholderName(source.slice(i + 2, j - 1))}}`;
+      i = j;
+      continue;
+    }
+    text += ch;
+    i++;
+  }
+  return null;
+}
+
+function lineAt(source: string, index: number): string {
+  const start = source.lastIndexOf("\n", index - 1) + 1;
+  const end = source.indexOf("\n", index);
+  return source.slice(start, end === -1 ? undefined : end);
+}
+
+function isSkipped(line: string): boolean {
+  const t = line.trim();
+  return t.startsWith("//") || t.startsWith("*") || t.startsWith("/*") || line.includes("// i18n-ignore");
+}
 
 export function extractMessages(source: string): string[] {
-  const out: string[] = [];
-  for (const m of source.matchAll(LITERAL)) {
-    const lineStart = source.lastIndexOf("\n", (m.index ?? 0) - 1) + 1;
-    const lineEnd = source.indexOf("\n", m.index ?? 0);
-    if (source.slice(lineStart, lineEnd === -1 ? undefined : lineEnd).includes("// i18n-ignore")) continue;
-    const text = m[1] ?? m[2] ?? m[3] ?? "";
-    if (text) out.push(text);
+  const found = new Map<number, string>();
+  const add = (index: number, text: string) => {
+    if (text && !isSkipped(lineAt(source, index))) found.set(index, text);
+  };
+
+  for (const m of source.matchAll(SINGLE)) {
+    const at = (m.index ?? 0) + m[0].length;
+    const lit = readLiteral(source, at);
+    if (lit) add(at, lit.text);
   }
-  return out;
+
+  for (const m of source.matchAll(ERROR_CALL)) {
+    let i = (m.index ?? 0) + m[0].length;
+    let depth = 1;
+    while (i < source.length && depth > 0) {
+      const ch = source[i];
+      if (ch === '"' || ch === "'" || ch === "`") {
+        const lit = readLiteral(source, i);
+        if (!lit) {
+          i++;
+          continue;
+        }
+        add(i, lit.text);
+        i = lit.end;
+        continue;
+      }
+      if (ch === "(") depth++;
+      else if (ch === ")") depth--;
+      i++;
+    }
+  }
+
+  return [...found.entries()].sort((a, b) => a[0] - b[0]).map(([, text]) => text);
 }
 
 export function findMissing(

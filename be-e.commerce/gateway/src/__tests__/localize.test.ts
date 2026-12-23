@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import zlib from "node:zlib";
+import { Hono } from "hono";
 
 process.env.JWT_SECRET = "test_secret";
 process.env.INTERNAL_SECRET = "internal_secret";
@@ -110,4 +111,50 @@ test("CORS preflight allows Accept-Language", async () => {
     { method: "OPTIONS" },
   );
   assert.match(res.headers.get("access-control-allow-headers") ?? "", /Accept-Language/i);
+});
+
+const fakeCatalog = [
+  { key: "assignment.notFound", vi: "Không tìm thấy lượt giao việc", en: "Delivery assignment not found" },
+  { key: "validation.name", vi: "Tên là bắt buộc", en: "Name is required" },
+];
+
+async function viaLocalize(body: unknown, lang: string) {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { localize } = require("../middleware/localize") as typeof import("../middleware/localize");
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { createTranslator } = require("../i18n/translate") as typeof import("../i18n/translate");
+  const app = new Hono();
+  app.use("*", localize(createTranslator(fakeCatalog)));
+  app.get("/x", (c) => c.json(body as any));
+  const res = await app.request("/x", { headers: { "accept-language": lang } });
+  return (await res.json()) as any;
+}
+
+test("translates message and adds code on each data.failed item", async () => {
+  const src = () => ({
+    success: true,
+    data: { done: ["a"], failed: [{ orderId: "b", message: "Không tìm thấy lượt giao việc" }] },
+  });
+  const en = await viaLocalize(src(), "en");
+  assert.equal(en.data.failed[0].message, "Delivery assignment not found");
+  assert.equal(en.data.failed[0].code, "assignment.notFound");
+  assert.deepEqual(en.data.done, ["a"]);
+  const vi = await viaLocalize(src(), "vi");
+  assert.equal(vi.data.failed[0].message, "Không tìm thấy lượt giao việc");
+});
+
+test("translates each string of errors[] and adds no code", async () => {
+  const src = () => ({ success: false, message: "Validation failed", errors: ["Tên là bắt buộc", 7] });
+  const en = await viaLocalize(src(), "en");
+  assert.deepEqual(en.errors, ["Name is required", 7]);
+  assert.ok(!("code" in en));
+  const vi = await viaLocalize({ success: false, errors: ["Name is required"] }, "vi");
+  assert.deepEqual(vi.errors, ["Tên là bắt buộc"]);
+});
+
+test("leaves non-string failed items and a non-array failed untouched", async () => {
+  const a = { data: { failed: [1, null, { message: 5 }] } };
+  assert.deepEqual(await viaLocalize(a, "en"), a);
+  const b = { data: { failed: "x" }, errors: "y" };
+  assert.deepEqual(await viaLocalize(b, "en"), b);
 });

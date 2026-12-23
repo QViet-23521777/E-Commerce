@@ -112,8 +112,8 @@ type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type LegRow = typeof shipmentLegs.$inferSelect;
 type ShipmentRow = typeof shipments.$inferSelect;
 
-const SELLER = "Người bán";
-const RECIPIENT = "Người nhận";
+const SELLER = "Người bán"; // i18n-ignore: data, the FE translates it
+const RECIPIENT = "Người nhận"; // i18n-ignore: data, the FE translates it
 
 const toHubRef = (h: typeof hubs.$inferSelect): HubRef => ({
   id: h.id,
