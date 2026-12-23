@@ -5,7 +5,7 @@ import type { Order } from "./orders";
 // order's items to the seller's own lines and adds `sellerSubtotal`, so revenue
 // is simply the sum of that across paid orders. Amounts are integer VND.
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]; // i18n-ignore fallback only; pages translate by monthIndex
 
 /** Per-order revenue contribution for this seller. */
 const orderRevenue = (o: Order): number =>
@@ -81,7 +81,7 @@ export type TransactionType = "payout" | "refund";
 export interface DerivedTransaction {
   id: string;
   type: TransactionType;
-  label: string;
+  short: string; // "#12345678", shown inside the translated label
   amount: number; // positive = inflow, negative = outflow
   date: string;
   status: "completed" | "pending";
@@ -98,7 +98,7 @@ export function ordersToTransactions(orders: Order[]): DerivedTransaction[] {
         txns.push({
           id: `${o.orderId}-refund`,
           type: "refund",
-          label: `Refund issued · ${short}`,
+          short,
           amount: -orderRevenue(o),
           date: o.cancelledAt || o.refundedAt || o.createdAt || "",
           status: "completed",
@@ -109,7 +109,7 @@ export function ordersToTransactions(orders: Order[]): DerivedTransaction[] {
     txns.push({
       id: `${o.orderId}-payout`,
       type: "payout",
-      label: `Order payout · ${short}`,
+      short,
       amount: orderRevenue(o),
       date: o.paidAt || o.createdAt || "",
       status: o.fulfillmentStatus === "delivered" ? "completed" : "pending",
@@ -118,12 +118,4 @@ export function ordersToTransactions(orders: Order[]): DerivedTransaction[] {
   return txns.sort(
     (a, b) => new Date(b.date).getTime() - new Date(a.date).getTime(),
   );
-}
-
-/** Short human date for the transaction feed. */
-export function shortDate(iso: string): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }

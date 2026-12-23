@@ -24,7 +24,9 @@
     "qty": "SL {qty}",
     "wallet": "Ví",
     "momo": "MoMo",
-    "cancel": "Hủy"
+    "cancel": "Hủy",
+    "saved": "Đã lưu",
+    "edit": "Sửa"
   },
   "meta": {
     "title": "ShopIn - Nordic Frost",
@@ -1149,6 +1151,138 @@
         "startRequired": "Cần chọn ngày bắt đầu.",
         "codeInUse": "Mã này đã được dùng.",
         "saveFailed": "Không lưu được voucher."
+      }
+    },
+    "finance": {
+      "eyebrow": "Phân tích",
+      "title": "Tài chính và phân tích",
+      "cards": {
+        "totalRevenue": "Tổng doanh thu",
+        "allPaid": "Tất cả đơn đã thanh toán",
+        "thisMonth": "Tháng này",
+        "vsLastMonth": "{pct} so với tháng trước",
+        "pendingClearance": "Chờ đối soát",
+        "notDelivered": "Chưa giao hàng",
+        "walletBalance": "Số dư ví",
+        "availableToWithdraw": "Có thể rút"
+      },
+      "chart": {
+        "trend": "Xu hướng doanh thu",
+        "sixMonth": "Tổng quan 6 tháng",
+        "paidOrders": "Đơn đã thanh toán",
+        "thisMonth": "Tháng này",
+        "lastMonth": "Tháng trước"
+      },
+      "wallet": {
+        "title": "Ví người bán",
+        "subtitle": "Số dư ShopIn",
+        "available": "Số dư khả dụng",
+        "ready": "Sẵn sàng để rút",
+        "pending": "Chờ đối soát",
+        "total": "Tổng doanh thu",
+        "withdraw": "Rút tiền"
+      },
+      "bank": {
+        "title": "Tài khoản ngân hàng",
+        "subtitle": "Nơi nhận tiền",
+        "empty": "Chưa có tài khoản ngân hàng. Bấm Sửa để thêm.",
+        "bankName": "Tên ngân hàng",
+        "bankNamePlaceholder": "VD: Vietcombank",
+        "accountNo": "Số tài khoản",
+        "accountNoPlaceholder": "VD: 1234 56 78901",
+        "save": "Lưu tài khoản"
+      },
+      "history": {
+        "title": "Lịch sử giao dịch",
+        "loading": "Đang tải…",
+        "empty": "Chưa có giao dịch nào.",
+        "type": {
+          "payout": "Thanh toán đơn hàng · {short}",
+          "refund": "Hoàn tiền · {short}"
+        },
+        "status": {
+          "completed": "Hoàn tất",
+          "pending": "Đang chờ"
+        }
+      },
+      "modal": {
+        "availableLabel": "Khả dụng:",
+        "amount": "Số tiền (VND)",
+        "debited": "Trừ ngay khỏi ví của bạn.",
+        "debitedToBank": "Trừ ngay khỏi ví của bạn · chuyển tới {bank} ···· {last4}.",
+        "complete": "Rút tiền xong",
+        "processing": "Đang xử lý…",
+        "confirm": "Xác nhận rút tiền"
+      },
+      "errors": {
+        "insufficient": "Số dư không đủ.",
+        "withdrawFailed": "Rút tiền thất bại."
+      }
+    },
+    "profile": {
+      "tabs": {
+        "info": "Thông tin cửa hàng",
+        "shipping": "Liên hệ và giao hàng",
+        "policies": "Chính sách",
+        "security": "Bảo mật"
+      },
+      "saving": "Đang lưu…",
+      "saveChanges": "Lưu thay đổi",
+      "saveFailed": "Không thể lưu thay đổi.",
+      "eyebrow": "Cài đặt",
+      "title": "Hồ sơ shop",
+      "subtitle": "Quản lý nhận diện và cài đặt cửa hàng",
+      "changeBanner": "Đổi ảnh bìa",
+      "yourShop": "Shop của bạn",
+      "rating": "{rating} ({count} đánh giá)",
+      "verified": "Người bán đã xác minh",
+      "fields": {
+        "storeName": "Tên cửa hàng",
+        "storeNamePlaceholder": "Tên shop của bạn",
+        "tagline": "Khẩu hiệu",
+        "taglinePlaceholder": "Mô tả ngắn về shop",
+        "taglineHint": "Hiện dưới tên cửa hàng. Tối đa 80 ký tự.",
+        "description": "Mô tả cửa hàng",
+        "descriptionPlaceholder": "Giới thiệu cửa hàng với người mua…",
+        "category": "Danh mục chính",
+        "website": "Website cửa hàng",
+        "websitePlaceholder": "https://yourshop.com",
+        "email": "Email kinh doanh (chỉ đọc)",
+        "phone": "Số điện thoại",
+        "address": "Địa chỉ",
+        "city": "Thành phố",
+        "country": "Quốc gia"
+      },
+      "categories": {
+        "homeLiving": "Nhà cửa và đời sống",
+        "fashion": "Thời trang",
+        "electronics": "Điện tử",
+        "foodBeverage": "Đồ ăn và thức uống",
+        "sports": "Thể thao và ngoài trời",
+        "beauty": "Làm đẹp",
+        "artCrafts": "Nghệ thuật và thủ công"
+      },
+      "countries": {
+        "norway": "Na Uy",
+        "sweden": "Thụy Điển",
+        "denmark": "Đan Mạch",
+        "finland": "Phần Lan",
+        "iceland": "Iceland"
+      },
+      "shippingSettings": "Cài đặt giao hàng",
+      "processingTime": "Thời gian xử lý",
+      "processing": {
+        "sameDay": "Trong ngày",
+        "range": "{range} ngày làm việc"
+      },
+      "freeShipping": "Ngưỡng miễn phí vận chuyển (₫)",
+      "freeShippingHint": "Đơn trên mức này được miễn phí vận chuyển. Đặt 0 để luôn tính phí.",
+      "policies": {
+        "returnPolicy": "Chính sách đổi trả và hoàn tiền",
+        "returnHint": "Chính sách này hiện trên trang shop và khi thanh toán.",
+        "privacy": "Ghi chú quyền riêng tư cho khách hàng",
+        "noteTitle": "Lưu ý",
+        "agreement": "ShopIn yêu cầu người bán duy trì chính sách phù hợp với <link>Thỏa thuận người bán</link>. Chính sách sai lệch hoặc thiếu có thể dẫn đến đình chỉ tài khoản."
       }
     }
   }

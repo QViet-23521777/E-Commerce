@@ -24,7 +24,9 @@
     "qty": "Qty {qty}",
     "wallet": "Wallet",
     "momo": "MoMo",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "saved": "Saved",
+    "edit": "Edit"
   },
   "meta": {
     "title": "ShopIn - Nordic Frost",
@@ -1149,6 +1151,138 @@
         "startRequired": "A start date is required.",
         "codeInUse": "That code is already in use.",
         "saveFailed": "Couldn't save the voucher."
+      }
+    },
+    "finance": {
+      "eyebrow": "Analytics",
+      "title": "Finance & analytics",
+      "cards": {
+        "totalRevenue": "Total revenue",
+        "allPaid": "All paid orders",
+        "thisMonth": "This month",
+        "vsLastMonth": "{pct} vs last month",
+        "pendingClearance": "Pending clearance",
+        "notDelivered": "Not yet delivered",
+        "walletBalance": "Wallet balance",
+        "availableToWithdraw": "Available to withdraw"
+      },
+      "chart": {
+        "trend": "Revenue trend",
+        "sixMonth": "6-month overview",
+        "paidOrders": "Paid orders",
+        "thisMonth": "This month",
+        "lastMonth": "Last month"
+      },
+      "wallet": {
+        "title": "Seller wallet",
+        "subtitle": "ShopIn balance",
+        "available": "Available balance",
+        "ready": "Ready to withdraw",
+        "pending": "Pending clearance",
+        "total": "Total revenue",
+        "withdraw": "Withdraw funds"
+      },
+      "bank": {
+        "title": "Bank account",
+        "subtitle": "Payout destination",
+        "empty": "No bank account on file. Click Edit to add one.",
+        "bankName": "Bank name",
+        "bankNamePlaceholder": "e.g. Vietcombank",
+        "accountNo": "Account number",
+        "accountNoPlaceholder": "e.g. 1234 56 78901",
+        "save": "Save account"
+      },
+      "history": {
+        "title": "Transaction history",
+        "loading": "Loading…",
+        "empty": "No transactions yet.",
+        "type": {
+          "payout": "Order payout · {short}",
+          "refund": "Refund issued · {short}"
+        },
+        "status": {
+          "completed": "Completed",
+          "pending": "Pending"
+        }
+      },
+      "modal": {
+        "availableLabel": "Available:",
+        "amount": "Amount (VND)",
+        "debited": "Debited from your wallet immediately.",
+        "debitedToBank": "Debited from your wallet immediately · payout to {bank} ···· {last4}.",
+        "complete": "Withdrawal complete",
+        "processing": "Processing…",
+        "confirm": "Confirm withdrawal"
+      },
+      "errors": {
+        "insufficient": "Insufficient balance.",
+        "withdrawFailed": "Withdrawal failed."
+      }
+    },
+    "profile": {
+      "tabs": {
+        "info": "Store info",
+        "shipping": "Contact & shipping",
+        "policies": "Policies",
+        "security": "Security"
+      },
+      "saving": "Saving…",
+      "saveChanges": "Save changes",
+      "saveFailed": "Couldn't save changes.",
+      "eyebrow": "Settings",
+      "title": "Shop profile",
+      "subtitle": "Manage your store identity and settings",
+      "changeBanner": "Change banner",
+      "yourShop": "Your shop",
+      "rating": "{rating} ({count, plural, one {# review} other {# reviews}})",
+      "verified": "Verified seller",
+      "fields": {
+        "storeName": "Store name",
+        "storeNamePlaceholder": "Your shop name",
+        "tagline": "Tagline",
+        "taglinePlaceholder": "A short description of your shop",
+        "taglineHint": "Appears below your store name. Max 80 characters.",
+        "description": "Store description",
+        "descriptionPlaceholder": "Tell shoppers about your store…",
+        "category": "Primary category",
+        "website": "Store website",
+        "websitePlaceholder": "https://yourshop.com",
+        "email": "Business email (read-only)",
+        "phone": "Phone number",
+        "address": "Street address",
+        "city": "City",
+        "country": "Country"
+      },
+      "categories": {
+        "homeLiving": "Home & living",
+        "fashion": "Fashion",
+        "electronics": "Electronics",
+        "foodBeverage": "Food & beverage",
+        "sports": "Sports & outdoors",
+        "beauty": "Beauty",
+        "artCrafts": "Art & crafts"
+      },
+      "countries": {
+        "norway": "Norway",
+        "sweden": "Sweden",
+        "denmark": "Denmark",
+        "finland": "Finland",
+        "iceland": "Iceland"
+      },
+      "shippingSettings": "Shipping settings",
+      "processingTime": "Processing time",
+      "processing": {
+        "sameDay": "Same day",
+        "range": "{range} business days"
+      },
+      "freeShipping": "Free shipping threshold (₫)",
+      "freeShippingHint": "Orders above this amount ship free. Set 0 to always charge.",
+      "policies": {
+        "returnPolicy": "Return & refund policy",
+        "returnHint": "This policy is displayed on your shop page and during checkout.",
+        "privacy": "Privacy note for customers",
+        "noteTitle": "Note",
+        "agreement": "ShopIn requires sellers to maintain policies compliant with our <link>Seller Agreement</link>. Misleading or missing policies may result in account suspension."
       }
     }
   }

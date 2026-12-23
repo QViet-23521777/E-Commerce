@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { motion } from "motion/react";
+import { useTranslations } from "next-intl";
 import {
   Store,
   Camera,
@@ -26,12 +27,17 @@ const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
 type TabId = "info" | "shipping" | "policies" | "security";
 
-const TABS: { id: TabId; label: string; icon: React.ElementType }[] = [
-  { id: "info", label: "Store Info", icon: Store },
-  { id: "shipping", label: "Contact & Shipping", icon: MapPin },
-  { id: "policies", label: "Policies", icon: FileText },
-  { id: "security", label: "Security", icon: ShieldCheck },
+const TABS: { id: TabId; icon: React.ElementType }[] = [
+  { id: "info", icon: Store },
+  { id: "shipping", icon: MapPin },
+  { id: "policies", icon: FileText },
+  { id: "security", icon: ShieldCheck },
 ];
+
+// Internal values; labels come from shop.profile.categories / countries / processing.
+const CATEGORIES = ["homeLiving", "fashion", "electronics", "foodBeverage", "sports", "beauty", "artCrafts"] as const;
+const COUNTRIES = ["norway", "sweden", "denmark", "finland", "iceland"] as const;
+const PROCESSING_TIMES = ["sameDay", "1-2", "2-3", "3-5"] as const;
 
 function SaveButton({
   onClick,
@@ -42,6 +48,8 @@ function SaveButton({
   saved: boolean;
   saving?: boolean;
 }) {
+  const t = useTranslations("shop.profile");
+  const tCommon = useTranslations("common");
   return (
     <motion.button
       onClick={onClick}
@@ -53,17 +61,17 @@ function SaveButton({
       {saved ? (
         <>
           <Check className="w-4 h-4 text-primary-container" />
-          <span className="text-primary-container">Saved</span>
+          <span className="text-primary-container">{tCommon("saved")}</span>
         </>
       ) : saving ? (
         <>
           <Loader2 className="w-4 h-4 text-deep-navy animate-spin" />
-          <span className="text-deep-navy">Saving…</span>
+          <span className="text-deep-navy">{t("saving")}</span>
         </>
       ) : (
         <>
           <Save className="w-4 h-4 text-deep-navy" />
-          <span className="text-deep-navy">Save Changes</span>
+          <span className="text-deep-navy">{t("saveChanges")}</span>
         </>
       )}
     </motion.button>
@@ -101,20 +109,21 @@ function Input({
 }
 
 export default function ShopProfilePage() {
+  const t = useTranslations("shop.profile");
   const [activeTab, setActiveTab] = useState<TabId>("info");
   const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState("");
+  const [saveError, setSaveError] = useState<{ message?: string } | null>(null);
   const [userId, setUserId] = useState("");
 
   // Store info state — storeName is the seller's account name (persisted).
   const [storeName, setStoreName] = useState("");
-  const [tagline, setTagline] = useState("Scandinavian design for modern living");
+  const [tagline, setTagline] = useState("Scandinavian design for modern living"); // i18n-ignore sample shop content, editable and never saved
   const [description, setDescription] = useState(
-    "We curate premium Scandinavian homeware and lifestyle products, bringing the essence of Nordic design to your home. Every piece in our collection is selected for its craftsmanship, sustainability, and timeless aesthetic."
+    "We curate premium Scandinavian homeware and lifestyle products, bringing the essence of Nordic design to your home. Every piece in our collection is selected for its craftsmanship, sustainability, and timeless aesthetic." // i18n-ignore sample shop content, editable and never saved
   );
-  const [category, setCategory] = useState("Home & Living");
+  const [category, setCategory] = useState<(typeof CATEGORIES)[number]>("homeLiving");
   const [website, setWebsite] = useState("");
 
   // Contact & shipping state — phone + address are persisted to the seller profile.
@@ -122,16 +131,16 @@ export default function ShopProfilePage() {
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [city, setCity] = useState("");
-  const [country, setCountry] = useState("Norway");
-  const [processingTime, setProcessingTime] = useState("1-2");
-  const [freeShipping, setFreeShipping] = useState("150");
+  const [country, setCountry] = useState<(typeof COUNTRIES)[number]>("norway");
+  const [processingTime, setProcessingTime] = useState<(typeof PROCESSING_TIMES)[number]>("1-2");
+  const [freeShipping, setFreeShipping] = useState("500000");
 
   // Policies state — display-only (no backend storage).
   const [returnPolicy, setReturnPolicy] = useState(
-    "We accept returns within 30 days of delivery. Items must be unused, in their original packaging. Contact us to initiate a return. Refunds are processed within 5-7 business days."
+    "We accept returns within 30 days of delivery. Items must be unused, in their original packaging. Contact us to initiate a return. Refunds are processed within 5-7 business days." // i18n-ignore sample shop content, editable and never saved
   );
   const [privacyNote, setPrivacyNote] = useState(
-    "We collect only the information necessary to process your order and improve our services. Your personal data is never sold to third parties."
+    "We collect only the information necessary to process your order and improve our services. Your personal data is never sold to third parties." // i18n-ignore sample shop content, editable and never saved
   );
 
   useEffect(() => {
@@ -161,7 +170,7 @@ export default function ShopProfilePage() {
   async function handleSave() {
     if (!userId) return;
     setSaving(true);
-    setSaveError("");
+    setSaveError(null);
     try {
       await Promise.all([
         updateMyProfile({ name: storeName.trim() }),
@@ -170,7 +179,7 @@ export default function ShopProfilePage() {
       setSaved(true);
       setTimeout(() => setSaved(false), 2500);
     } catch (err: unknown) {
-      setSaveError((err as { message?: string })?.message ?? "Couldn't save changes.");
+      setSaveError({ message: (err as { message?: string })?.message });
     } finally {
       setSaving(false);
     }
@@ -191,18 +200,18 @@ export default function ShopProfilePage() {
         <div>
           <div className="flex items-center gap-2 mb-1">
             <div className="h-px w-5 bg-primary-container" />
-            <p className="text-label-caps text-primary">Settings</p>
+            <p className="text-label-caps text-primary">{t("eyebrow")}</p>
           </div>
           <h1 className="text-2xl font-bold text-deep-navy tracking-tight">
-            Shop Profile
+            {t("title")}
           </h1>
           <p className="text-sm text-on-surface-variant mt-0.5">
-            Manage your store identity and settings
+            {t("subtitle")}
           </p>
         </div>
         <div className="flex flex-col items-end gap-1">
           <SaveButton onClick={handleSave} saved={saved} saving={saving} />
-          {saveError && <p className="text-xs font-medium text-error">{saveError}</p>}
+          {saveError && <p className="text-xs font-medium text-error">{saveError.message || t("saveFailed")}</p>}
         </div>
       </div>
 
@@ -217,7 +226,7 @@ export default function ShopProfilePage() {
         <div className="h-28 bg-gradient-to-r from-deep-navy via-deep-navy/80 to-primary/30 relative">
           <button className="absolute inset-0 flex items-center justify-center gap-2 text-white/60 hover:text-white transition-colors text-sm font-medium">
             <Camera className="w-4 h-4" />
-            Change Banner
+            {t("changeBanner")}
           </button>
         </div>
 
@@ -233,19 +242,19 @@ export default function ShopProfilePage() {
               </button>
             </div>
             <div className="pb-1">
-              <p className="font-bold text-deep-navy capitalize">{storeName || "Your shop"}</p>
+              <p className="font-bold text-deep-navy capitalize">{storeName || t("yourShop")}</p>
               <div className="flex items-center gap-2 mt-0.5">
                 <div className="flex items-center gap-1">
                   <Star className="w-3 h-3 text-primary fill-primary" />
                   <span className="text-xs font-medium text-on-surface-variant">
-                    4.9 (128 reviews)
+                    {t("rating", { rating: "4.9", count: 128 })}
                   </span>
                 </div>
                 <span className="text-outline-variant">·</span>
                 <div className="flex items-center gap-1">
                   <ShieldCheck className="w-3 h-3 text-primary" />
                   <span className="text-xs text-primary font-semibold">
-                    Verified Seller
+                    {t("verified")}
                   </span>
                 </div>
               </div>
@@ -275,7 +284,7 @@ export default function ShopProfilePage() {
               }`}
             >
               <Icon className="w-4 h-4" />
-              <span className="hidden sm:inline">{tab.label}</span>
+              <span className="hidden sm:inline">{t(`tabs.${tab.id}`)}</span>
             </button>
           );
         })}
@@ -292,64 +301,56 @@ export default function ShopProfilePage() {
         {activeTab === "info" && (
           <div className="space-y-6">
             <div>
-              <FieldLabel>Store Name</FieldLabel>
-              <Input value={storeName} onChange={setStoreName} placeholder="Your shop name" />
+              <FieldLabel>{t("fields.storeName")}</FieldLabel>
+              <Input value={storeName} onChange={setStoreName} placeholder={t("fields.storeNamePlaceholder")} />
             </div>
 
             <div>
-              <FieldLabel>Tagline</FieldLabel>
+              <FieldLabel>{t("fields.tagline")}</FieldLabel>
               <Input
                 value={tagline}
                 onChange={setTagline}
-                placeholder="A short description of your shop"
+                placeholder={t("fields.taglinePlaceholder")}
               />
               <p className="text-[10px] text-on-surface-variant mt-1.5">
-                Appears below your store name. Max 80 characters.
+                {t("fields.taglineHint")}
               </p>
             </div>
 
             <div>
-              <FieldLabel>Store Description</FieldLabel>
+              <FieldLabel>{t("fields.description")}</FieldLabel>
               <textarea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 rows={4}
-                placeholder="Tell shoppers about your store…"
+                placeholder={t("fields.descriptionPlaceholder")}
                 className="block w-full px-4 py-3 border-2 border-deep-navy/20 rounded-xl bg-white text-sm text-on-surface placeholder:text-outline focus:border-primary-container outline-none transition-colors duration-150 resize-none leading-relaxed"
               />
             </div>
 
             <div className="grid sm:grid-cols-2 gap-5">
               <div>
-                <FieldLabel>Primary Category</FieldLabel>
+                <FieldLabel>{t("fields.category")}</FieldLabel>
                 <select
                   value={category}
-                  onChange={(e) => setCategory(e.target.value)}
+                  onChange={(e) => setCategory(e.target.value as (typeof CATEGORIES)[number])}
                   className="block w-full h-11 px-4 border-2 border-deep-navy/20 rounded-xl bg-white text-sm text-on-surface focus:border-primary-container outline-none transition-colors duration-150 appearance-none"
                 >
-                  {[
-                    "Home & Living",
-                    "Fashion",
-                    "Electronics",
-                    "Food & Beverage",
-                    "Sports & Outdoors",
-                    "Beauty",
-                    "Art & Crafts",
-                  ].map((c) => (
-                    <option key={c}>{c}</option>
+                  {CATEGORIES.map((c) => (
+                    <option key={c} value={c}>{t(`categories.${c}`)}</option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <FieldLabel>Store Website</FieldLabel>
+                <FieldLabel>{t("fields.website")}</FieldLabel>
                 <div className="relative">
                   <Globe className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-outline" />
                   <input
                     type="url"
                     value={website}
                     onChange={(e) => setWebsite(e.target.value)}
-                    placeholder="https://yourshop.com"
+                    placeholder={t("fields.websitePlaceholder")}
                     className="block w-full h-11 pl-10 pr-4 border-2 border-deep-navy/20 rounded-xl bg-white text-sm text-on-surface placeholder:text-outline focus:border-primary-container outline-none transition-colors duration-150"
                   />
                 </div>
@@ -362,7 +363,7 @@ export default function ShopProfilePage() {
           <div className="space-y-6">
             <div className="grid sm:grid-cols-2 gap-5">
               <div>
-                <FieldLabel>Business Email (read-only)</FieldLabel>
+                <FieldLabel>{t("fields.email")}</FieldLabel>
                 <div className="relative">
                   <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-outline" />
                   <input
@@ -375,7 +376,7 @@ export default function ShopProfilePage() {
               </div>
 
               <div>
-                <FieldLabel>Phone Number</FieldLabel>
+                <FieldLabel>{t("fields.phone")}</FieldLabel>
                 <div className="relative">
                   <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-outline" />
                   <input
@@ -389,7 +390,7 @@ export default function ShopProfilePage() {
             </div>
 
             <div>
-              <FieldLabel>Street Address</FieldLabel>
+              <FieldLabel>{t("fields.address")}</FieldLabel>
               <div className="relative">
                 <MapPin className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-outline" />
                 <input
@@ -403,42 +404,40 @@ export default function ShopProfilePage() {
 
             <div className="grid sm:grid-cols-2 gap-5">
               <div>
-                <FieldLabel>City</FieldLabel>
+                <FieldLabel>{t("fields.city")}</FieldLabel>
                 <Input value={city} onChange={setCity} />
               </div>
               <div>
-                <FieldLabel>Country</FieldLabel>
+                <FieldLabel>{t("fields.country")}</FieldLabel>
                 <select
                   value={country}
-                  onChange={(e) => setCountry(e.target.value)}
+                  onChange={(e) => setCountry(e.target.value as (typeof COUNTRIES)[number])}
                   className="block w-full h-11 px-4 border-2 border-deep-navy/20 rounded-xl bg-white text-sm text-on-surface focus:border-primary-container outline-none transition-colors duration-150"
                 >
-                  {["Norway", "Sweden", "Denmark", "Finland", "Iceland"].map(
-                    (c) => (
-                      <option key={c}>{c}</option>
-                    )
-                  )}
+                  {COUNTRIES.map((c) => (
+                    <option key={c} value={c}>{t(`countries.${c}`)}</option>
+                  ))}
                 </select>
               </div>
             </div>
 
             <div className="border-t border-outline-variant pt-6">
               <h3 className="font-bold text-deep-navy mb-4 text-sm">
-                Shipping Settings
+                {t("shippingSettings")}
               </h3>
               <div className="grid sm:grid-cols-2 gap-5">
                 <div>
-                  <FieldLabel>Processing Time</FieldLabel>
+                  <FieldLabel>{t("processingTime")}</FieldLabel>
                   <div className="relative">
                     <Clock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-outline" />
                     <select
                       value={processingTime}
-                      onChange={(e) => setProcessingTime(e.target.value)}
+                      onChange={(e) => setProcessingTime(e.target.value as (typeof PROCESSING_TIMES)[number])}
                       className="block w-full h-11 pl-10 pr-4 border-2 border-deep-navy/20 rounded-xl bg-white text-sm text-on-surface focus:border-primary-container outline-none transition-colors duration-150"
                     >
-                      {["Same day", "1-2", "2-3", "3-5"].map((t) => (
-                        <option key={t} value={t}>
-                          {t === "Same day" ? "Same day" : `${t} business days`}
+                      {PROCESSING_TIMES.map((pt) => (
+                        <option key={pt} value={pt}>
+                          {pt === "sameDay" ? t("processing.sameDay") : t("processing.range", { range: pt })}
                         </option>
                       ))}
                     </select>
@@ -446,7 +445,7 @@ export default function ShopProfilePage() {
                 </div>
 
                 <div>
-                  <FieldLabel>Free Shipping Threshold ($)</FieldLabel>
+                  <FieldLabel>{t("freeShipping")}</FieldLabel>
                   <input
                     type="number"
                     value={freeShipping}
@@ -455,7 +454,7 @@ export default function ShopProfilePage() {
                     className="block w-full h-11 px-4 border-2 border-deep-navy/20 rounded-xl bg-white text-sm text-on-surface focus:border-primary-container outline-none transition-colors duration-150"
                   />
                   <p className="text-[10px] text-on-surface-variant mt-1.5">
-                    Orders above this amount ship free. Set 0 to always charge.
+                    {t("freeShippingHint")}
                   </p>
                 </div>
               </div>
@@ -466,7 +465,7 @@ export default function ShopProfilePage() {
         {activeTab === "policies" && (
           <div className="space-y-6">
             <div>
-              <FieldLabel>Return & Refund Policy</FieldLabel>
+              <FieldLabel>{t("policies.returnPolicy")}</FieldLabel>
               <textarea
                 value={returnPolicy}
                 onChange={(e) => setReturnPolicy(e.target.value)}
@@ -474,12 +473,12 @@ export default function ShopProfilePage() {
                 className="block w-full px-4 py-3 border-2 border-deep-navy/20 rounded-xl bg-white text-sm text-on-surface placeholder:text-outline focus:border-primary-container outline-none transition-colors duration-150 resize-none leading-relaxed"
               />
               <p className="text-[10px] text-on-surface-variant mt-1.5">
-                This policy is displayed on your shop page and during checkout.
+                {t("policies.returnHint")}
               </p>
             </div>
 
             <div>
-              <FieldLabel>Privacy Note for Customers</FieldLabel>
+              <FieldLabel>{t("policies.privacy")}</FieldLabel>
               <textarea
                 value={privacyNote}
                 onChange={(e) => setPrivacyNote(e.target.value)}
@@ -489,12 +488,12 @@ export default function ShopProfilePage() {
             </div>
 
             <div className="p-4 bg-surface-container-low border border-outline-variant rounded-xl text-xs text-on-surface-variant leading-relaxed">
-              <p className="font-bold text-deep-navy mb-1">Note</p>
-              ShopIn requires sellers to maintain policies compliant with our{" "}
-              <span className="underline cursor-pointer text-primary">
-                Seller Agreement
-              </span>
-              . Misleading or missing policies may result in account suspension.
+              <p className="font-bold text-deep-navy mb-1">{t("policies.noteTitle")}</p>
+              {t.rich("policies.agreement", {
+                link: (chunks) => (
+                  <span className="underline cursor-pointer text-primary">{chunks}</span>
+                ),
+              })}
             </div>
           </div>
         )}

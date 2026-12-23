@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
+import { useTranslations } from "next-intl";
 import {
   TrendingUp,
   ArrowUpRight,
@@ -22,18 +23,21 @@ import {
   monthlyRevenue,
   revenueSummary,
   ordersToTransactions,
-  shortDate,
 } from "@/lib/analytics";
-import { formatVND } from "@/lib/products";
+import { useFormat } from "@/lib/useFormat";
+import { translateOr } from "@/lib/i18nKeys";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
-const TYPE_META: Record<string, { color: string; label: string }> = {
-  payout: { color: "text-green-600", label: "Payout" },
-  refund: { color: "text-red-600", label: "Refund" },
-};
+const MONTH_KEYS = [
+  "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+] as const;
 
 export default function FinancePage() {
+  const t = useTranslations("shop.finance");
+  const tMonth = useTranslations("shop.dashboard.months");
+  const tCommon = useTranslations("common");
+  const f = useFormat();
   const [orders, setOrders] = useState<Order[]>([]);
   const [wallet, setWallet] = useState<WalletT | null>(null);
   const [bank, setBank] = useState<SellerBank | null>(null);
@@ -43,7 +47,7 @@ export default function FinancePage() {
   const [showBankModal, setShowBankModal] = useState(false);
   const [withdrawAmount, setWithdrawAmount] = useState("");
   const [withdrawDone, setWithdrawDone] = useState(false);
-  const [withdrawError, setWithdrawError] = useState<string | null>(null);
+  const [withdrawError, setWithdrawError] = useState<{ code: "insufficient" | "failed"; message?: string } | null>(null);
   const [bankName, setBankName] = useState("");
   const [accountNo, setAccountNo] = useState("");
   const [bankSaved, setBankSaved] = useState(false);
@@ -89,8 +93,9 @@ export default function FinancePage() {
         setWithdrawAmount("");
       }, 1200);
     } catch (e) {
-      const status = (e as { status?: number })?.status;
-      setWithdrawError(status === 402 ? "Insufficient balance." : "Withdrawal failed.");
+      const err = e as { status?: number; message?: string };
+      if (err?.status === 402) setWithdrawError({ code: "insufficient" });
+      else setWithdrawError({ code: "failed", message: err?.message });
     } finally {
       setBusy(false);
     }
@@ -112,16 +117,17 @@ export default function FinancePage() {
   }
 
   const cards = [
-    { label: "Total Revenue", value: formatVND(summary.totalRevenue), sub: "All paid orders", icon: TrendingUp, accent: "bg-primary/10 text-primary" },
+    { key: "totalRevenue", label: t("cards.totalRevenue"), value: f.price(summary.totalRevenue), sub: t("cards.allPaid"), icon: TrendingUp, accent: "bg-primary/10 text-primary" },
     {
-      label: "This Month",
-      value: formatVND(summary.thisMonth),
-      sub: summary.momChangePct === null ? "—" : `${summary.momChangePct >= 0 ? "+" : ""}${summary.momChangePct}% vs last mo`,
+      key: "thisMonth",
+      label: t("cards.thisMonth"),
+      value: f.price(summary.thisMonth),
+      sub: summary.momChangePct === null ? "—" : t("cards.vsLastMonth", { pct: `${summary.momChangePct >= 0 ? "+" : ""}${f.number(summary.momChangePct)}%` }),
       icon: ArrowUpRight,
       accent: "bg-green-50 text-green-700",
     },
-    { label: "Pending Clearance", value: formatVND(summary.pendingClearance), sub: "Not yet delivered", icon: Clock, accent: "bg-amber-50 text-amber-700" },
-    { label: "Wallet Balance", value: formatVND(balance), sub: "Available to withdraw", icon: Wallet, accent: "bg-surface-container text-on-surface-variant" },
+    { key: "pending", label: t("cards.pendingClearance"), value: f.price(summary.pendingClearance), sub: t("cards.notDelivered"), icon: Clock, accent: "bg-amber-50 text-amber-700" },
+    { key: "wallet", label: t("cards.walletBalance"), value: f.price(balance), sub: t("cards.availableToWithdraw"), icon: Wallet, accent: "bg-surface-container text-on-surface-variant" },
   ];
 
   return (
@@ -131,10 +137,10 @@ export default function FinancePage() {
         <div className="mb-8">
           <div className="flex items-center gap-2 mb-1">
             <div className="h-px w-5 bg-primary-container" />
-            <p className="text-label-caps text-primary">Analytics</p>
+            <p className="text-label-caps text-primary">{t("eyebrow")}</p>
           </div>
           <h1 className="text-2xl font-bold text-deep-navy tracking-tight">
-            Finance & Analytics
+            {t("title")}
           </h1>
         </div>
 
@@ -144,7 +150,7 @@ export default function FinancePage() {
             const Icon = card.icon;
             return (
               <motion.div
-                key={card.label}
+                key={card.key}
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.35, ease: EASE, delay: i * 0.06 }}
@@ -173,8 +179,8 @@ export default function FinancePage() {
           >
             <div className="flex items-center justify-between mb-6">
               <div>
-                <p className="text-label-caps text-primary mb-0.5">Revenue Trend</p>
-                <h2 className="font-bold text-deep-navy">6-Month Overview</h2>
+                <p className="text-label-caps text-primary mb-0.5">{t("chart.trend")}</p>
+                <h2 className="font-bold text-deep-navy">{t("chart.sixMonth")}</h2>
               </div>
             </div>
 
@@ -187,7 +193,7 @@ export default function FinancePage() {
                     <div className="w-full flex flex-col justify-end" style={{ height: 116 }}>
                       <div className="relative group">
                         <div className="absolute -top-6 left-1/2 -translate-x-1/2 text-[9px] font-bold text-on-surface-variant opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
-                          {formatVND(bar.value)}
+                          {f.price(bar.value)}
                         </div>
                         <motion.div
                           initial={{ height: 0 }}
@@ -202,7 +208,7 @@ export default function FinancePage() {
                       </div>
                     </div>
                     <span className={`text-[10px] font-medium ${isLatest ? "text-deep-navy font-bold" : "text-on-surface-variant"}`}>
-                      {bar.month}
+                      {translateOr(tMonth, MONTH_KEYS[bar.monthIndex], bar.month)}
                     </span>
                   </div>
                 );
@@ -211,9 +217,9 @@ export default function FinancePage() {
 
             <div className="pt-4 border-t border-outline-variant grid grid-cols-3 gap-4 text-center">
               {[
-                { label: "Paid orders", value: String(summary.orderCount) },
-                { label: "This month", value: formatVND(summary.thisMonth) },
-                { label: "Last month", value: formatVND(summary.lastMonth) },
+                { label: t("chart.paidOrders"), value: f.number(summary.orderCount) },
+                { label: t("chart.thisMonth"), value: f.price(summary.thisMonth) },
+                { label: t("chart.lastMonth"), value: f.price(summary.lastMonth) },
               ].map((s) => (
                 <div key={s.label}>
                   <p className="text-sm font-bold text-deep-navy">{s.value}</p>
@@ -235,27 +241,27 @@ export default function FinancePage() {
                 <Wallet className="w-4 h-4 text-primary" />
               </div>
               <div>
-                <h2 className="font-bold text-deep-navy text-sm">Seller Wallet</h2>
-                <p className="text-[10px] text-on-surface-variant">ShopIn balance</p>
+                <h2 className="font-bold text-deep-navy text-sm">{t("wallet.title")}</h2>
+                <p className="text-[10px] text-on-surface-variant">{t("wallet.subtitle")}</p>
               </div>
             </div>
 
             <div className="bg-deep-navy rounded-xl p-4 mb-4">
               <p className="text-[10px] font-bold uppercase tracking-widest text-white/50 mb-1">
-                Available Balance
+                {t("wallet.available")}
               </p>
-              <p className="text-2xl font-bold text-white tracking-tight">{formatVND(balance)}</p>
-              <p className="text-xs text-primary-container mt-1">Ready to withdraw</p>
+              <p className="text-2xl font-bold text-white tracking-tight">{f.price(balance)}</p>
+              <p className="text-xs text-primary-container mt-1">{t("wallet.ready")}</p>
             </div>
 
             <div className="space-y-2.5 mb-5">
               <div className="flex justify-between text-xs">
-                <span className="text-on-surface-variant">Pending clearance</span>
-                <span className="font-bold text-amber-600">{formatVND(summary.pendingClearance)}</span>
+                <span className="text-on-surface-variant">{t("wallet.pending")}</span>
+                <span className="font-bold text-amber-600">{f.price(summary.pendingClearance)}</span>
               </div>
               <div className="flex justify-between text-xs">
-                <span className="text-on-surface-variant">Total revenue</span>
-                <span className="font-bold text-deep-navy">{formatVND(summary.totalRevenue)}</span>
+                <span className="text-on-surface-variant">{t("wallet.total")}</span>
+                <span className="font-bold text-deep-navy">{f.price(summary.totalRevenue)}</span>
               </div>
             </div>
 
@@ -264,7 +270,7 @@ export default function FinancePage() {
               disabled={balance <= 0}
               className="mt-auto w-full h-11 bg-primary-container text-deep-navy text-sm font-bold rounded-xl border-2 border-transparent hover:border-deep-navy active:scale-[0.97] transition-all disabled:opacity-50"
             >
-              Withdraw Funds
+              {t("wallet.withdraw")}
             </button>
           </motion.div>
         </div>
@@ -282,8 +288,8 @@ export default function FinancePage() {
                 <Building2 className="w-4 h-4 text-deep-navy" />
               </div>
               <div>
-                <h2 className="font-bold text-deep-navy text-sm">Bank Account</h2>
-                <p className="text-[10px] text-on-surface-variant">Payout destination</p>
+                <h2 className="font-bold text-deep-navy text-sm">{t("bank.title")}</h2>
+                <p className="text-[10px] text-on-surface-variant">{t("bank.subtitle")}</p>
               </div>
             </div>
             <button
@@ -291,7 +297,7 @@ export default function FinancePage() {
               className="flex items-center gap-1.5 text-xs font-bold text-primary hover:text-deep-navy border border-outline-variant hover:border-deep-navy px-3 py-1.5 rounded-lg transition-colors"
             >
               <Plus className="w-3 h-3" />
-              Edit
+              {tCommon("edit")}
             </button>
           </div>
 
@@ -308,12 +314,12 @@ export default function FinancePage() {
               </div>
               <div className="flex items-center gap-1.5 text-xs font-bold text-primary">
                 <ShieldCheck className="w-3.5 h-3.5" />
-                Saved
+                {tCommon("saved")}
               </div>
             </div>
           ) : (
             <div className="p-4 bg-surface-container-low border border-dashed border-outline-variant rounded-xl text-sm text-on-surface-variant text-center">
-              No bank account on file — click Edit to add one.
+              {t("bank.empty")}
             </div>
           )}
         </motion.div>
@@ -326,14 +332,14 @@ export default function FinancePage() {
           className="bg-white border-2 border-deep-navy rounded-xl overflow-hidden"
         >
           <div className="flex items-center justify-between px-6 py-4 border-b-2 border-deep-navy">
-            <h2 className="font-bold text-deep-navy">Transaction History</h2>
+            <h2 className="font-bold text-deep-navy">{t("history.title")}</h2>
           </div>
 
           <div className="divide-y divide-outline-variant">
             {loading ? (
-              <div className="px-6 py-10 text-center text-sm text-on-surface-variant">Loading…</div>
+              <div className="px-6 py-10 text-center text-sm text-on-surface-variant">{t("history.loading")}</div>
             ) : transactions.length === 0 ? (
-              <div className="px-6 py-10 text-center text-sm text-on-surface-variant">No transactions yet.</div>
+              <div className="px-6 py-10 text-center text-sm text-on-surface-variant">{t("history.empty")}</div>
             ) : (
               transactions.map((tx) => {
                 const positive = tx.amount > 0;
@@ -357,20 +363,20 @@ export default function FinancePage() {
                         )}
                       </div>
                       <div>
-                        <p className="text-sm font-medium text-on-surface">{tx.label}</p>
-                        <p className="text-[10px] text-on-surface-variant">{shortDate(tx.date)}</p>
+                        <p className="text-sm font-medium text-on-surface">{t(`history.type.${tx.type}`, { short: tx.short })}</p>
+                        <p className="text-[10px] text-on-surface-variant">{f.date(tx.date)}</p>
                       </div>
                     </div>
                     <div className="text-right shrink-0">
                       <p className={`text-sm font-bold ${positive ? "text-green-600" : "text-red-600"}`}>
-                        {positive ? "+" : "−"}{formatVND(Math.abs(tx.amount))}
+                        {positive ? "+" : "−"}{f.price(Math.abs(tx.amount))}
                       </p>
                       <span
                         className={`text-[9px] font-bold uppercase tracking-wider ${
                           tx.status === "completed" ? "text-primary" : "text-amber-600"
                         }`}
                       >
-                        {tx.status}
+                        {translateOr(t, `history.status.${tx.status}`, tx.status)}
                       </span>
                     </div>
                   </div>
@@ -403,8 +409,8 @@ export default function FinancePage() {
               <div className="p-6">
                 <div className="flex items-center justify-between mb-5">
                   <div>
-                    <p className="text-label-caps text-primary mb-0.5">Wallet</p>
-                    <h3 className="font-bold text-deep-navy">Withdraw Funds</h3>
+                    <p className="text-label-caps text-primary mb-0.5">{tCommon("wallet")}</p>
+                    <h3 className="font-bold text-deep-navy">{t("wallet.withdraw")}</h3>
                   </div>
                   <button
                     onClick={() => setShowWithdrawModal(false)}
@@ -415,11 +421,11 @@ export default function FinancePage() {
                 </div>
 
                 <div className="p-3 bg-surface-container-low border border-outline-variant rounded-xl mb-4 text-xs text-on-surface-variant">
-                  Available: <span className="font-bold text-deep-navy">{formatVND(balance)}</span>
+                  {t("modal.availableLabel")} <span className="font-bold text-deep-navy">{f.price(balance)}</span>
                 </div>
 
                 <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-on-surface-variant mb-2">
-                  Amount (VND)
+                  {t("modal.amount")}
                 </label>
                 <input
                   type="number"
@@ -431,10 +437,16 @@ export default function FinancePage() {
                   className="block w-full h-12 px-4 border-2 border-deep-navy/20 rounded-xl bg-white text-sm text-on-surface focus:border-primary-container outline-none transition-colors mb-2"
                 />
                 {withdrawError ? (
-                  <p className="text-[11px] text-red-600 font-semibold mb-5">{withdrawError}</p>
+                  <p className="text-[11px] text-red-600 font-semibold mb-5">
+                    {withdrawError.code === "insufficient"
+                      ? t("errors.insufficient")
+                      : withdrawError.message || t("errors.withdrawFailed")}
+                  </p>
                 ) : (
                   <p className="text-[10px] text-on-surface-variant mb-5">
-                    Debited from your wallet immediately{bankName ? ` · payout to ${bankName} ···· ${accountNo.slice(-4)}` : ""}.
+                    {bankName
+                      ? t("modal.debitedToBank", { bank: bankName, last4: accountNo.slice(-4) })
+                      : t("modal.debited")}
                   </p>
                 )}
 
@@ -457,11 +469,11 @@ export default function FinancePage() {
                         animate={{ opacity: 1, y: 0 }}
                         className="flex items-center justify-center gap-2 text-primary-container"
                       >
-                        <Check className="w-4 h-4" /> Withdrawal Complete
+                        <Check className="w-4 h-4" /> {t("modal.complete")}
                       </motion.span>
                     ) : (
                       <motion.span key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-                        {busy ? "Processing…" : "Confirm Withdrawal"}
+                        {busy ? t("modal.processing") : t("modal.confirm")}
                       </motion.span>
                     )}
                   </AnimatePresence>
@@ -493,7 +505,7 @@ export default function FinancePage() {
               <div className="h-1 bg-primary-container" />
               <div className="p-6">
                 <div className="flex items-center justify-between mb-5">
-                  <h3 className="font-bold text-deep-navy">Bank Account</h3>
+                  <h3 className="font-bold text-deep-navy">{t("bank.title")}</h3>
                   <button
                     onClick={() => setShowBankModal(false)}
                     className="p-1.5 rounded-lg text-on-surface-variant hover:text-deep-navy hover:bg-surface-container transition-colors"
@@ -505,25 +517,25 @@ export default function FinancePage() {
                 <div className="space-y-4">
                   <div>
                     <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-on-surface-variant mb-2">
-                      Bank Name
+                      {t("bank.bankName")}
                     </label>
                     <input
                       type="text"
                       value={bankName}
                       onChange={(e) => setBankName(e.target.value)}
-                      placeholder="e.g. DNB Bank"
+                      placeholder={t("bank.bankNamePlaceholder")}
                       className="block w-full h-11 px-4 border-2 border-deep-navy/20 rounded-xl bg-white text-sm text-on-surface focus:border-primary-container outline-none transition-colors"
                     />
                   </div>
                   <div>
                     <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-on-surface-variant mb-2">
-                      Account Number
+                      {t("bank.accountNo")}
                     </label>
                     <input
                       type="text"
                       value={accountNo}
                       onChange={(e) => setAccountNo(e.target.value)}
-                      placeholder="e.g. 1234 56 78901"
+                      placeholder={t("bank.accountNoPlaceholder")}
                       className="block w-full h-11 px-4 border-2 border-deep-navy/20 rounded-xl bg-white text-sm text-on-surface focus:border-primary-container outline-none transition-colors font-mono"
                     />
                   </div>
@@ -544,11 +556,11 @@ export default function FinancePage() {
                         animate={{ opacity: 1 }}
                         className="flex items-center justify-center gap-2 text-primary-container"
                       >
-                        <Check className="w-4 h-4" /> Saved
+                        <Check className="w-4 h-4" /> {tCommon("saved")}
                       </motion.span>
                     ) : (
                       <motion.span key="idle" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-                        Save Account
+                        {t("bank.save")}
                       </motion.span>
                     )}
                   </AnimatePresence>
