@@ -275,7 +275,10 @@ export default function CategoriesPage() {
                       className="block w-full h-11 px-4 border-2 border-deep-navy/30 rounded-xl bg-white text-sm focus:border-primary-container outline-none transition-colors"
                     />
                     <p className="text-[10px] text-on-surface-variant mt-1.5">
-                      {t("slugHint", { slug: previewSlug })}
+                      {t.rich("slugHint", {
+                        slug: previewSlug,
+                        strong: (chunks) => <strong>{chunks}</strong>,
+                      })}
                     </p>
                   </div>
 

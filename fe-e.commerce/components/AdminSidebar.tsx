@@ -113,8 +113,6 @@ function SidebarContent({ onLinkClick, badges }: { onLinkClick?: () => void; bad
             <p className="text-[13px] font-bold text-white truncate leading-tight">
               {t("adminName")}
             </p>
-            {/* i18n-ignore sample email */}
-            <p className="text-[10px] text-white/40 mt-0.5">admin@shopin.com</p>
           </div>
         </div>
         <button

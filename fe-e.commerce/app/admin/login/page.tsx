@@ -34,7 +34,17 @@ export default function AdminLoginPage() {
   const [password, setPassword] = useState("");
   const [userId, setUserId] = useState("");
   const [otp, setOtp] = useState("");
-  const [error, setError] = useState("");
+  type LoginError =
+    | { local: "fallbackSignIn" | "fallbackVerify" | "fallbackResend" | "enterCode" }
+    | { message: string };
+  const [error, setError] = useState<LoginError | null>(null);
+  const errorText = error
+    ? "local" in error
+      ? error.local === "enterCode"
+        ? tc("enterSixDigitCode")
+        : t(error.local)
+      : error.message
+    : "";
   const [loading, setLoading] = useState(false);
   const [resendCooldown, setResendCooldown] = useState(0);
 
@@ -46,7 +56,7 @@ export default function AdminLoginPage() {
 
   async function handleCredentials(e: React.FormEvent) {
     e.preventDefault();
-    setError("");
+    setError(null);
     setLoading(true);
     try {
       const res = await apiRequest<AdminLoginResponse>("/api/admin/login", {
@@ -59,7 +69,7 @@ export default function AdminLoginPage() {
       setResendCooldown(30);
     } catch (err: unknown) {
       const e = err as { message?: string };
-      setError(e?.message || t("fallbackSignIn"));
+      setError(e?.message ? { message: e.message } : { local: "fallbackSignIn" });
     } finally {
       setLoading(false);
     }
@@ -68,10 +78,10 @@ export default function AdminLoginPage() {
   async function handleVerifyOtp(submittedOtp?: string) {
     const code = submittedOtp ?? otp;
     if (code.length !== 6) {
-      setError(tc("enterSixDigitCode"));
+      setError({ local: "enterCode" });
       return;
     }
-    setError("");
+    setError(null);
     setLoading(true);
     try {
       const res = await apiRequest<AdminTwoFAResponse>(
@@ -82,7 +92,7 @@ export default function AdminLoginPage() {
       window.location.assign("/admin/dashboard");
     } catch (err: unknown) {
       const e = err as { message?: string };
-      setError(e?.message || t("fallbackVerify"));
+      setError(e?.message ? { message: e.message } : { local: "fallbackVerify" });
       setOtp("");
     } finally {
       setLoading(false);
@@ -91,7 +101,7 @@ export default function AdminLoginPage() {
 
   async function handleResend() {
     if (resendCooldown > 0 || loading) return;
-    setError("");
+    setError(null);
     setLoading(true);
     try {
       await apiRequest("/api/admin/login", {
@@ -102,7 +112,7 @@ export default function AdminLoginPage() {
       setOtp("");
     } catch (err: unknown) {
       const e = err as { message?: string };
-      setError(e?.message || t("fallbackResend"));
+      setError(e?.message ? { message: e.message } : { local: "fallbackResend" });
     } finally {
       setLoading(false);
     }
@@ -174,7 +184,7 @@ export default function AdminLoginPage() {
                         type="email"
                         required
                         value={email}
-                        onChange={(e) => { setEmail(e.target.value); setError(""); }}
+                        onChange={(e) => { setEmail(e.target.value); setError(null); }}
                         placeholder={t("emailPlaceholder")}
                         className="block w-full h-12 px-4 border-2 border-deep-navy/30 rounded-xl bg-white text-sm text-on-surface placeholder:text-outline focus:border-primary-container outline-none transition-colors duration-150"
                       />
@@ -189,7 +199,7 @@ export default function AdminLoginPage() {
                           type={showPassword ? "text" : "password"}
                           required
                           value={password}
-                          onChange={(e) => { setPassword(e.target.value); setError(""); }}
+                          onChange={(e) => { setPassword(e.target.value); setError(null); }}
                           placeholder="••••••••"
                           className="block w-full h-12 px-4 pr-12 border-2 border-deep-navy/30 rounded-xl bg-white text-sm text-on-surface placeholder:text-outline focus:border-primary-container outline-none transition-colors duration-150"
                         />
@@ -204,13 +214,13 @@ export default function AdminLoginPage() {
                       </div>
                     </div>
 
-                    {error && (
+                    {errorText && (
                       <motion.p
                         initial={{ opacity: 0, y: -4 }}
                         animate={{ opacity: 1, y: 0 }}
                         className="text-xs font-medium text-error -mt-2"
                       >
-                        {error}
+                        {errorText}
                       </motion.p>
                     )}
 
@@ -270,15 +280,15 @@ export default function AdminLoginPage() {
                       </label>
                       <OtpInput
                         value={otp}
-                        onChange={(v) => { setOtp(v); if (error) setError(""); }}
+                        onChange={(v) => { setOtp(v); if (error) setError(null); }}
                         onComplete={(full) => handleVerifyOtp(full)}
                         disabled={loading}
                         error={!!error}
                       />
                     </div>
 
-                    {error && (
-                      <p className="text-xs font-medium text-error">{error}</p>
+                    {errorText && (
+                      <p className="text-xs font-medium text-error">{errorText}</p>
                     )}
 
                     <button
@@ -293,7 +303,7 @@ export default function AdminLoginPage() {
                   <div className="flex items-center justify-between mt-6 pt-5 border-t border-outline-variant">
                     <button
                       type="button"
-                      onClick={() => { setStep("credentials"); setOtp(""); setError(""); }}
+                      onClick={() => { setStep("credentials"); setOtp(""); setError(null); }}
                       className="flex items-center gap-1.5 text-xs font-semibold text-on-surface-variant hover:text-deep-navy transition-colors duration-150"
                     >
                       <ArrowLeft className="w-3.5 h-3.5" />

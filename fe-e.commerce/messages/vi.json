@@ -1441,7 +1441,7 @@
       "noFeedback": "Chưa có phản hồi nào.",
       "status": {
         "resolved": "Đã xử lý",
-        "urgent": "Khẩn",
+        "urgent": "Khẩn cấp",
         "open": "Đang mở"
       }
     },
@@ -1561,11 +1561,11 @@
       "savedBadge": "Đã lưu!",
       "nameLabel": "Tên danh mục",
       "namePlaceholder": "VD: Đồ điện tử",
-      "slugHint": "Slug: {slug}",
+      "slugHint": "Slug: <strong>{slug}</strong>",
       "typeLabel": "Loại sản phẩm liên kết",
       "typePlaceholder": "VD: Electronics",
       "typeHint": "Cửa hàng dẫn danh mục này tới /top/type/<strong>{type}</strong> (khớp chính xác với <code>type</code> trong danh mục sản phẩm).",
-      "typeFallback": "Loại",
+      "typeFallback": "type",
       "iconLabel": "Biểu tượng",
       "create": "Tạo danh mục",
       "saveChanges": "Lưu thay đổi",
@@ -1592,7 +1592,7 @@
       },
       "cols": {
         "author": "Người gửi",
-        "subject": "Chủ đề",
+        "subject": "Tiêu đề",
         "rating": "Đánh giá",
         "status": "Trạng thái",
         "date": "Ngày"

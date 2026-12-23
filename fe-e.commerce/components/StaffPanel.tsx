@@ -314,7 +314,7 @@ function StaffRowView({
   const [hubCode, setHubCode] = useState(row.hubCode);
   const [vehicle, setVehicle] = useState<Vehicle | undefined>(current);
   const [busy, setBusy] = useState(false);
-  // null = fine, "" = the server gave no text (fallback shown), "capacity" problems are codes.
+  // null = fine; { problem } = a client-side check (translated at render); { text } = server message ("" shows the fallback).
   const [error, setError] = useState<{ problem: Problem } | { text: string } | null>(null);
 
   async function run(fn: () => Promise<void>) {

@@ -20,7 +20,7 @@ export default function AdminRegisterPage() {
   const ta = useTranslations("admin.nav");
   const tc = useTranslations("auth.common");
   const tw = useTranslations("admin.auth");
-    const [step, setStep] = useState<Step>("form");
+  const [step, setStep] = useState<Step>("form");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [secretCode, setSecretCode] = useState("");
