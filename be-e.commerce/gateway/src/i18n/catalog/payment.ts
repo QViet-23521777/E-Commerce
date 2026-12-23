@@ -15,7 +15,6 @@ export const PAYMENT_CATALOG: readonly CatalogEntry[] = [
   { key: "payment.productNotFound", en: "Product not found", vi: "Không tìm thấy sản phẩm" },
   { key: "payment.productFetchFailed", en: "Unable to fetch product {productId}", vi: "Không lấy được sản phẩm {productId}" },
   { key: "payment.buyInventoryFailed", en: "Failed to buy inventory", vi: "Không trừ được hàng trong kho" },
-  { key: "payment.cannotAdvanceOrder", en: 'Cannot {action} an order in status "{fulfillmentStatus}"', vi: 'Không thể {action} đơn hàng đang ở trạng thái "{fulfillmentStatus}"' },
   { key: "payment.restoreInventoryFailed", en: "Failed to restore inventory", vi: "Không hoàn lại được hàng vào kho" },
 
   // MoMo / VNPay callbacks
@@ -37,6 +36,8 @@ export const PAYMENT_CATALOG: readonly CatalogEntry[] = [
   { key: "payment.cannotShip", en: 'Cannot ship an order in status "{status}"', vi: 'Không thể giao đơn hàng ở trạng thái "{status}"' },
   { key: "payment.cannotDeliver", en: 'Cannot deliver an order in status "{status}"', vi: 'Không thể xác nhận đã giao đơn hàng ở trạng thái "{status}"' },
   { key: "payment.cannotCancel", en: 'Cannot cancel an order that is already "{status}"', vi: 'Không thể hủy đơn hàng đang ở trạng thái "{status}"' },
+  // Generic form of the four above; it must stay after them, or it would win the match.
+  { key: "payment.cannotAdvanceOrder", en: 'Cannot {action} an order in status "{fulfillmentStatus}"', vi: 'Không thể {action} đơn hàng đang ở trạng thái "{fulfillmentStatus}"' },
   {
     key: "payment.carrierTooLate",
     vi: "Đơn đã được giao cho đơn vị vận chuyển, không thể hủy",

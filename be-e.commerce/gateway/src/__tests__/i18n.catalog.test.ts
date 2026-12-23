@@ -117,3 +117,16 @@ test("media originals added by hand translate to en", () => {
     assert.equal(translate(vi, "vi").text, vi);
   }
 });
+
+test("every entry's own text translates back to that entry (no entry shadows another)", () => {
+  const translate = createTranslator(CATALOG);
+  const sample = (s: string) => s.replace(/\{([A-Za-z_$][\w$]*)\}/g, (_m, name: string) => `zq${name}`);
+  const wrong: string[] = [];
+  for (const e of CATALOG) {
+    for (const [source, to] of [[e.vi, "en"], [e.en, "vi"]] as const) {
+      const got = translate(sample(source), to).key;
+      if (got !== e.key) wrong.push(`${e.key} <- ${got ?? "none"}: ${source}`);
+    }
+  }
+  assert.deepEqual(wrong, []);
+});
