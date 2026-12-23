@@ -1,16 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { errorText, updateProfile, type DriverCard } from "@/lib/dispatch";
+import { useTranslations } from "next-intl";
+import { errorNotice, updateProfile, type DriverCard } from "@/lib/dispatch";
+import { noticeText, type Notice } from "@/lib/i18nKeys";
 import { CARD, FIELD, PRIMARY } from "./styles";
 
 /** Code, plate and vehicle: the driver keeps these current, admins and the hub see every change. */
 export default function ProfileForm({ profile, onChange }: { profile: DriverCard; onChange: () => void }) {
+  const t = useTranslations();
   const [code, setCode] = useState(profile.code);
   const [plate, setPlate] = useState(profile.plate ?? "");
   const [vehicleType, setVehicleType] = useState(profile.vehicleType ?? "");
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ ok: true } | { ok: false; error: Notice } | null>(null);
 
   const next = {
     ...(code.trim() !== profile.code ? { code } : {}),
@@ -28,10 +31,10 @@ export default function ProfileForm({ profile, onChange }: { profile: DriverCard
       setCode(saved.code);
       setPlate(saved.plate ?? "");
       setVehicleType(saved.vehicleType ?? "");
-      setMsg({ ok: true, text: "Đã lưu. Kho và admin thấy ngay thông tin mới." });
+      setMsg({ ok: true });
       onChange();
     } catch (err) {
-      setMsg({ ok: false, text: errorText(err, "Không lưu được.") });
+      setMsg({ ok: false, error: errorNotice(err, "dispatch.profile.saveFailed") });
     } finally {
       setBusy(false);
     }
@@ -52,14 +55,14 @@ export default function ProfileForm({ profile, onChange }: { profile: DriverCard
 
   return (
     <form onSubmit={save} className={`${CARD} p-5 space-y-3`}>
-      <h2 className="font-semibold text-on-surface">Thông tin của tôi</h2>
-      {field("Mã số", code, setCode, 20, "SP-001")}
-      {field("Biển số", plate, setPlate, 20, "59X1-123.45")}
-      {field("Loại xe", vehicleType, setVehicleType, 40, "Xe máy")}
+      <h2 className="font-semibold text-on-surface">{t("dispatch.profile.title")}</h2>
+      {field(t("dispatch.profile.code"), code, setCode, 20, "SP-001")}
+      {field(t("dispatch.profile.plate"), plate, setPlate, 20, "59X1-123.45")}
+      {field(t("dispatch.profile.vehicleType"), vehicleType, setVehicleType, 40, t("dispatch.profile.vehiclePlaceholder"))}
       <button type="submit" disabled={busy || !changed} className={PRIMARY}>
-        {busy ? "Đang lưu…" : "Lưu"}
+        {busy ? t("common.saving") : t("dispatch.profile.save")}
       </button>
-      {msg && <p className={`text-sm ${msg.ok ? "text-emerald-800" : "text-error"}`}>{msg.text}</p>}
+      {msg && <p className={`text-sm ${msg.ok ? "text-emerald-800" : "text-error"}`}>{msg.ok ? t("dispatch.profile.saved") : noticeText(t, msg.error)}</p>}
     </form>
   );
 }

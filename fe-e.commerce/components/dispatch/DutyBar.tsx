@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { errorText, sendDriverLocation, setDuty, type DriverCard } from "@/lib/dispatch";
+import { useTranslations } from "next-intl";
+import { errorNotice, sendDriverLocation, setDuty, type DriverCard } from "@/lib/dispatch";
+import { noticeText, type Notice } from "@/lib/i18nKeys";
 import { DriverLine, StateBadge } from "./DriverBits";
 import { unlockSound } from "./chime";
 import { CARD } from "./styles";
@@ -10,8 +12,9 @@ const LOCATE_MS = 30_000;
 
 /** Who I am, whether I take work, and my position while I do. */
 export default function DutyBar({ profile, onChange }: { profile: DriverCard; onChange: () => void }) {
+  const t = useTranslations();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Notice | null>(null);
   const [noPosition, setNoPosition] = useState(false);
   const on = profile.onDuty;
 
@@ -35,8 +38,8 @@ export default function DutyBar({ profile, onChange }: { profile: DriverCard; on
   async function toggle() {
     unlockSound();
     setBusy(true);
-    setError("");
-    if (!on && "Notification" in window && Notification.permission === "default") {
+    setError(null);
+    if (!on && "Notification" in window && Notification.permission === "default") { // i18n-ignore browser API name
       // Asked here, where the reason is plain; the answer changes nothing else.
       void Promise.resolve(Notification.requestPermission()).catch(() => {});
     }
@@ -44,7 +47,7 @@ export default function DutyBar({ profile, onChange }: { profile: DriverCard; on
       await setDuty(!on);
       onChange();
     } catch (e) {
-      setError(errorText(e, "Không đổi được trạng thái."));
+      setError(errorNotice(e, "dispatch.duty.toggleFailed"));
     } finally {
       setBusy(false);
     }
@@ -68,19 +71,19 @@ export default function DutyBar({ profile, onChange }: { profile: DriverCard; on
                 className={`absolute top-1 left-1 w-5 h-5 rounded-full bg-white transition-transform ${on ? "translate-x-5" : ""}`}
               />
             </span>
-            Nhận việc
+            {t("dispatch.duty.takeJobs")}
           </button>
         </div>
       </div>
       {!on && (
         <p className="text-xs text-on-surface-variant mt-3">
           {profile.held > 0
-            ? "Bạn sẽ không nhận thêm đơn mới, hãy hoàn thành các kiện đang giữ."
-            : "Bật lên để kho gửi đơn cho bạn. Hãy giữ trang này mở để nhận thông báo."}
+            ? t("dispatch.duty.offHeld")
+            : t("dispatch.duty.offIdle")}
         </p>
       )}
-      {on && noPosition && <p className="text-xs text-on-surface-variant mt-3">Bật vị trí để được ưu tiên đơn gần bạn.</p>}
-      {error && <p className="text-sm text-error mt-3">{error}</p>}
+      {on && noPosition && <p className="text-xs text-on-surface-variant mt-3">{t("dispatch.duty.noPosition")}</p>}
+      {error && <p className="text-sm text-error mt-3">{noticeText(t, error)}</p>}
     </section>
   );
 }

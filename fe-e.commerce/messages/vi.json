@@ -1863,6 +1863,55 @@
       "title": "Kênh với người chở",
       "loadFailed": "Không tải được tin.",
       "empty": "Chưa có cập nhật nào."
+    },
+    "offer": {
+      "title": "Đơn mới",
+      "timeLeft": "Thời gian còn lại",
+      "count": "{count} kiện",
+      "distance": "cách kho {km} km",
+      "fullAddress": "Địa chỉ đầy đủ hiện sau khi bạn nhận đơn.",
+      "unmute": "Chạm vào màn hình để bật tiếng báo.",
+      "decline": "Từ chối",
+      "accept": "Nhận",
+      "sending": "Đang gửi…",
+      "sendFailed": "Chưa gửi được câu trả lời, hãy thử lại."
+    },
+    "duty": {
+      "takeJobs": "Nhận việc",
+      "toggleFailed": "Không đổi được trạng thái.",
+      "offHeld": "Bạn sẽ không nhận thêm đơn mới, hãy hoàn thành các kiện đang giữ.",
+      "offIdle": "Bật lên để kho gửi đơn cho bạn. Hãy giữ trang này mở để nhận thông báo.",
+      "noPosition": "Bật vị trí để được ưu tiên đơn gần bạn."
+    },
+    "profile": {
+      "title": "Thông tin của tôi",
+      "code": "Mã số",
+      "plate": "Biển số",
+      "vehicleType": "Loại xe",
+      "vehiclePlaceholder": "Xe máy",
+      "save": "Lưu",
+      "saved": "Đã lưu. Kho và admin thấy ngay thông tin mới.",
+      "saveFailed": "Không lưu được."
+    },
+    "request": {
+      "title": "Xin đổi loại hoặc sức chở",
+      "pending": "Đang chờ admin duyệt",
+      "approved": "Đã duyệt",
+      "rejected": "Bị từ chối",
+      "withdrawn": "Đã rút lại",
+      "kindLine": "Đổi loại: {from} → {to}",
+      "capacityLine": "Đổi sức chở: {from} → {to} kiện",
+      "reason": "Lý do: {note}",
+      "withdraw": "Rút lại yêu cầu",
+      "want": "Muốn đổi",
+      "capacityOption": "Sức chở (hiện {count} kiện)",
+      "switchTo": "Chuyển thành {kind}",
+      "newCount": "Số kiện mới",
+      "reasonLabel": "Lý do",
+      "reasonPlaceholder": "Lý do (ít nhất {min} ký tự)",
+      "limit": "Tối đa 2 yêu cầu mỗi 30 ngày.",
+      "submit": "Gửi admin duyệt",
+      "failed": "Không gửi được yêu cầu."
     }
   },
   "hub": {
@@ -1914,5 +1963,32 @@
       "waitShipper": "Chờ shipper xác nhận",
       "waitHub": "Chờ kho khác"
     }
+  },
+  "shipper": {
+    "eyebrow": "Shipper",
+    "title": "Giao hàng",
+    "loadFailed": "Không tải được danh sách giao hàng.",
+    "noGeo": "Thiết bị không hỗ trợ định vị.",
+    "noPermission": "Bạn chưa cấp quyền truy cập vị trí.",
+    "reasonRequired": "Vui lòng nhập lý do giao không được.",
+    "updateFailed": "Không cập nhật được đơn hàng.",
+    "notShipper": "Tài khoản này chưa được gán làm shipper.",
+    "gpsLost": "Mất tín hiệu GPS",
+    "info": "Thông tin chung",
+    "hub": "Kho",
+    "stopCount": "Số điểm giao",
+    "stops": "Danh sách điểm giao",
+    "noJobs": "Chưa có đơn nào cần giao.",
+    "noAddress": "Chưa có địa chỉ giao",
+    "eta": "Dự kiến: {time}",
+    "etaUnknown": "Chưa xác định",
+    "stop": "Dừng",
+    "start": "Bắt đầu giao",
+    "complete": "Xác nhận hoàn thành",
+    "failed": "Giao không được",
+    "hubNews": "Tin từ kho",
+    "notePlaceholder": "Ghi chú (không bắt buộc)",
+    "reasonPlaceholder": "Lý do (bắt buộc)",
+    "confirm": "Xác nhận"
   }
 }

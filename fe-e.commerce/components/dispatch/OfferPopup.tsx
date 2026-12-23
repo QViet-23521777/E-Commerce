@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
-import { answerOffer, errorText, fetchOffer, type OfferView } from "@/lib/dispatch";
+import { useTranslations } from "next-intl";
+import { answerOffer, errorNotice, fetchOffer, type OfferView } from "@/lib/dispatch";
+import { noticeText, type Notice } from "@/lib/i18nKeys";
+import { useFormat } from "@/lib/useFormat";
 import { clock, remainingMs } from "@/lib/dispatchView";
 import { isLoggedIn } from "@/lib/auth";
 import { useSocketConnected, useSocketEvent } from "@/lib/socket";
@@ -21,12 +24,14 @@ type Shown = { offer: OfferView; at: number };
 
 /** The new-offer popup of the driver portal: what, from where to where, and how long is left. */
 export default function OfferPopup() {
+  const t = useTranslations();
+  const f = useFormat();
   const pathname = usePathname();
   const active = pathname !== "/shipper/login";
   const [shown, setShown] = useState<Shown | null>(null);
   const [left, setLeft] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [refused, setRefused] = useState("");
+  const [refused, setRefused] = useState<Notice | null>(null);
   const [muted, setMuted] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const answering = useRef(false);
@@ -98,9 +103,9 @@ export default function OfferPopup() {
   const route = shown ? `${shown.offer.from} → ${shown.offer.to}` : "";
   useEffect(() => {
     if (!offerId || document.visibilityState === "visible") return;
-    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    if (!("Notification" in window) || Notification.permission !== "granted") return; // i18n-ignore browser API name
     try {
-      const n = new Notification("Đơn mới", { body: route, tag: offerId });
+      const n = new Notification(t("dispatch.offer.title"), { body: route, tag: offerId });
       n.onclick = () => {
         window.focus();
         n.close();
@@ -109,11 +114,11 @@ export default function OfferPopup() {
     } catch {
       // Chrome on Android refuses this call; the popup and the sound remain.
     }
-  }, [offerId, route]);
+  }, [offerId, route, t]);
 
   useEffect(() => {
     if (!refused) return;
-    const timer = setTimeout(() => setRefused(""), REFUSED_MS);
+    const timer = setTimeout(() => setRefused(null), REFUSED_MS);
     return () => clearTimeout(timer);
   }, [refused]);
 
@@ -126,7 +131,7 @@ export default function OfferPopup() {
     try {
       await answerOffer(shown.offer.id, how);
     } catch (e) {
-      setRefused(errorText(e, "Chưa gửi được câu trả lời, hãy thử lại."));
+      setRefused(errorNotice(e, "dispatch.offer.sendFailed"));
       // 409: the offer is gone. Anything else: it may still be theirs, so keep it up.
       settled = (e as { status?: number })?.status === 409;
     }
@@ -145,7 +150,7 @@ export default function OfferPopup() {
           role="status"
           className="fixed top-20 inset-x-4 sm:left-1/2 sm:right-auto sm:-translate-x-1/2 z-[2100] text-sm font-semibold text-error bg-white border-2 border-error rounded-xl px-4 py-3 text-center"
         >
-          {refused}
+          {noticeText(t, refused)}
         </p>
       )}
       {shown && (
@@ -154,16 +159,16 @@ export default function OfferPopup() {
             ref={box}
             tabIndex={-1}
             role="alertdialog"
-            aria-modal="true"
+            aria-modal
             aria-labelledby="offer-title"
             aria-describedby="offer-route"
             className="w-full max-w-md bg-white rounded-2xl border-2 border-deep-navy overflow-hidden outline-none"
           >
             <div className="flex items-center justify-between px-5 py-3 bg-deep-navy">
               <h2 id="offer-title" className="font-bold text-orange-400">
-                Đơn mới
+                {t("dispatch.offer.title")}
               </h2>
-              <span aria-label="Thời gian còn lại" className="font-mono text-lg font-bold text-white tabular-nums">
+              <span aria-label={t("dispatch.offer.timeLeft")} className="font-mono text-lg font-bold text-white tabular-nums">
                 {clock(left)}
               </span>
             </div>
@@ -173,31 +178,33 @@ export default function OfferPopup() {
               </p>
               <p className="text-sm text-on-surface-variant mt-1">
                 {[
-                  `${shown.offer.count} kiện`,
-                  shown.offer.distanceKm !== null ? `cách kho ${shown.offer.distanceKm.toFixed(1).replace(".", ",")} km` : null,
+                  t("dispatch.offer.count", { count: shown.offer.count }),
+                  shown.offer.distanceKm !== null
+                    ? t("dispatch.offer.distance", { km: f.number(shown.offer.distanceKm, { minFractionDigits: 1, maxFractionDigits: 1 }) })
+                    : null,
                   ...shown.offer.addresses,
                 ]
                   .filter(Boolean)
                   .join(" · ")}
               </p>
               {shown.offer.legKind === "last_mile" && (
-                <p className="text-xs text-on-surface-variant mt-2">Địa chỉ đầy đủ hiện sau khi bạn nhận đơn.</p>
+                <p className="text-xs text-on-surface-variant mt-2">{t("dispatch.offer.fullAddress")}</p>
               )}
-              {muted && <p className="text-xs text-on-surface-variant mt-2">Chạm vào màn hình để bật tiếng báo.</p>}
+              {muted && <p className="text-xs text-on-surface-variant mt-2">{t("dispatch.offer.unmute")}</p>}
               <div className="grid grid-cols-2 gap-3 mt-5">
                 <button
                   onClick={() => void answer("decline")}
                   disabled={busy}
                   className="h-12 rounded-xl border-2 border-deep-navy/20 text-sm font-semibold text-deep-navy hover:border-deep-navy disabled:opacity-50"
                 >
-                  Từ chối
+                  {t("dispatch.offer.decline")}
                 </button>
                 <button
                   onClick={() => void answer("accept")}
                   disabled={busy}
                   className="h-12 rounded-xl bg-primary-container text-deep-navy text-sm font-bold border-2 border-transparent hover:border-deep-navy focus-visible:border-deep-navy outline-none disabled:opacity-50"
                 >
-                  {busy ? "Đang gửi…" : "Nhận"}
+                  {busy ? t("dispatch.offer.sending") : t("dispatch.offer.accept")}
                 </button>
               </div>
             </div>

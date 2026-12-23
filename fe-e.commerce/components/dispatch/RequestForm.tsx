@@ -1,40 +1,45 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import {
-  KIND_LABEL,
   createRequest,
-  errorText,
+  errorNotice,
   fetchMyRequests,
   withdrawRequest,
   type ChangeRequest,
   type DriverCard,
 } from "@/lib/dispatch";
-import { when } from "./DriverBits";
+import { noticeText, translateOr, type Notice } from "@/lib/i18nKeys";
+import { useWhen } from "./DriverBits";
 import { CARD, FIELD, PRIMARY, SECONDARY } from "./styles";
 import { useDispatchRefresh } from "./useDispatchRefresh";
 
 const MIN_REASON = 20;
-const STATUS: Record<ChangeRequest["status"], string> = {
-  pending: "Đang chờ admin duyệt",
-  approved: "Đã duyệt",
-  rejected: "Bị từ chối",
-  withdrawn: "Đã rút lại",
-};
 
-export const requestText = (r: ChangeRequest): string =>
-  r.type === "kind"
-    ? `Đổi loại: ${KIND_LABEL[r.from as "shipper"] ?? r.from} → ${KIND_LABEL[r.to as "truck"] ?? r.to}`
-    : `Đổi sức chở: ${r.from} → ${r.to} kiện`;
+/** The one-line summary of a change request in the shown language. */
+export function useRequestText(): (r: ChangeRequest) => string {
+  const t = useTranslations();
+  return (r) =>
+    r.type === "kind"
+      ? t("dispatch.request.kindLine", {
+          from: translateOr(t, `dispatch.kind.${r.from}`, r.from),
+          to: translateOr(t, `dispatch.kind.${r.to}`, r.to),
+        })
+      : t("dispatch.request.capacityLine", { from: r.from, to: Number(r.to) });
+}
 
 /** Asks an admin for another kind or capacity, and shows how the last request went. */
 export default function RequestForm({ profile }: { profile: DriverCard }) {
+  const t = useTranslations();
+  const at = useWhen();
+  const requestText = useRequestText();
   const [latest, setLatest] = useState<ChangeRequest | null>(null);
   const [type, setType] = useState<"capacity" | "kind">("capacity");
   const [capacity, setCapacity] = useState("");
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Notice | null>(null);
   const otherKind = profile.kind === "shipper" ? "truck" : "shipper";
 
   const load = useCallback(() => {
@@ -47,12 +52,12 @@ export default function RequestForm({ profile }: { profile: DriverCard }) {
 
   async function run(work: () => Promise<unknown>) {
     setBusy(true);
-    setError("");
+    setError(null);
     try {
       await work();
       load();
     } catch (e) {
-      setError(errorText(e, "Không gửi được yêu cầu."));
+      setError(errorNotice(e, "dispatch.request.failed"));
     } finally {
       setBusy(false);
     }
@@ -70,30 +75,30 @@ export default function RequestForm({ profile }: { profile: DriverCard }) {
   const ready = reason.trim().length >= MIN_REASON && (type === "kind" || Number(capacity) >= 1);
   return (
     <section className={`${CARD} p-5 space-y-3`}>
-      <h2 className="font-semibold text-on-surface">Xin đổi loại hoặc sức chở</h2>
+      <h2 className="font-semibold text-on-surface">{t("dispatch.request.title")}</h2>
       {latest && (
         <div className="text-sm border-2 border-deep-navy/15 rounded-lg p-3">
           <p className="font-semibold text-on-surface">{requestText(latest)}</p>
           <p className="text-xs text-on-surface-variant mt-0.5">
-            {STATUS[latest.status]} · {when(latest.createdAt)}
+            {t(`dispatch.request.${latest.status}`)} · {at(latest.createdAt)}
           </p>
-          {latest.decisionNote && <p className="text-xs text-on-surface mt-1">Lý do: {latest.decisionNote}</p>}
+          {latest.decisionNote && <p className="text-xs text-on-surface mt-1">{t("dispatch.request.reason", { note: latest.decisionNote })}</p>}
         </div>
       )}
       {latest?.status === "pending" ? (
         <button onClick={() => void run(() => withdrawRequest(latest.id))} disabled={busy} className={SECONDARY}>
-          Rút lại yêu cầu
+          {t("dispatch.request.withdraw")}
         </button>
       ) : (
         <form onSubmit={submit} className="space-y-3">
           <select
             value={type}
             onChange={(e) => setType(e.target.value as "capacity" | "kind")}
-            aria-label="Muốn đổi"
+            aria-label={t("dispatch.request.want")}
             className={FIELD}
           >
-            <option value="capacity">Sức chở (hiện {profile.capacity} kiện)</option>
-            <option value="kind">Chuyển thành {KIND_LABEL[otherKind]}</option>
+            <option value="capacity">{t("dispatch.request.capacityOption", { count: profile.capacity })}</option>
+            <option value="kind">{t("dispatch.request.switchTo", { kind: t(`dispatch.kind.${otherKind}`) })}</option>
           </select>
           {type === "capacity" && (
             <input
@@ -102,8 +107,8 @@ export default function RequestForm({ profile }: { profile: DriverCard }) {
               max={1000}
               value={capacity}
               onChange={(e) => setCapacity(e.target.value)}
-              placeholder="Số kiện mới"
-              aria-label="Số kiện mới"
+              placeholder={t("dispatch.request.newCount")}
+              aria-label={t("dispatch.request.newCount")}
               className={FIELD}
             />
           )}
@@ -112,17 +117,17 @@ export default function RequestForm({ profile }: { profile: DriverCard }) {
             onChange={(e) => setReason(e.target.value)}
             rows={3}
             maxLength={500}
-            placeholder={`Lý do (ít nhất ${MIN_REASON} ký tự)`}
-            aria-label="Lý do"
+            placeholder={t("dispatch.request.reasonPlaceholder", { min: MIN_REASON })}
+            aria-label={t("dispatch.request.reasonLabel")}
             className={`${FIELD} h-auto py-2`}
           />
-          <p className="text-xs text-on-surface-variant">Tối đa 2 yêu cầu mỗi 30 ngày.</p>
+          <p className="text-xs text-on-surface-variant">{t("dispatch.request.limit")}</p>
           <button type="submit" disabled={busy || !ready} className={PRIMARY}>
-            Gửi admin duyệt
+            {t("dispatch.request.submit")}
           </button>
         </form>
       )}
-      {error && <p className="text-sm text-error">{error}</p>}
+      {error && <p className="text-sm text-error">{noticeText(t, error)}</p>}
     </section>
   );
 }

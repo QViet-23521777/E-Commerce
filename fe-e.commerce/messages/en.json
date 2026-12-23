@@ -1863,6 +1863,55 @@
       "title": "Channel with the driver",
       "loadFailed": "Could not load the messages.",
       "empty": "No updates yet."
+    },
+    "offer": {
+      "title": "New order",
+      "timeLeft": "Time left",
+      "count": "{count, plural, one {# parcel} other {# parcels}}",
+      "distance": "{km} km from the hub",
+      "fullAddress": "The full address shows after you accept the order.",
+      "unmute": "Tap the screen to turn the alert sound on.",
+      "decline": "Decline",
+      "accept": "Accept",
+      "sending": "Sending…",
+      "sendFailed": "Could not send your answer, please try again."
+    },
+    "duty": {
+      "takeJobs": "Take jobs",
+      "toggleFailed": "Could not change your status.",
+      "offHeld": "You will get no new orders, finish the parcels you are holding.",
+      "offIdle": "Turn this on so the hub can send you orders. Keep this page open to get alerts.",
+      "noPosition": "Turn on location to get priority for orders near you."
+    },
+    "profile": {
+      "title": "My details",
+      "code": "Code",
+      "plate": "Plate",
+      "vehicleType": "Vehicle type",
+      "vehiclePlaceholder": "Motorbike",
+      "save": "Save",
+      "saved": "Saved. The hub and admin see the new details right away.",
+      "saveFailed": "Could not save."
+    },
+    "request": {
+      "title": "Ask to change type or capacity",
+      "pending": "Waiting for admin approval",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "withdrawn": "Withdrawn",
+      "kindLine": "Change type: {from} → {to}",
+      "capacityLine": "Change capacity: {from} → {to, plural, one {# parcel} other {# parcels}}",
+      "reason": "Reason: {note}",
+      "withdraw": "Withdraw request",
+      "want": "Change",
+      "capacityOption": "Capacity (now {count, plural, one {# parcel} other {# parcels}})",
+      "switchTo": "Switch to {kind}",
+      "newCount": "New parcel count",
+      "reasonLabel": "Reason",
+      "reasonPlaceholder": "Reason (at least {min} characters)",
+      "limit": "At most 2 requests every 30 days.",
+      "submit": "Send to admin for approval",
+      "failed": "Could not send the request."
     }
   },
   "hub": {
@@ -1914,5 +1963,32 @@
       "waitShipper": "Waiting for the shipper to confirm",
       "waitHub": "Waiting for another hub"
     }
+  },
+  "shipper": {
+    "eyebrow": "Shipper",
+    "title": "Deliveries",
+    "loadFailed": "Could not load the delivery list.",
+    "noGeo": "This device does not support location.",
+    "noPermission": "You have not allowed access to your location.",
+    "reasonRequired": "Please enter why the delivery failed.",
+    "updateFailed": "Could not update the order.",
+    "notShipper": "This account is not set up as a shipper yet.",
+    "gpsLost": "GPS signal lost",
+    "info": "General information",
+    "hub": "Hub",
+    "stopCount": "Delivery stops",
+    "stops": "Delivery stops list",
+    "noJobs": "No orders to deliver yet.",
+    "noAddress": "No delivery address yet",
+    "eta": "Expected: {time}",
+    "etaUnknown": "Not set yet",
+    "stop": "Stop",
+    "start": "Start delivering",
+    "complete": "Confirm delivered",
+    "failed": "Could not deliver",
+    "hubNews": "Messages from the hub",
+    "notePlaceholder": "Note (optional)",
+    "reasonPlaceholder": "Reason (required)",
+    "confirm": "Confirm"
   }
 }

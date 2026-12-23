@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { approveRequest, errorText, rejectRequest, type ChangeRequest } from "@/lib/dispatch";
 import { when } from "./DriverBits";
-import { requestText } from "./RequestForm";
+import { useRequestText } from "./RequestForm";
 import { CARD, FIELD, PRIMARY, SECONDARY } from "./styles";
 
 function RequestRow({ request: r, onDone }: { request: ChangeRequest; onDone: () => void }) {
@@ -11,6 +11,7 @@ function RequestRow({ request: r, onDone }: { request: ChangeRequest; onDone: ()
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const requestText = useRequestText();
 
   async function decide(work: () => Promise<unknown>) {
     setBusy(true);

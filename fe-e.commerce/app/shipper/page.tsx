@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { Loader2, Bike, AlertCircle, WifiOff, MapPin } from "lucide-react";
 import DutyBar from "@/components/dispatch/DutyBar";
-import { LogList } from "@/components/dispatch/DriverBits";
+import { LogList, useWhen } from "@/components/dispatch/DriverBits";
 import { OFFER_ANSWERED } from "@/components/dispatch/OfferPopup";
 import ParcelList from "@/components/dispatch/ParcelList";
 import ProfileForm from "@/components/dispatch/ProfileForm";
@@ -12,7 +13,9 @@ import RequestForm from "@/components/dispatch/RequestForm";
 import { CARD } from "@/components/dispatch/styles";
 import { useDispatchRefresh } from "@/components/dispatch/useDispatchRefresh";
 import { PortalEyebrow } from "@/components/StaffHeader";
-import { fetchMyLog, type LogEntry } from "@/lib/dispatch";
+import { errorNotice, fetchMyLog, type LogEntry } from "@/lib/dispatch";
+import { gpsNoticeKey, nextNoticeKey } from "@/lib/gpsNotice";
+import { noticeText, tDesc, type Notice } from "@/lib/i18nKeys";
 import { isLoggedIn } from "@/lib/auth";
 import {
   completeJob,
@@ -22,7 +25,6 @@ import {
   type ShipperMe,
 } from "@/lib/tracking";
 import { ShipperMap } from "@/components/map";
-import { gpsNotice, nextNotice } from "@/lib/gpsNotice";
 
 const SEND_EVERY_MS = 7_000;
 const GPS_LOST_MS = 30_000;
@@ -30,10 +32,12 @@ const GPS_LOST_MS = 30_000;
 type Dialog = { orderId: string; kind: "delivered" | "failed" } | null;
 
 export default function ShipperPage() {
+  const t = useTranslations();
+  const at = useWhen();
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<ShipperMe | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Notice | null>(null);
   const [notice, setNotice] = useState("");
   const [activeId, setActiveId] = useState<string | null>(null);
   const [me, setMe] = useState<{ lat: number; lng: number } | null>(null);
@@ -99,7 +103,7 @@ export default function ShipperPage() {
       })
       .catch((e) => {
         if (!cancelled)
-          setError((e as { message?: string })?.message || "Không tải được danh sách giao hàng.");
+          setError(errorNotice(e, "shipper.loadFailed"));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -147,11 +151,11 @@ export default function ShipperPage() {
 
   function start(orderId: string) {
     if (!("geolocation" in navigator)) {
-      setError("Thiết bị không hỗ trợ định vị.");
+      setError({ key: "shipper.noGeo" });
       return;
     }
     stop();
-    setError("");
+    setError(null);
     setNotice("");
     lastSent.current = 0;
     lastFix.current = Date.now();
@@ -169,29 +173,29 @@ export default function ShipperPage() {
         sendLocation(orderId, { lat, lng, accuracy })
           .then(() => {
             const r = { orderId, activeOrderId: activeRef.current, ok: true };
-            setNotice((prev) => nextNotice(prev, r) ?? "");
+            setNotice((prev) => nextNoticeKey(prev, r) ?? "");
           })
           .catch(async (e) => {
             const status = (e as { status?: number })?.status;
             const r = { orderId, activeOrderId: activeRef.current, status, ok: false };
-            setNotice((prev) => nextNotice(prev, r) ?? "");
-            const n = gpsNotice(status);
+            setNotice((prev) => nextNoticeKey(prev, r) ?? "");
+            const n = gpsNoticeKey(status);
             if (!n?.stop || orderId !== r.activeOrderId) return;
             stop();
             try {
               const d = await load();
-              if (!d) throw new Error("not a shipper");
+              if (!d) throw new Error("not a shipper"); // i18n-ignore internal error, never shown
             } catch {
               // Refresh failed (403 or nothing back): clear the list and say why.
               setData(null);
               setNotice("");
-              setError(n.text);
+              setError({ key: n.key });
             }
           });
       },
       (err) => {
         if (err.code === err.PERMISSION_DENIED) {
-          setError("Bạn chưa cấp quyền truy cập vị trí.");
+          setError({ key: "shipper.noPermission" });
           stop();
         }
       },
@@ -201,7 +205,7 @@ export default function ShipperPage() {
 
   function openDialog(orderId: string, kind: "delivered" | "failed") {
     setNote("");
-    setError("");
+    setError(null);
     setDialog({ orderId, kind });
   }
 
@@ -209,18 +213,18 @@ export default function ShipperPage() {
     if (!dialog) return;
     const text = note.trim();
     if (dialog.kind === "failed" && !text) {
-      setError("Vui lòng nhập lý do giao không được.");
+      setError({ key: "shipper.reasonRequired" });
       return;
     }
     setBusy(true);
-    setError("");
+    setError(null);
     try {
       await completeJob(dialog.orderId, dialog.kind, text || undefined);
       if (activeRef.current === dialog.orderId) stop();
       setDialog(null);
       await load();
     } catch (e) {
-      setError((e as { message?: string })?.message || "Không cập nhật được đơn hàng.");
+      setError(errorNotice(e, "shipper.updateFailed"));
       // Usually the order changed elsewhere (e.g. closed at the hub): show the list as it is now.
       setDialog(null);
       if (activeRef.current === dialog.orderId) stop();
@@ -243,8 +247,8 @@ export default function ShipperPage() {
       <div className="min-h-screen bg-background flex items-center justify-center px-4">
         <div className="text-center max-w-sm">
           <Bike className="w-12 h-12 text-outline mx-auto mb-4" />
-          <p className="text-on-surface">Tài khoản này chưa được gán làm shipper.</p>
-          {error && <p className="text-sm text-error mt-3">{error}</p>}
+          <p className="text-on-surface">{t("shipper.notShipper")}</p>
+          {error && <p className="text-sm text-error mt-3">{noticeText(t, error)}</p>}
         </div>
       </div>
     );
@@ -255,22 +259,22 @@ export default function ShipperPage() {
   return (
     <div className="min-h-screen bg-background">
       <div className="max-w-[1200px] mx-auto px-4 sm:px-10 py-10">
-        <PortalEyebrow portal="shipper">Shipper</PortalEyebrow>
-        <h1 className="text-display-lg-mobile text-on-surface mb-6">Giao hàng</h1>
+        <PortalEyebrow portal="shipper">{t("shipper.eyebrow")}</PortalEyebrow>
+        <h1 className="text-display-lg-mobile text-on-surface mb-6">{t("shipper.title")}</h1>
 
         {gpsLost && (
           <div className="mb-4 flex items-center gap-2 text-sm text-error border-2 border-error/30 bg-error/5 rounded-xl px-4 py-3">
-            <WifiOff className="w-4 h-4 shrink-0" /> Mất tín hiệu GPS
+            <WifiOff className="w-4 h-4 shrink-0" /> {t("shipper.gpsLost")}
           </div>
         )}
         {notice && (
           <div className="mb-4 flex items-center gap-2 text-sm text-on-surface border-2 border-deep-navy/20 rounded-xl px-4 py-3">
-            <MapPin className="w-4 h-4 shrink-0" /> {notice}
+            <MapPin className="w-4 h-4 shrink-0" /> {tDesc(t, { key: notice })}
           </div>
         )}
         {error && !dialog && (
           <div className="mb-4 flex items-center gap-2 text-sm text-error border-2 border-error/30 bg-error/5 rounded-xl px-4 py-3">
-            <AlertCircle className="w-4 h-4 shrink-0" /> {error}
+            <AlertCircle className="w-4 h-4 shrink-0" /> {noticeText(t, error)}
           </div>
         )}
 
@@ -280,23 +284,23 @@ export default function ShipperPage() {
           <div className="space-y-6">
             <ParcelList parcels={data.parcels} onChange={reload} />
             <div className="border-2 border-deep-navy rounded-xl p-5 bg-surface-container-lowest">
-              <h2 className="font-semibold text-on-surface mb-3">Thông tin chung</h2>
+              <h2 className="font-semibold text-on-surface mb-3">{t("shipper.info")}</h2>
               <dl className="text-sm space-y-1">
                 <div className="flex justify-between gap-3">
-                  <dt className="text-on-surface-variant">Kho</dt>
+                  <dt className="text-on-surface-variant">{t("shipper.hub")}</dt>
                   <dd className="font-semibold text-deep-navy text-right">{data.hub.name}</dd>
                 </div>
                 <div className="flex justify-between gap-3">
-                  <dt className="text-on-surface-variant">Số điểm giao</dt>
+                  <dt className="text-on-surface-variant">{t("shipper.stopCount")}</dt>
                   <dd className="font-semibold text-deep-navy">{jobs.length}</dd>
                 </div>
               </dl>
             </div>
 
             <div className="border-2 border-deep-navy rounded-xl p-5 bg-surface-container-lowest">
-              <h2 className="font-semibold text-on-surface mb-3">Danh sách điểm giao</h2>
+              <h2 className="font-semibold text-on-surface mb-3">{t("shipper.stops")}</h2>
               {jobs.length === 0 ? (
-                <p className="text-sm text-on-surface-variant">Chưa có đơn nào cần giao.</p>
+                <p className="text-sm text-on-surface-variant">{t("shipper.noJobs")}</p>
               ) : (
                 <ol className="space-y-3">
                   {jobs.map((j, i) => {
@@ -315,11 +319,10 @@ export default function ShipperPage() {
                               {j.orderId}
                             </p>
                             <p className="text-xs text-on-surface-variant mt-0.5">
-                              {j.destAddress ?? "Chưa có địa chỉ giao"}
+                              {j.destAddress ?? t("shipper.noAddress")}
                             </p>
                             <p className="text-xs text-on-surface-variant mt-0.5">
-                              Dự kiến:{" "}
-                              {j.eta ? new Date(j.eta).toLocaleString("vi-VN") : "Chưa xác định"}
+                              {t("shipper.eta", { time: (j.eta && at(j.eta)) || t("shipper.etaUnknown") })}
                             </p>
                           </div>
                         </div>
@@ -329,27 +332,27 @@ export default function ShipperPage() {
                               onClick={stop}
                               className="px-2.5 py-1.5 rounded-lg border-2 border-deep-navy/20 text-xs font-semibold text-deep-navy hover:border-deep-navy"
                             >
-                              Dừng
+                              {t("shipper.stop")}
                             </button>
                           ) : (
                             <button
                               onClick={() => start(j.orderId)}
                               className="px-2.5 py-1.5 rounded-lg bg-primary-container text-deep-navy text-xs font-bold border-2 border-transparent hover:border-deep-navy"
                             >
-                              Bắt đầu giao
+                              {t("shipper.start")}
                             </button>
                           )}
                           <button
                             onClick={() => openDialog(j.orderId, "delivered")}
                             className="px-2.5 py-1.5 rounded-lg border-2 border-deep-navy/20 text-xs font-semibold text-deep-navy hover:border-deep-navy"
                           >
-                            Xác nhận hoàn thành
+                            {t("shipper.complete")}
                           </button>
                           <button
                             onClick={() => openDialog(j.orderId, "failed")}
                             className="px-2.5 py-1.5 rounded-lg border-2 border-error/30 text-xs font-semibold text-error hover:border-error"
                           >
-                            Giao không được
+                            {t("shipper.failed")}
                           </button>
                         </div>
                       </li>
@@ -369,7 +372,7 @@ export default function ShipperPage() {
           <ProfileForm profile={data.profile} onChange={reload} />
           <RequestForm profile={data.profile} />
           <section className={`${CARD} p-5`}>
-            <h2 className="font-semibold text-on-surface mb-3">Tin từ kho</h2>
+            <h2 className="font-semibold text-on-surface mb-3">{t("shipper.hubNews")}</h2>
             <div className="max-h-80 overflow-y-auto">
               <LogList entries={log} showHub />
             </div>
@@ -381,12 +384,12 @@ export default function ShipperPage() {
         <div
           className="fixed inset-0 z-[2000] bg-black/40 flex items-center justify-center px-4"
           role="dialog"
-          aria-modal="true"
+          aria-modal
           aria-labelledby="complete-title"
         >
           <div className="w-full max-w-md bg-white rounded-xl border-2 border-deep-navy p-6">
             <h3 id="complete-title" className="font-semibold text-on-surface mb-1">
-              {dialog.kind === "delivered" ? "Xác nhận hoàn thành" : "Giao không được"}
+              {dialog.kind === "delivered" ? t("shipper.complete") : t("shipper.failed")}
             </h3>
             <p className="text-xs font-mono text-on-surface-variant mb-3 break-all">
               {dialog.orderId}
@@ -396,28 +399,28 @@ export default function ShipperPage() {
               onChange={(e) => setNote(e.target.value)}
               rows={3}
               placeholder={
-                dialog.kind === "delivered" ? "Ghi chú (không bắt buộc)" : "Lý do (bắt buộc)"
+                dialog.kind === "delivered" ? t("shipper.notePlaceholder") : t("shipper.reasonPlaceholder")
               }
               className="w-full px-3 py-2 border-2 border-deep-navy/20 rounded-xl text-sm text-on-surface focus:border-primary-container outline-none"
             />
-            {error && <p className="text-sm text-error mt-2">{error}</p>}
+            {error && <p className="text-sm text-error mt-2">{noticeText(t, error)}</p>}
             <div className="flex justify-end gap-2 mt-4">
               <button
                 onClick={() => {
                   setDialog(null);
-                  setError("");
+                  setError(null);
                 }}
                 disabled={busy}
                 className="px-4 py-2 rounded-lg border-2 border-deep-navy/20 text-sm font-semibold text-deep-navy disabled:opacity-50"
               >
-                Huỷ
+                {t("common.cancel")}
               </button>
               <button
                 onClick={confirm}
                 disabled={busy}
                 className="px-4 py-2 rounded-lg bg-primary-container text-deep-navy text-sm font-bold border-2 border-transparent hover:border-deep-navy disabled:opacity-50"
               >
-                Xác nhận
+                {t("shipper.confirm")}
               </button>
             </div>
           </div>
