@@ -860,6 +860,80 @@
         "activate": "Kích hoạt shop",
         "editDetails": "Sửa thông tin"
       }
+    },
+    "dashboard": {
+      "overview": "Tổng quan",
+      "title": "Bảng điều khiển người bán",
+      "trend": "Xu hướng",
+      "monthlyRevenue": "Doanh thu theo tháng",
+      "trailing6": "6 tháng gần nhất",
+      "thisMonth": "{amount} trong tháng này",
+      "lowStock": "Sắp hết hàng",
+      "restockSoon": "Cần nhập thêm sớm",
+      "loading": "Đang tải…",
+      "allStocked": "Tất cả sản phẩm đều còn đủ hàng.",
+      "out": "Hết hàng",
+      "left": "Còn {count}",
+      "manageInventory": "Quản lý kho",
+      "recentOrders": "Đơn hàng gần đây",
+      "loadingOrders": "Đang tải đơn hàng…",
+      "noOrders": "Chưa có đơn hàng nào.",
+      "productFallback": "Sản phẩm",
+      "customerFallback": "Khách hàng {id}",
+      "items": "{count} sản phẩm",
+      "stats": {
+        "revenueMonth": "Doanh thu tháng này",
+        "pendingOrders": "Đơn đang chờ",
+        "productsListed": "Sản phẩm đang bán",
+        "avgRating": "Đánh giá trung bình"
+      },
+      "sub": {
+        "noPriorMonth": "chưa có tháng trước",
+        "vsLastMonth": "{pct} so với tháng trước",
+        "requireConfirm": "{count} đơn cần xác nhận",
+        "lowOnStock": "{count} sản phẩm sắp hết hàng",
+        "reviewsTotal": "{count} đánh giá"
+      },
+      "cols": {
+        "order": "Đơn hàng",
+        "customer": "Khách hàng",
+        "items": "Sản phẩm",
+        "total": "Tổng tiền",
+        "status": "Trạng thái"
+      },
+      "time": {
+        "justNow": "Vừa xong",
+        "hoursAgo": "{count} giờ trước",
+        "yesterday": "Hôm qua",
+        "daysAgo": "{count} ngày trước"
+      },
+      "months": {
+        "jan": "Th1",
+        "feb": "Th2",
+        "mar": "Th3",
+        "apr": "Th4",
+        "may": "Th5",
+        "jun": "Th6",
+        "jul": "Th7",
+        "aug": "Th8",
+        "sep": "Th9",
+        "oct": "Th10",
+        "nov": "Th11",
+        "dec": "Th12"
+      }
+    },
+    "reviews": {
+      "eyebrow": "Uy tín",
+      "title": "Đánh giá của khách hàng",
+      "subtitle": "Phản hồi các đánh giá về sản phẩm của bạn. Phản hồi hiển thị công khai trên trang sản phẩm.",
+      "loading": "Đang tải đánh giá…",
+      "empty": "Sản phẩm của bạn chưa có đánh giá nào.",
+      "hidden": "Đã ẩn",
+      "yourReply": "Phản hồi của bạn",
+      "replyPlaceholder": "Viết phản hồi công khai…",
+      "reply": "Phản hồi",
+      "stars": "{value} trên 5 sao",
+      "reported": "{count} lượt báo cáo"
     }
   }
 }

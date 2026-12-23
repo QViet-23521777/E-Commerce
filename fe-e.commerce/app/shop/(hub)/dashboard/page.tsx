@@ -15,11 +15,15 @@ import {
   Truck,
 } from "lucide-react";
 import Link from "next/link";
+import { useLocale, useTranslations } from "next-intl";
 import { useState, useEffect, useMemo } from "react";
 import { getUser } from "@/lib/auth";
 import { fetchSellerInventory, type InventoryItem } from "@/lib/seller";
-import { formatVND, type BackendProduct } from "@/lib/products";
-import { fetchSellerOrders, FULFILLMENT_LABEL, type Order } from "@/lib/orders";
+import type { BackendProduct } from "@/lib/products";
+import { fetchSellerOrders, type Order } from "@/lib/orders";
+import { useFormat } from "@/lib/useFormat";
+import { intlLocale, type Lang } from "@/lib/lang";
+import { translateOr } from "@/lib/i18nKeys";
 import { useSocketEvent } from "@/lib/socket";
 import { monthlyRevenue, revenueSummary } from "@/lib/analytics";
 
@@ -37,49 +41,60 @@ const STATUS_META: Record<
   string,
   { color: string; icon: React.ElementType }
 > = {
-  "To Confirm": {
+  to_confirm: {
     color: "bg-amber-50 text-amber-700 border-amber-200",
     icon: Clock,
   },
-  Processing: {
+  processing: {
     color: "bg-blue-50 text-blue-700 border-blue-200",
     icon: Package,
   },
-  Shipped: {
+  shipped: {
     color: "bg-tertiary/10 text-tertiary border-tertiary/30",
     icon: Truck,
   },
-  Delivered: {
+  delivered: {
     color: "bg-primary/10 text-primary border-primary/20",
     icon: CheckCircle2,
   },
-  Cancelled: {
+  cancelled: {
     color: "bg-red-50 text-red-700 border-red-200",
     icon: AlertTriangle,
   },
 };
 
-function relativeDate(iso?: string): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "";
-  const diff = Date.now() - d.getTime();
-  const hrs = Math.floor(diff / 3_600_000);
-  if (hrs < 1) return "Just now";
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  if (days === 1) return "Yesterday";
-  if (days < 7) return `${days} days ago`;
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-
-const today = new Date().toLocaleDateString("en-US", {
-  weekday: "long",
-  month: "long",
-  day: "numeric",
-});
+const MONTH_KEYS = [
+  "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+] as const;
 
 export default function DashboardPage() {
+  const t = useTranslations("shop.dashboard");
+  const tMonth = useTranslations("shop.dashboard.months");
+  const tCommon = useTranslations("common");
+  const tStatus = useTranslations("orders.status");
+  const f = useFormat();
+  const locale = intlLocale(useLocale() as Lang);
+  const today = new Intl.DateTimeFormat(locale, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    timeZone: "Asia/Ho_Chi_Minh", // i18n-ignore time zone id
+  }).format(new Date());
+
+  const relativeDate = (iso?: string): string => {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    const diff = Date.now() - d.getTime();
+    const hrs = Math.floor(diff / 3_600_000);
+    if (hrs < 1) return t("time.justNow");
+    if (hrs < 24) return t("time.hoursAgo", { count: hrs });
+    const days = Math.floor(hrs / 24);
+    if (days === 1) return t("time.yesterday");
+    if (days < 7) return t("time.daysAgo", { count: days });
+    return f.date(d);
+  };
+
   const [productCount, setProductCount] = useState<number | null>(null);
   const [lowStock, setLowStock] = useState<LowStockEntry[]>([]);
   const [invLoading, setInvLoading] = useState(true);
@@ -107,7 +122,7 @@ export default function DashboardPage() {
                 : null;
             return {
               id: i._id,
-              name: p?.name || i.name || "Product",
+              name: p?.name || i.name || "",
               stock: i.quantity ?? 0,
             };
           });
@@ -163,35 +178,43 @@ export default function DashboardPage() {
   const toConfirmCount = orders.filter((o) => o.fulfillmentStatus === "to_confirm").length;
   const recentOrders = orders.slice(0, 5);
 
+  const momText =
+    summary.momChangePct === null
+      ? ""
+      : `${summary.momChangePct >= 0 ? "+" : ""}${summary.momChangePct}%`;
+
   const STATS = [
     {
-      label: "Revenue This Month",
-      value: ordersLoading ? "…" : formatVND(summary.thisMonth),
-      sub: summary.momChangePct === null ? "no prior month" : `${summary.momChangePct >= 0 ? "+" : ""}${summary.momChangePct}% vs last month`,
-      up: (summary.momChangePct ?? 0) >= 0 && summary.thisMonth > 0,
+      label: t("stats.revenueMonth"),
+      value: ordersLoading ? "…" : f.price(summary.thisMonth),
+      sub: summary.momChangePct === null ? t("sub.noPriorMonth") : t("sub.vsLastMonth", { pct: momText }),
+      upText: momText,      up: (summary.momChangePct ?? 0) >= 0 && summary.thisMonth > 0,
       icon: TrendingUp,
       accent: "text-green-600",
     },
     {
-      label: "Pending Orders",
+      label: t("stats.pendingOrders"),
       value: ordersLoading ? "…" : String(pendingOrders.length),
-      sub: `${toConfirmCount} require confirmation`,
+      sub: t("sub.requireConfirm", { count: toConfirmCount }),
+      upText: "",
       up: false,
       icon: ShoppingBag,
       accent: "text-amber-600",
     },
     {
-      label: "Products Listed",
+      label: t("stats.productsListed"),
       value: productCount === null ? "…" : String(productCount),
-      sub: `${lowStock.length} low on stock`,
+      sub: t("sub.lowOnStock", { count: lowStock.length }),
+      upText: "",
       up: false,
       icon: Package,
       accent: "text-on-surface-variant",
     },
     {
-      label: "Average Rating",
+      label: t("stats.avgRating"),
       value: rating.reviews === 0 ? "—" : rating.avg.toFixed(1),
-      sub: `${rating.reviews} reviews total`,
+      sub: t("sub.reviewsTotal", { count: rating.reviews }),
+      upText: "",
       up: false,
       icon: Star,
       accent: "text-primary",
@@ -204,12 +227,13 @@ export default function DashboardPage() {
       <div className="mb-8">
         <div className="flex items-center gap-2 mb-1">
           <div className="h-px w-5 bg-primary-container" />
-          <p className="text-label-caps text-primary">Overview</p>
+          <p className="text-label-caps text-primary">{t("overview")}</p>
         </div>
         <h1 className="text-2xl font-bold text-deep-navy tracking-tight">
-          Seller Dashboard
+          {t("title")}
         </h1>
         <p className="text-sm text-on-surface-variant mt-0.5">
+          {/* i18n-ignore shop name */}
           Nordic Living Co. · {today}
         </p>
       </div>
@@ -233,7 +257,7 @@ export default function DashboardPage() {
                 {stat.up && (
                   <span className="text-[11px] font-bold text-green-600 flex items-center gap-0.5">
                     <ArrowUpRight className="w-3 h-3" />
-                    {stat.sub.split(" ")[0]}
+                    {stat.upText}
                   </span>
                 )}
               </div>
@@ -259,8 +283,8 @@ export default function DashboardPage() {
         >
           <div className="flex items-center justify-between mb-6">
             <div>
-              <p className="text-label-caps text-primary mb-0.5">Trend</p>
-              <h2 className="font-bold text-deep-navy">Monthly Revenue</h2>
+              <p className="text-label-caps text-primary mb-0.5">{t("trend")}</p>
+              <h2 className="font-bold text-deep-navy">{t("monthlyRevenue")}</h2>
             </div>
             {summary.momChangePct !== null && (
               <span className={`text-sm font-bold flex items-center gap-1 border px-2.5 py-1 rounded-full ${
@@ -300,7 +324,7 @@ export default function DashboardPage() {
                       isLatest ? "text-deep-navy font-bold" : "text-on-surface-variant"
                     }`}
                   >
-                    {bar.month}
+                    {translateOr(tMonth, MONTH_KEYS[bar.monthIndex], bar.month)}
                   </span>
                 </div>
               );
@@ -308,8 +332,8 @@ export default function DashboardPage() {
           </div>
 
           <div className="mt-4 pt-4 border-t border-outline-variant flex justify-between text-xs text-on-surface-variant">
-            <span>Trailing 6 months</span>
-            <span className="font-bold text-deep-navy">{formatVND(summary.thisMonth)} this month</span>
+            <span>{t("trailing6")}</span>
+            <span className="font-bold text-deep-navy">{t("thisMonth", { amount: f.price(summary.thisMonth) })}</span>
           </div>
         </motion.div>
 
@@ -325,17 +349,17 @@ export default function DashboardPage() {
               <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
             </div>
             <div>
-              <h2 className="font-bold text-deep-navy text-sm">Low Stock</h2>
-              <p className="text-[10px] text-on-surface-variant">Restock soon</p>
+              <h2 className="font-bold text-deep-navy text-sm">{t("lowStock")}</h2>
+              <p className="text-[10px] text-on-surface-variant">{t("restockSoon")}</p>
             </div>
           </div>
 
           <div className="space-y-3.5">
             {invLoading ? (
-              <p className="text-sm text-on-surface-variant py-4">Loading…</p>
+              <p className="text-sm text-on-surface-variant py-4">{t("loading")}</p>
             ) : lowStock.length === 0 ? (
               <p className="text-sm text-on-surface-variant py-4">
-                All products are well stocked.
+                {t("allStocked")}
               </p>
             ) : (
               lowStock.map((item) => (
@@ -345,7 +369,7 @@ export default function DashboardPage() {
                 >
                   <div className="min-w-0">
                     <p className="text-sm font-semibold text-deep-navy truncate capitalize">
-                      {item.name}
+                      {item.name || t("productFallback")}
                     </p>
                     <p className="text-[10px] text-on-surface-variant font-mono">
                       {item.id.slice(-8)}
@@ -358,7 +382,7 @@ export default function DashboardPage() {
                         : "bg-amber-50 text-amber-700 border-amber-200"
                     }`}
                   >
-                    {item.stock === 0 ? "Out" : `${item.stock} left`}
+                    {item.stock === 0 ? t("out") : t("left", { count: item.stock })}
                   </span>
                 </div>
               ))
@@ -369,7 +393,7 @@ export default function DashboardPage() {
             href="/shop/products"
             className="mt-4 flex items-center gap-1 text-xs font-bold text-primary hover:text-deep-navy transition-colors"
           >
-            Manage inventory
+            {t("manageInventory")}
             <ChevronRight className="w-3 h-3" />
           </Link>
         </motion.div>
@@ -383,12 +407,12 @@ export default function DashboardPage() {
         className="bg-white border-2 border-deep-navy rounded-xl overflow-hidden"
       >
         <div className="flex items-center justify-between px-6 py-4 border-b-2 border-deep-navy">
-          <h2 className="font-bold text-deep-navy">Recent Orders</h2>
+          <h2 className="font-bold text-deep-navy">{t("recentOrders")}</h2>
           <Link
             href="/shop/orders"
             className="text-xs font-bold text-primary hover:text-deep-navy transition-colors flex items-center gap-1"
           >
-            View all
+            {tCommon("seeAll")}
             <ChevronRight className="w-3 h-3" />
           </Link>
         </div>
@@ -397,10 +421,10 @@ export default function DashboardPage() {
           <table className="w-full">
             <thead>
               <tr className="bg-surface-container-low border-b border-outline-variant">
-                {["Order", "Customer", "Items", "Total", "Status", ""].map(
-                  (h) => (
+                {[t("cols.order"), t("cols.customer"), t("cols.items"), t("cols.total"), t("cols.status"), ""].map(
+                  (h, hi) => (
                     <th
-                      key={h}
+                      key={hi}
                       className="text-left text-[10px] font-bold uppercase tracking-widest text-on-surface-variant px-5 py-3 first:pl-6"
                     >
                       {h}
@@ -411,17 +435,18 @@ export default function DashboardPage() {
             </thead>
             <tbody className="divide-y divide-outline-variant">
               {ordersLoading ? (
-                <tr><td colSpan={6} className="px-6 py-8 text-center text-sm text-on-surface-variant">Loading orders…</td></tr>
+                <tr><td colSpan={6} className="px-6 py-8 text-center text-sm text-on-surface-variant">{t("loadingOrders")}</td></tr>
               ) : recentOrders.length === 0 ? (
-                <tr><td colSpan={6} className="px-6 py-8 text-center text-sm text-on-surface-variant">No orders yet.</td></tr>
+                <tr><td colSpan={6} className="px-6 py-8 text-center text-sm text-on-surface-variant">{t("noOrders")}</td></tr>
               ) : (
                 recentOrders.map((order) => {
-                  const label = FULFILLMENT_LABEL[order.fulfillmentStatus ?? "to_confirm"];
-                  const meta = STATUS_META[label] ?? STATUS_META["To Confirm"];
+                  const code = order.fulfillmentStatus ?? "to_confirm";
+                  const label = translateOr(tStatus, code, code);
+                  const meta = STATUS_META[code] ?? STATUS_META.to_confirm;
                   const StatusIcon = meta.icon;
                   const itemCount = (order.items ?? []).reduce((s, it) => s + (it.quantity ?? 0), 0);
                   const customer =
-                    order.shippingAddress?.fullName || `Customer ${String(order.userId).slice(-4)}`;
+                    order.shippingAddress?.fullName || t("customerFallback", { id: String(order.userId).slice(-4) });
                   const total = order.sellerSubtotal ?? order.amount ?? 0;
                   return (
                     <tr
@@ -440,10 +465,10 @@ export default function DashboardPage() {
                         {customer}
                       </td>
                       <td className="px-5 py-3.5 text-sm text-on-surface-variant">
-                        {itemCount} item{itemCount > 1 ? "s" : ""}
+                        {t("items", { count: itemCount })}
                       </td>
                       <td className="px-5 py-3.5 text-sm font-bold text-deep-navy">
-                        {formatVND(total)}
+                        {f.price(total)}
                       </td>
                       <td className="px-5 py-3.5">
                         <span

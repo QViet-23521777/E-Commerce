@@ -860,6 +860,80 @@
         "activate": "Activate shop",
         "editDetails": "Edit details"
       }
+    },
+    "dashboard": {
+      "overview": "Overview",
+      "title": "Seller dashboard",
+      "trend": "Trend",
+      "monthlyRevenue": "Monthly revenue",
+      "trailing6": "Trailing 6 months",
+      "thisMonth": "{amount} this month",
+      "lowStock": "Low stock",
+      "restockSoon": "Restock soon",
+      "loading": "Loading…",
+      "allStocked": "All products are well stocked.",
+      "out": "Out",
+      "left": "{count} left",
+      "manageInventory": "Manage inventory",
+      "recentOrders": "Recent orders",
+      "loadingOrders": "Loading orders…",
+      "noOrders": "No orders yet.",
+      "productFallback": "Product",
+      "customerFallback": "Customer {id}",
+      "items": "{count, plural, one {# item} other {# items}}",
+      "stats": {
+        "revenueMonth": "Revenue this month",
+        "pendingOrders": "Pending orders",
+        "productsListed": "Products listed",
+        "avgRating": "Average rating"
+      },
+      "sub": {
+        "noPriorMonth": "no prior month",
+        "vsLastMonth": "{pct} vs last month",
+        "requireConfirm": "{count} require confirmation",
+        "lowOnStock": "{count} low on stock",
+        "reviewsTotal": "{count, plural, one {# review} other {# reviews}} total"
+      },
+      "cols": {
+        "order": "Order",
+        "customer": "Customer",
+        "items": "Items",
+        "total": "Total",
+        "status": "Status"
+      },
+      "time": {
+        "justNow": "Just now",
+        "hoursAgo": "{count}h ago",
+        "yesterday": "Yesterday",
+        "daysAgo": "{count, plural, one {# day} other {# days}} ago"
+      },
+      "months": {
+        "jan": "Jan",
+        "feb": "Feb",
+        "mar": "Mar",
+        "apr": "Apr",
+        "may": "May",
+        "jun": "Jun",
+        "jul": "Jul",
+        "aug": "Aug",
+        "sep": "Sep",
+        "oct": "Oct",
+        "nov": "Nov",
+        "dec": "Dec"
+      }
+    },
+    "reviews": {
+      "eyebrow": "Reputation",
+      "title": "Customer reviews",
+      "subtitle": "Respond to reviews on your products. Replies are public on the product page.",
+      "loading": "Loading reviews…",
+      "empty": "No reviews on your products yet.",
+      "hidden": "Hidden",
+      "yourReply": "Your reply",
+      "replyPlaceholder": "Write a public reply…",
+      "reply": "Reply",
+      "stars": "{value} out of 5 stars",
+      "reported": "{count, plural, one {# report} other {# reports}}"
     }
   }
 }

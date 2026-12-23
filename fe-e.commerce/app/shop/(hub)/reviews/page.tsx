@@ -1,14 +1,18 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
 import { Star, MessageSquare, Loader2, EyeOff, Flag } from "lucide-react";
 import {
   fetchSellerReviews,
   replyToReview,
   type SellerReviewRow,
 } from "@/lib/reviews";
+import { useFormat } from "@/lib/useFormat";
 
 export default function ShopReviewsPage() {
+  const t = useTranslations("shop.reviews");
+  const f = useFormat();
   const [rows, setRows] = useState<SellerReviewRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -56,22 +60,22 @@ export default function ShopReviewsPage() {
       <div className="mb-8">
         <div className="flex items-center gap-3">
           <div className="h-px w-8 bg-primary flex-shrink-0" />
-          <span className="text-label-caps text-primary">Reputation</span>
+          <span className="text-label-caps text-primary">{t("eyebrow")}</span>
         </div>
-        <h1 className="text-display-lg-mobile text-deep-navy mt-1">Customer Reviews</h1>
+        <h1 className="text-display-lg-mobile text-deep-navy mt-1">{t("title")}</h1>
         <p className="text-sm text-on-surface-variant mt-1">
-          Respond to reviews on your products. Replies are public on the product page.
+          {t("subtitle")}
         </p>
       </div>
 
       {loading ? (
         <div className="flex items-center gap-2 text-on-surface-variant text-sm py-16 justify-center">
-          <Loader2 className="w-4 h-4 animate-spin" /> Loading reviews…
+          <Loader2 className="w-4 h-4 animate-spin" /> {t("loading")}
         </div>
       ) : rows.length === 0 ? (
         <div className="py-16 text-center space-y-2">
           <MessageSquare className="w-8 h-8 text-outline mx-auto" />
-          <p className="text-sm text-on-surface-variant">No reviews on your products yet.</p>
+          <p className="text-sm text-on-surface-variant">{t("empty")}</p>
         </div>
       ) : (
         <div className="space-y-8">
@@ -103,17 +107,17 @@ export default function ShopReviewsPage() {
                       </div>
                       <div className="flex items-center gap-2">
                         {r.reportedCount > 0 && (
-                          <span className="flex items-center gap-1 text-[11px] font-semibold text-error">
+                          <span title={t("reported", { count: r.reportedCount })} aria-label={t("reported", { count: r.reportedCount })} className="flex items-center gap-1 text-[11px] font-semibold text-error">
                             <Flag className="w-3 h-3" /> {r.reportedCount}
                           </span>
                         )}
                         {r.hidden && (
                           <span className="flex items-center gap-1 text-[11px] font-semibold text-error">
-                            <EyeOff className="w-3 h-3" /> Hidden
+                            <EyeOff className="w-3 h-3" /> {t("hidden")}
                           </span>
                         )}
                         <span className="text-[11px] uppercase tracking-widest text-outline">
-                          {new Date(r.date).toLocaleDateString()}
+                          {isNaN(new Date(r.date).getTime()) ? "—" : f.date(r.date)}
                         </span>
                       </div>
                     </div>
@@ -122,7 +126,7 @@ export default function ShopReviewsPage() {
                     {r.reply ? (
                       <div className="ml-3 pl-3 border-l-2 border-primary-container space-y-1">
                         <p className="text-[11px] font-bold uppercase tracking-widest text-primary">
-                          Your reply
+                          {t("yourReply")}
                         </p>
                         <p className="text-sm text-on-surface-variant leading-relaxed">{r.reply.body}</p>
                       </div>
@@ -131,7 +135,7 @@ export default function ShopReviewsPage() {
                         <textarea
                           value={drafts[key] ?? ""}
                           onChange={(e) => setDrafts((d) => ({ ...d, [key]: e.target.value }))}
-                          placeholder="Write a public reply…"
+                          placeholder={t("replyPlaceholder")}
                           rows={2}
                           className="flex-1 px-3 py-2 border border-deep-navy/20 rounded-lg text-sm text-on-surface bg-transparent focus:border-primary-container outline-none resize-none"
                         />
@@ -140,7 +144,7 @@ export default function ShopReviewsPage() {
                           disabled={savingKey === key || !(drafts[key] ?? "").trim()}
                           className="h-10 px-4 bg-deep-navy text-primary-container text-xs font-bold uppercase tracking-widest rounded-lg hover:bg-deep-navy/80 transition-colors active:scale-[0.97] disabled:opacity-50 shrink-0 flex items-center gap-1.5"
                         >
-                          {savingKey === key ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Reply"}
+                          {savingKey === key ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : t("reply")}
                         </button>
                       </div>
                     )}
@@ -156,8 +160,9 @@ export default function ShopReviewsPage() {
 }
 
 function StarRow({ value }: { value: number }) {
+  const t = useTranslations("shop.reviews");
   return (
-    <div className="flex items-center gap-0.5">
+    <div className="flex items-center gap-0.5" role="img" aria-label={t("stars", { value })}>
       {[1, 2, 3, 4, 5].map((n) => (
         <Star
           key={n}

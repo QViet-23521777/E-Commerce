@@ -18,12 +18,12 @@ const isCancelled = (o: Order): boolean =>
   o.fulfillmentStatus === "cancelled" || !!o.cancelledAt;
 
 /** Revenue per month for the trailing 6 months (cancelled orders excluded). */
-export function monthlyRevenue(orders: Order[]): { month: string; value: number }[] {
+export function monthlyRevenue(orders: Order[]): { month: string; monthIndex: number; value: number }[] {
   const now = new Date();
-  const buckets: { month: string; value: number; key: string }[] = [];
+  const buckets: { month: string; monthIndex: number; value: number; key: string }[] = [];
   for (let i = 5; i >= 0; i--) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    buckets.push({ month: MONTHS[d.getMonth()], value: 0, key: `${d.getFullYear()}-${d.getMonth()}` });
+    buckets.push({ month: MONTHS[d.getMonth()], monthIndex: d.getMonth(), value: 0, key: `${d.getFullYear()}-${d.getMonth()}` });
   }
   const index = new Map(buckets.map((b, i) => [b.key, i]));
   for (const o of orders) {
@@ -33,7 +33,7 @@ export function monthlyRevenue(orders: Order[]): { month: string; value: number 
     const i = index.get(key);
     if (i !== undefined) buckets[i].value += orderRevenue(o);
   }
-  return buckets.map(({ month, value }) => ({ month, value }));
+  return buckets.map(({ month, monthIndex, value }) => ({ month, monthIndex, value }));
 }
 
 export interface RevenueSummary {
