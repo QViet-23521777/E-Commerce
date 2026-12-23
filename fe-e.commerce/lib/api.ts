@@ -1,5 +1,6 @@
 import { getAccessToken, getRefreshToken, saveTokens, clearTokens, currentKind } from "./auth";
 import { currentLang, langHeaders } from "./lang";
+import { toNetworkError } from "./apiError";
 import { endsSession, isCredentialRequest, refreshPath } from "./authPaths";
 
 const LOGIN_BY_KIND = {
@@ -97,11 +98,16 @@ export async function apiRequest<T = unknown>(
   // A caller may bring its own token (an account just made, not signed in yet).
   if (token && !headers["Authorization"]) headers["Authorization"] = `Bearer ${token}`; // i18n-ignore HTTP header
 
-  const res = await fetch(`${BASE}${path}`, {
-    ...init,
-    headers,
-    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      ...init,
+      headers,
+      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+    });
+  } catch {
+    throw toNetworkError(currentLang());
+  }
 
   if (res.status === 401 && _retry && !isCredentialRequest(path)) {
     const newToken = await refreshAccessToken();

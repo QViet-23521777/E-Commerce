@@ -1,6 +1,7 @@
 import { apiRequest } from "./api";
 import { getAccessToken } from "./auth";
-import { langHeaders } from "./lang";
+import { currentLang, langHeaders } from "./lang";
+import { toNetworkError } from "./apiError";
 import type { BackendProduct } from "./products";
 
 const _envUrl = process.env.NEXT_PUBLIC_API_URL;
@@ -135,11 +136,16 @@ export async function createListing(
 
   const token = getAccessToken();
   // Don't set Content-Type — the browser adds the multipart boundary itself.
-  const res = await fetch(`${BASE}/api/products`, {
-    method: "POST", // i18n-ignore HTTP method
-    headers: { ...langHeaders(), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, // i18n-ignore HTTP auth scheme
-    body: form,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/api/products`, {
+      method: "POST", // i18n-ignore HTTP method
+      headers: { ...langHeaders(), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, // i18n-ignore HTTP auth scheme
+      body: form,
+    });
+  } catch {
+    throw toNetworkError(currentLang());
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data?.success) {
     // An empty message means the server gave none: the caller shows its own text.
