@@ -46,7 +46,7 @@ export function createSocketServer(
     const token = socket.handshake.auth?.token;
     if (!presented(token)) return next();
     const user = verifySocketToken(token, cfg.jwtSecret);
-    if (!user) return next(new Error("unauthorized"));
+    if (!user) return next(new Error("unauthorized")); // i18n-ignore FE compares this socket.io error
     socket.data.userId = user.userId;
     socket.data.role = user.role;
     next();

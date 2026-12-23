@@ -37,3 +37,13 @@ test("filterByPrefix keeps rows under any given path prefix", () => {
   assert.deepEqual(filterByPrefix(rows, ["gateway", "services/user"]).map((r) => r.text), ["B", "C"]);
   assert.equal(filterByPrefix(rows, []).length, 3);
 });
+
+test("extractMessages picks literals passed to err(status, ...) and fail(c, status, ...)", () => {
+  const source = [
+    'return err(404, "Call not found");',
+    'return fail(c, 401, "Bạn cần đăng nhập");',
+    'return err(409, ENDED);',
+    'return err(400, `Plain ${x}`);',
+  ].join("\n");
+  assert.deepEqual(extractMessages(source), ["Call not found", "Bạn cần đăng nhập"]);
+});

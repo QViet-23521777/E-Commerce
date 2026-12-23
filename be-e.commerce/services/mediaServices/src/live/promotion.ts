@@ -58,7 +58,7 @@ export const httpPromotionClient: PromotionClient = {
   async createVoucher(input) {
     const json = await post("/internal/live-vouchers", input);
     const code = json?.data?.code;
-    if (typeof code !== "string" || !code) throw new Error("promotion-service returned no code");
+    if (typeof code !== "string" || !code) throw new Error("promotion-service returned no code"); // i18n-ignore logged only
     return code;
   },
   async setActive(sessionId, active) {

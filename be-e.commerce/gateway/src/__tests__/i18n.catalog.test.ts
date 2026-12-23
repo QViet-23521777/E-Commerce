@@ -91,3 +91,13 @@ test("buyer-facing services: Vietnamese original to English, English original to
   assert.equal(translate("Lỗi hệ thống", "en").key, "common.internalError");
   assert.equal(translate("Internal server error", "vi").key, "common.internalError");
 });
+
+test("media: Vietnamese original to English, English original to Vietnamese, title template", () => {
+  const translate = createTranslator(CATALOG);
+  assert.deepEqual(translate("Buổi live đã kết thúc", "en"), { text: "This live stream has ended", key: "media.liveEnded" });
+  assert.deepEqual(translate("Call not found", "vi"), { text: "Không tìm thấy cuộc gọi", key: "media.callNotFound" });
+  assert.deepEqual(translate("Tiêu đề phải từ 1 đến 120 ký tự", "en"), {
+    text: "The title must be 1 to 120 characters",
+    key: "media.titleLength",
+  });
+});

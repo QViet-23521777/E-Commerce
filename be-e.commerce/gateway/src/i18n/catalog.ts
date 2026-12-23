@@ -5,6 +5,7 @@ import { CHAT_CATALOG } from "./catalog/chat";
 import { COMMON_CATALOG } from "./catalog/common";
 import { GATEWAY_CATALOG } from "./catalog/gateway";
 import { INVENTORY_CATALOG } from "./catalog/inventory";
+import { MEDIA_CATALOG } from "./catalog/media";
 import { PAYMENT_CATALOG } from "./catalog/payment";
 import { PROMOTION_CATALOG } from "./catalog/promotion";
 import { SUPPORT_CATALOG } from "./catalog/support";
@@ -22,4 +23,5 @@ export const CATALOG: readonly CatalogEntry[] = [
   ...CHAT_CATALOG,
   ...SUPPORT_CATALOG,
   ...ACTIVITY_CATALOG,
+  ...MEDIA_CATALOG,
 ];

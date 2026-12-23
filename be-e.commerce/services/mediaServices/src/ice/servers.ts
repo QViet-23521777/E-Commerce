@@ -34,7 +34,7 @@ async function fetchProvider(
     );
     if (!res.ok) throw new Error(`metered responded ${res.status}`);
     const body = await res.json();
-    if (!Array.isArray(body)) throw new Error("metered returned unexpected body");
+    if (!Array.isArray(body)) throw new Error("metered returned unexpected body"); // i18n-ignore logged only
     return { servers: body, ttl: HOUR };
   }
   if (provider === "cloudflare") {
@@ -49,7 +49,7 @@ async function fetchProvider(
     );
     if (!res.ok) throw new Error(`cloudflare responded ${res.status}`);
     const body = (await res.json()) as { iceServers?: RTCIceServerLike[] };
-    if (!Array.isArray(body.iceServers)) throw new Error("cloudflare returned unexpected body");
+    if (!Array.isArray(body.iceServers)) throw new Error("cloudflare returned unexpected body"); // i18n-ignore logged only
     return { servers: body.iceServers, ttl: 23 * HOUR };
   }
   return null;

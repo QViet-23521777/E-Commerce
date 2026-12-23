@@ -4,7 +4,7 @@ import { createTranslator } from "./translate";
 import { CATALOG } from "./catalog";
 
 const LITERAL =
-  /(?:\bmessage:\s*|\bnew\s+\w*Error\(\s*)(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\$]|\\.|\$(?!\{))*)`)/g;
+  /(?:\bmessage:\s*|\bnew\s+\w*Error\(\s*|\b(?:err|fail)\(\s*(?:\w+,\s*)?\d+,\s*)(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\$]|\\.|\$(?!\{))*)`)/g;
 
 export function extractMessages(source: string): string[] {
   const out: string[] = [];
