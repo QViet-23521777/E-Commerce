@@ -10,6 +10,7 @@ import {
   type ModerationStatus,
 } from "@/lib/moderation";
 import { useTranslations } from "next-intl";
+import { translateOr } from "@/lib/i18nKeys";
 import { useFormat } from "@/lib/useFormat";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
@@ -26,6 +27,7 @@ const TABS: ModerationStatus[] = ["pending", "approved", "rejected"];
 export default function ProductModerationPage() {
   const t = useTranslations("admin.products");
   const tCommon = useTranslations("common");
+  const tType = useTranslations("common.productType");
   const f = useFormat();
   const [activeTab, setActiveTab] = useState<ModerationStatus>("pending");
   const [items, setItems] = useState<ModerationProduct[]>([]);
@@ -139,7 +141,7 @@ export default function ProductModerationPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-5 py-3 text-sm text-on-surface-variant capitalize">{product.type ?? "—"}</td>
+                      <td className="px-5 py-3 text-sm text-on-surface-variant">{product.type ? translateOr(tType, product.type.toLowerCase(), product.type) : "—"}</td>
                       <td className="px-5 py-3 text-sm font-bold text-deep-navy">{f.price(Number(product.price ?? 0))}</td>
                       <td className="px-5 py-3">
                         <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border ${meta.color}`}>
@@ -199,7 +201,7 @@ export default function ProductModerationPage() {
                       <span className="text-xl font-bold text-deep-navy shrink-0">{f.price(Number(selected.price ?? 0))}</span>
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-[10px] font-bold text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-full capitalize">{selected.type ?? "—"}</span>
+                      <span className="text-[10px] font-bold text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-full">{selected.type ? translateOr(tType, selected.type.toLowerCase(), selected.type) : "—"}</span>
                       {selected.sellerId && <span className="text-[10px] text-on-surface-variant">{t("seller", { id: selected.sellerId.slice(-8) })}</span>}
                       <span className="text-[10px] text-outline font-mono">{selected._id.slice(-8)}</span>
                     </div>
