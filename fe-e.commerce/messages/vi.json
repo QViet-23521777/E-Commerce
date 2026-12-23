@@ -1737,7 +1737,7 @@
       "offerExpired": "{who} không trả lời, đơn chuyển cho người khác",
       "waiting": "Chưa có ai nhận đơn {count} kiện, đang chờ người rảnh",
       "waitingNoCount": "Chưa có ai nhận đơn, đang chờ người rảnh",
-      "dispatchCancelled": "Lượt giao việc đã huỷ",
+      "dispatchCancelled": "Lượt giao việc đã hủy",
       "parcelReleased": "Kiện hàng đã được lấy lại khỏi {who}",
       "handedOver": {
         "toDriverOrder": "Đã bàn giao đơn {order} cho {who}",
