@@ -6,6 +6,9 @@ import ts from "typescript";
 // Files already moved to the message catalog, relative to fe-e.commerce/.
 // Each one must stay free of hard-coded text.
 const DONE_FILES: string[] = [
+  // Task 6: shop vouchers
+  "app/shop/(hub)/vouchers/page.tsx",
+  "lib/voucherStatus.ts",
   // Task 5: shop orders
   "app/shop/(hub)/orders/page.tsx",
   "lib/shopOrderSort.ts",

@@ -1071,6 +1071,85 @@
         "updateFailed": "Failed to update order.",
         "cancelFailed": "Failed to cancel order."
       }
+    },
+    "vouchers": {
+      "eyebrow": "Promotions",
+      "title": "Voucher management",
+      "create": "Create voucher",
+      "loading": "Loading vouchers…",
+      "retry": "Try again",
+      "status": {
+        "active": "Active",
+        "scheduled": "Scheduled",
+        "expired": "Expired"
+      },
+      "empty": {
+        "active": {
+          "title": "No active vouchers",
+          "hint": "Create a voucher to start running promotions"
+        },
+        "scheduled": {
+          "title": "No scheduled vouchers",
+          "hint": "Schedule a voucher to run a future promotion"
+        },
+        "expired": {
+          "title": "No expired vouchers",
+          "hint": "Expired vouchers will appear here"
+        }
+      },
+      "live": "Live",
+      "percentOff": "{value}% off",
+      "fixedOff": "{amount} off",
+      "minOrder": "Min. order {amount}",
+      "noMinimum": "No minimum",
+      "copied": "Copied",
+      "copy": "Copy",
+      "edit": "Edit voucher",
+      "delete": "Delete voucher",
+      "allProducts": "All products",
+      "usedOfLimit": "{used} / {limit} used",
+      "usedUnlimited": "{used} used (unlimited)",
+      "usageReached": "{percent}% of usage limit reached",
+      "deleteTitle": "Delete voucher?",
+      "deleteBody": "This voucher will no longer be redeemable. This action cannot be undone.",
+      "deleteConfirm": "Delete",
+      "deleting": "Deleting…",
+      "drawer": {
+        "editEyebrow": "Edit",
+        "createEyebrow": "Create",
+        "editTitle": "Edit voucher",
+        "newTitle": "New voucher",
+        "close": "Close",
+        "code": "Voucher code *",
+        "codePlaceholder": "e.g. SAVE20",
+        "auto": "Auto",
+        "type": "Discount type",
+        "percent": "Percentage (%)",
+        "fixed": "Fixed amount (₫)",
+        "value": "Value *",
+        "minOrder": "Minimum order amount (₫)",
+        "minOrderHint": "0 = no minimum",
+        "appliesTo": "Applies to",
+        "appliesToPlaceholder": "all · or product names separated by commas",
+        "appliesToHint": "Type “all” for all products, or list product names separated by commas.",
+        "validFrom": "Valid from",
+        "validUntil": "Valid until",
+        "optional": "optional",
+        "usageLimit": "Usage limit",
+        "usageLimitHint": "leave blank for unlimited",
+        "usageLimitPlaceholder": "∞ Unlimited",
+        "saving": "Saving…",
+        "saveChanges": "Save changes",
+        "saved": "Saved!",
+        "created": "Created!"
+      },
+      "errors": {
+        "loadFailed": "Couldn't load vouchers.",
+        "codeAndValueRequired": "Code and value are required.",
+        "startRequired": "A start date is required.",
+        "codeInUse": "That code is already in use.",
+        "saveFailed": "Couldn't save the voucher."
+      }
     }
   }
 }

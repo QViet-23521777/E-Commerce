@@ -1071,6 +1071,85 @@
         "updateFailed": "Không cập nhật được đơn hàng.",
         "cancelFailed": "Không hủy được đơn hàng."
       }
+    },
+    "vouchers": {
+      "eyebrow": "Khuyến mãi",
+      "title": "Quản lý voucher",
+      "create": "Tạo voucher",
+      "loading": "Đang tải voucher…",
+      "retry": "Thử lại",
+      "status": {
+        "active": "Đang chạy",
+        "scheduled": "Sắp diễn ra",
+        "expired": "Hết hạn"
+      },
+      "empty": {
+        "active": {
+          "title": "Chưa có voucher đang chạy",
+          "hint": "Tạo voucher để bắt đầu chạy khuyến mãi"
+        },
+        "scheduled": {
+          "title": "Chưa có voucher sắp diễn ra",
+          "hint": "Lên lịch voucher để chạy khuyến mãi sắp tới"
+        },
+        "expired": {
+          "title": "Chưa có voucher hết hạn",
+          "hint": "Voucher hết hạn sẽ hiện ở đây"
+        }
+      },
+      "live": "Live",
+      "percentOff": "Giảm {value}%",
+      "fixedOff": "Giảm {amount}",
+      "minOrder": "Đơn tối thiểu {amount}",
+      "noMinimum": "Không có tối thiểu",
+      "copied": "Đã sao chép",
+      "copy": "Sao chép",
+      "edit": "Sửa voucher",
+      "delete": "Xóa voucher",
+      "allProducts": "Tất cả sản phẩm",
+      "usedOfLimit": "Đã dùng {used} / {limit}",
+      "usedUnlimited": "Đã dùng {used} (không giới hạn)",
+      "usageReached": "Đã dùng {percent}% giới hạn",
+      "deleteTitle": "Xóa voucher?",
+      "deleteBody": "Voucher này sẽ không còn dùng được nữa. Không thể hoàn tác thao tác này.",
+      "deleteConfirm": "Xóa",
+      "deleting": "Đang xóa…",
+      "drawer": {
+        "editEyebrow": "Sửa",
+        "createEyebrow": "Tạo",
+        "editTitle": "Sửa voucher",
+        "newTitle": "Voucher mới",
+        "close": "Đóng",
+        "code": "Mã voucher *",
+        "codePlaceholder": "VD: SAVE20",
+        "auto": "Tự tạo",
+        "type": "Loại giảm giá",
+        "percent": "Phần trăm (%)",
+        "fixed": "Số tiền cố định (₫)",
+        "value": "Giá trị *",
+        "minOrder": "Giá trị đơn tối thiểu (₫)",
+        "minOrderHint": "0 = không có tối thiểu",
+        "appliesTo": "Áp dụng cho",
+        "appliesToPlaceholder": "all · hoặc tên sản phẩm, cách nhau bằng dấu phẩy",
+        "appliesToHint": "Nhập “all” để áp dụng cho mọi sản phẩm, hoặc liệt kê tên sản phẩm, cách nhau bằng dấu phẩy.",
+        "validFrom": "Bắt đầu từ",
+        "validUntil": "Kết thúc",
+        "optional": "không bắt buộc",
+        "usageLimit": "Giới hạn lượt dùng",
+        "usageLimitHint": "để trống nếu không giới hạn",
+        "usageLimitPlaceholder": "∞ Không giới hạn",
+        "saving": "Đang lưu…",
+        "saveChanges": "Lưu thay đổi",
+        "saved": "Đã lưu!",
+        "created": "Đã tạo!"
+      },
+      "errors": {
+        "loadFailed": "Không tải được voucher.",
+        "codeAndValueRequired": "Cần nhập mã và giá trị.",
+        "startRequired": "Cần chọn ngày bắt đầu.",
+        "codeInUse": "Mã này đã được dùng.",
+        "saveFailed": "Không lưu được voucher."
+      }
     }
   }
 }
