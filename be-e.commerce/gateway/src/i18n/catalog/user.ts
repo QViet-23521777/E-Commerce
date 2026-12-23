@@ -83,10 +83,15 @@ export const USER_CATALOG: readonly CatalogEntry[] = [
   },
   {
     key: "user.wrongPortal",
-    // Sent by buyer sign-in for a staff account and by staff sign-in for the wrong role.
-    en: "This account can't sign in here. Staff accounts sign in at the warehouse or shipper portal.",
-    vi: "Tài khoản này không đăng nhập được ở đây. Tài khoản nhân sự đăng nhập ở cổng kho hoặc shipper.",
-    also: ["WRONG_PORTAL"],
+    // Sent by buyer sign-in for a staff account, by staff sign-in for the wrong role, and (via the
+    // seller gate) for any portal, so the wording names no particular portal.
+    en: "This account can't sign in here. Use the sign-in page for your role.",
+    vi: "Tài khoản này không đăng nhập ở trang này. Hãy dùng đúng trang đăng nhập cho vai trò của bạn.",
+    also: [
+      "WRONG_PORTAL",
+      "This account can't sign in here. Staff accounts sign in at the warehouse or shipper portal.",
+      "Tài khoản này không đăng nhập được ở đây. Tài khoản nhân sự đăng nhập ở cổng kho hoặc shipper.",
+    ],
   },
   { key: "user.otpRequired", en: "Enter the 6-digit code from your email", vi: "Nhập mã gồm 6 chữ số được gửi qua email", also: ["OTP_REQUIRED"] },
   { key: "user.invalidOtp", en: "That code doesn't match", vi: "Mã xác minh không khớp", also: ["INVALID_OTP"] },
