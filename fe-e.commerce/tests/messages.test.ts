@@ -57,3 +57,10 @@ test("has languageSwitcher.label", () => {
   assert.ok(vi.has("languageSwitcher.label"));
   assert.ok(en.has("languageSwitcher.label"));
 });
+
+// The product page passes { count }; a renamed placeholder breaks the Reviews tab label.
+test("product.tabs.reviewsWithCount keeps the {count} placeholder the page passes", () => {
+  for (const lang of ["vi", "en"]) {
+    assert.match(flatten(load(lang)).get("product.tabs.reviewsWithCount") ?? "", /\{count\}/, lang);
+  }
+});

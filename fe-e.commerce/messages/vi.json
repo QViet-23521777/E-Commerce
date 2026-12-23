@@ -105,7 +105,7 @@
     "tabs": {
       "specs": "Chi tiết",
       "reviews": "Đánh giá",
-      "reviewsWithCount": "Đánh giá ({total})",
+      "reviewsWithCount": "Đánh giá ({count})",
       "shipping": "Vận chuyển"
     },
     "basedOn": "Dựa trên {count} đánh giá",

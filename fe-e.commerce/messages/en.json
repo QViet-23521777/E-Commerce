@@ -105,7 +105,7 @@
     "tabs": {
       "specs": "Details",
       "reviews": "Reviews",
-      "reviewsWithCount": "Reviews ({total})",
+      "reviewsWithCount": "Reviews ({count})",
       "shipping": "Shipping"
     },
     "basedOn": "Based on {count, plural, one {# review} other {# reviews}}",
