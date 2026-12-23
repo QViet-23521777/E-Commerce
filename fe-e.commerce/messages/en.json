@@ -2029,5 +2029,10 @@
     "notePlaceholder": "Note (optional)",
     "reasonPlaceholder": "Reason (required)",
     "confirm": "Confirm"
+  },
+  "notFoundPage": {
+    "title": "Page not found",
+    "body": "The page you are looking for does not exist or has moved.",
+    "back": "Back to home"
   }
 }

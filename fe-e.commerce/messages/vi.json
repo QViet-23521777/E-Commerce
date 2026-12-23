@@ -2029,5 +2029,10 @@
     "notePlaceholder": "Ghi chú (không bắt buộc)",
     "reasonPlaceholder": "Lý do (bắt buộc)",
     "confirm": "Xác nhận"
+  },
+  "notFoundPage": {
+    "title": "Không tìm thấy trang",
+    "body": "Trang bạn tìm không tồn tại hoặc đã bị chuyển đi.",
+    "back": "Về trang chủ"
   }
 }
