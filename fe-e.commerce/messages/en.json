@@ -1503,6 +1503,50 @@
         "added": "Added {amount}. New balance: {balance}.",
         "failed": "Top-up failed."
       }
+    },
+    "products": {
+      "eyebrow": "Moderation",
+      "title": "Product Moderation",
+      "subtitle": "Review and approve or reject product submissions.",
+      "tab": {
+        "pending": "Pending",
+        "approved": "Approved",
+        "rejected": "Rejected"
+      },
+      "empty": {
+        "pending": "No pending products.",
+        "approved": "No approved products.",
+        "rejected": "No rejected products."
+      },
+      "loadFailed": "Couldn't load products.",
+      "cols": {
+        "product": "Product",
+        "category": "Category",
+        "price": "Price",
+        "status": "Status"
+      },
+      "review": "Review",
+      "panelTitle": "Product Review",
+      "seller": "seller {id}",
+      "description": "Product Description",
+      "actions": "Moderation Actions",
+      "rejectionReason": "Rejection Reason",
+      "rejectPlaceholder": "Explain why this product is being rejected…",
+      "confirmReject": "Confirm Rejection",
+      "approve": "Approve",
+      "reject": "Reject"
+    },
+    "reviews": {
+      "eyebrow": "Moderation",
+      "title": "Review Moderation",
+      "subtitle": "Reported and hidden reviews across the catalogue. Hiding a review removes it from the storefront and excludes it from the product rating.",
+      "loadingQueue": "Loading queue…",
+      "empty": "Nothing flagged. The queue is clear.",
+      "reports": "{count, plural, one {# report} other {# reports}}",
+      "hidden": "Hidden",
+      "shop": "Shop",
+      "unhide": "Unhide",
+      "hide": "Hide"
     }
   }
 }

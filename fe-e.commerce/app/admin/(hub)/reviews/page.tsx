@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { Star, Loader2, Eye, EyeOff, Flag, ShieldCheck } from "lucide-react";
+import { useTranslations } from "next-intl";
+import { useFormat } from "@/lib/useFormat";
+import { hasValidDate } from "@/lib/analytics";
 import {
   fetchReportedReviews,
   moderateReview,
@@ -9,6 +12,8 @@ import {
 } from "@/lib/reviews";
 
 export default function AdminReviewsPage() {
+  const t = useTranslations("admin.reviews");
+  const f = useFormat();
   const [rows, setRows] = useState<SellerReviewRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyKey, setBusyKey] = useState<string | null>(null);
@@ -42,23 +47,22 @@ export default function AdminReviewsPage() {
       <div className="mb-8">
         <div className="flex items-center gap-3">
           <div className="h-px w-8 bg-primary flex-shrink-0" />
-          <span className="text-label-caps text-primary">Moderation</span>
+          <span className="text-label-caps text-primary">{t("eyebrow")}</span>
         </div>
-        <h1 className="text-display-lg-mobile text-deep-navy mt-1">Review Moderation</h1>
+        <h1 className="text-display-lg-mobile text-deep-navy mt-1">{t("title")}</h1>
         <p className="text-sm text-on-surface-variant mt-1">
-          Reported and hidden reviews across the catalogue. Hiding a review removes it from the
-          storefront and excludes it from the product rating.
+          {t("subtitle")}
         </p>
       </div>
 
       {loading ? (
         <div className="flex items-center gap-2 text-on-surface-variant text-sm py-16 justify-center">
-          <Loader2 className="w-4 h-4 animate-spin" /> Loading queue…
+          <Loader2 className="w-4 h-4 animate-spin" /> {t("loadingQueue")}
         </div>
       ) : rows.length === 0 ? (
         <div className="py-16 text-center space-y-2">
           <ShieldCheck className="w-8 h-8 text-primary mx-auto" />
-          <p className="text-sm text-on-surface-variant">Nothing flagged. The queue is clear.</p>
+          <p className="text-sm text-on-surface-variant">{t("empty")}</p>
         </div>
       ) : (
         <div className="space-y-3">
@@ -84,12 +88,12 @@ export default function AdminReviewsPage() {
                     <div className="flex items-center gap-2">
                       {r.reportedCount > 0 && (
                         <span className="flex items-center gap-1 text-[11px] font-semibold text-error">
-                          <Flag className="w-3 h-3" /> {r.reportedCount} report{r.reportedCount === 1 ? "" : "s"}
+                          <Flag className="w-3 h-3" /> {t("reports", { count: r.reportedCount })}
                         </span>
                       )}
                       {r.hidden && (
                         <span className="flex items-center gap-1 text-[11px] font-semibold text-error">
-                          <EyeOff className="w-3 h-3" /> Hidden
+                          <EyeOff className="w-3 h-3" /> {t("hidden")}
                         </span>
                       )}
                     </div>
@@ -99,14 +103,14 @@ export default function AdminReviewsPage() {
                     <span className="text-sm font-bold text-deep-navy capitalize">{r.author}</span>
                     <StarRow value={r.rating} />
                     <span className="text-[11px] uppercase tracking-widest text-outline">
-                      {new Date(r.date).toLocaleDateString()}
+                      {hasValidDate(r.date) ? f.date(r.date) : "—"}
                     </span>
                   </div>
                   {r.text && <p className="text-sm text-on-surface-variant leading-relaxed">{r.text}</p>}
                   {r.reply && (
                     <div className="ml-3 pl-3 border-l-2 border-primary-container">
                       <p className="text-sm text-on-surface-variant leading-relaxed">
-                        <span className="font-bold text-primary">Shop: </span>
+                        <span className="font-bold text-primary">{t("shop")}: </span>
                         {r.reply.body}
                       </p>
                     </div>
@@ -126,11 +130,11 @@ export default function AdminReviewsPage() {
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
                       ) : r.hidden ? (
                         <>
-                          <Eye className="w-3.5 h-3.5" /> Unhide
+                          <Eye className="w-3.5 h-3.5" /> {t("unhide")}
                         </>
                       ) : (
                         <>
-                          <EyeOff className="w-3.5 h-3.5" /> Hide
+                          <EyeOff className="w-3.5 h-3.5" /> {t("hide")}
                         </>
                       )}
                     </button>

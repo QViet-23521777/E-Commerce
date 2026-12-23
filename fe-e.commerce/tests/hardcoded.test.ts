@@ -6,6 +6,9 @@ import ts from "typescript";
 // Files already moved to the message catalog, relative to fe-e.commerce/.
 // Each one must stay free of hard-coded text.
 const DONE_FILES: string[] = [
+  // Phase 3 Task 4: admin moderation and reviews
+  "app/admin/(hub)/products/page.tsx",
+  "app/admin/(hub)/reviews/page.tsx",
   // Phase 3 Task 3: admin dashboard and accounts
   "app/admin/(hub)/dashboard/page.tsx",
   "app/admin/(hub)/accounts/page.tsx",

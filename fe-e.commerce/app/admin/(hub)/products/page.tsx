@@ -9,10 +9,11 @@ import {
   type ModerationProduct,
   type ModerationStatus,
 } from "@/lib/moderation";
-import { formatVND } from "@/lib/products";
+import { useTranslations } from "next-intl";
+import { useFormat } from "@/lib/useFormat";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
-const FALLBACK_IMG = "https://placehold.co/400x400/e2e2e2/6a7a7b?text=IMG";
+const FALLBACK_IMG = "https://placehold.co/400x400/e2e2e2/6a7a7b?text=IMG"; // i18n-ignore image URL
 
 const STATUS_META: Record<ModerationStatus, { color: string; Icon: React.ElementType }> = {
   pending: { color: "bg-amber-50 text-amber-700 border-amber-200", Icon: Clock },
@@ -21,17 +22,15 @@ const STATUS_META: Record<ModerationStatus, { color: string; Icon: React.Element
 };
 
 const TABS: ModerationStatus[] = ["pending", "approved", "rejected"];
-const TAB_LABEL: Record<ModerationStatus, string> = {
-  pending: "Pending",
-  approved: "Approved",
-  rejected: "Rejected",
-};
 
 export default function ProductModerationPage() {
+  const t = useTranslations("admin.products");
+  const tCommon = useTranslations("common");
+  const f = useFormat();
   const [activeTab, setActiveTab] = useState<ModerationStatus>("pending");
   const [items, setItems] = useState<ModerationProduct[]>([]);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
+  const [loadError, setLoadError] = useState<{ message: string } | null>(null);
   const [selected, setSelected] = useState<ModerationProduct | null>(null);
   const [rejecting, setRejecting] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
@@ -39,11 +38,11 @@ export default function ProductModerationPage() {
 
   const load = useCallback(async (status: ModerationStatus) => {
     setLoading(true);
-    setLoadError("");
+    setLoadError(null);
     try {
       setItems(await fetchModerationProducts(status));
     } catch (err: unknown) {
-      setLoadError((err as { message?: string })?.message ?? "Couldn't load products.");
+      setLoadError({ message: (err as { message?: string })?.message ?? "" });
     } finally {
       setLoading(false);
     }
@@ -73,10 +72,10 @@ export default function ProductModerationPage() {
       <div className="mb-6">
         <div className="flex items-center gap-2 mb-1">
           <div className="h-px w-5 bg-red-400" />
-          <p className="text-label-caps text-red-500">Moderation</p>
+          <p className="text-label-caps text-red-500">{t("eyebrow")}</p>
         </div>
-        <h1 className="text-2xl font-bold text-deep-navy tracking-tight">Product Moderation</h1>
-        <p className="text-sm text-on-surface-variant mt-0.5">Review and approve or reject product submissions.</p>
+        <h1 className="text-2xl font-bold text-deep-navy tracking-tight">{t("title")}</h1>
+        <p className="text-sm text-on-surface-variant mt-0.5">{t("subtitle")}</p>
       </div>
 
       <div className="flex items-center gap-2 mb-5">
@@ -90,7 +89,7 @@ export default function ProductModerationPage() {
                 : "bg-white text-on-surface-variant border-outline-variant hover:border-deep-navy"
             }`}
           >
-            {TAB_LABEL[tab]}
+            {t(`tab.${tab}`)}
           </button>
         ))}
       </div>
@@ -99,22 +98,22 @@ export default function ProductModerationPage() {
         {loading ? (
           <div className="py-16 flex flex-col items-center text-on-surface-variant">
             <Loader2 className="w-7 h-7 animate-spin mb-3" />
-            <p className="text-sm">Loading…</p>
+            <p className="text-sm">{tCommon("loading")}</p>
           </div>
         ) : loadError ? (
           <div className="py-16 flex flex-col items-center text-center">
-            <p className="font-semibold text-on-surface">{loadError}</p>
-            <button onClick={() => load(activeTab)} className="mt-3 text-sm font-bold text-primary hover:underline">Try again</button>
+            <p className="font-semibold text-on-surface">{loadError.message || t("loadFailed")}</p>
+            <button onClick={() => load(activeTab)} className="mt-3 text-sm font-bold text-primary hover:underline">{tCommon("retry")}</button>
           </div>
         ) : items.length === 0 ? (
-          <div className="py-16 text-center text-sm text-on-surface-variant">No {TAB_LABEL[activeTab].toLowerCase()} products.</div>
+          <div className="py-16 text-center text-sm text-on-surface-variant">{t(`empty.${activeTab}`)}</div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
                 <tr className="bg-surface-container-low border-b-2 border-deep-navy">
-                  {["Product", "Category", "Price", "Status", ""].map((h) => (
-                    <th key={h} className="text-left text-[10px] font-bold uppercase tracking-widest text-on-surface-variant px-5 py-3 first:pl-6">{h}</th>
+                  {(["product", "category", "price", "status", ""] as const).map((h) => (
+                    <th key={h} className="text-left text-[10px] font-bold uppercase tracking-widest text-on-surface-variant px-5 py-3 first:pl-6">{h && t(`cols.${h}`)}</th>
                   ))}
                 </tr>
               </thead>
@@ -141,11 +140,11 @@ export default function ProductModerationPage() {
                         </div>
                       </td>
                       <td className="px-5 py-3 text-sm text-on-surface-variant capitalize">{product.type ?? "—"}</td>
-                      <td className="px-5 py-3 text-sm font-bold text-deep-navy">{formatVND(Number(product.price ?? 0))}</td>
+                      <td className="px-5 py-3 text-sm font-bold text-deep-navy">{f.price(Number(product.price ?? 0))}</td>
                       <td className="px-5 py-3">
                         <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border ${meta.color}`}>
                           <StatusIcon className="w-2.5 h-2.5" />
-                          {TAB_LABEL[status]}
+                          {t(`tab.${status}`)}
                         </span>
                       </td>
                       <td className="pr-5 py-3">
@@ -153,7 +152,7 @@ export default function ProductModerationPage() {
                           onClick={() => { setSelected(product); setRejecting(false); setRejectReason(""); }}
                           className="flex items-center gap-1 text-xs font-bold text-primary hover:text-deep-navy transition-colors"
                         >
-                          <Eye className="w-3.5 h-3.5" /> Review
+                          <Eye className="w-3.5 h-3.5" /> {t("review")}
                         </button>
                       </td>
                     </tr>
@@ -180,8 +179,8 @@ export default function ProductModerationPage() {
               className="fixed right-0 top-0 h-full w-[440px] bg-white border-l-2 border-deep-navy z-50 flex flex-col overflow-y-auto"
             >
               <div className="flex items-center justify-between px-6 py-4 border-b-2 border-deep-navy shrink-0">
-                <h2 className="font-bold text-deep-navy">Product Review</h2>
-                <button onClick={() => setSelected(null)} className="p-1.5 hover:bg-surface-container rounded-lg text-on-surface-variant hover:text-deep-navy transition-colors">
+                <h2 className="font-bold text-deep-navy">{t("panelTitle")}</h2>
+                <button onClick={() => setSelected(null)} aria-label={tCommon("close")} className="p-1.5 hover:bg-surface-container rounded-lg text-on-surface-variant hover:text-deep-navy transition-colors">
                   <X className="w-4 h-4" />
                 </button>
               </div>
@@ -197,31 +196,31 @@ export default function ProductModerationPage() {
                   <div>
                     <div className="flex items-start justify-between gap-2 mb-1">
                       <h3 className="text-lg font-bold text-deep-navy capitalize">{selected.name}</h3>
-                      <span className="text-xl font-bold text-deep-navy shrink-0">{formatVND(Number(selected.price ?? 0))}</span>
+                      <span className="text-xl font-bold text-deep-navy shrink-0">{f.price(Number(selected.price ?? 0))}</span>
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-[10px] font-bold text-primary bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-full capitalize">{selected.type ?? "—"}</span>
-                      {selected.sellerId && <span className="text-[10px] text-on-surface-variant">seller {selected.sellerId.slice(-8)}</span>}
+                      {selected.sellerId && <span className="text-[10px] text-on-surface-variant">{t("seller", { id: selected.sellerId.slice(-8) })}</span>}
                       <span className="text-[10px] text-outline font-mono">{selected._id.slice(-8)}</span>
                     </div>
                   </div>
 
                   <div className="bg-surface-container-low rounded-xl p-4">
-                    <p className="text-label-caps text-on-surface-variant mb-2">Product Description</p>
+                    <p className="text-label-caps text-on-surface-variant mb-2">{t("description")}</p>
                     <p className="text-sm text-on-surface leading-relaxed">{selected.description}</p>
                   </div>
 
                   <div className="space-y-3">
-                    <p className="text-label-caps text-on-surface-variant">Moderation Actions</p>
+                    <p className="text-label-caps text-on-surface-variant">{t("actions")}</p>
                     <AnimatePresence mode="wait">
                       {rejecting ? (
                         <motion.div key="reject-form" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.2 }} className="space-y-3">
                           <div>
-                            <label className="block text-xs font-bold text-deep-navy mb-1.5">Rejection Reason</label>
+                            <label className="block text-xs font-bold text-deep-navy mb-1.5">{t("rejectionReason")}</label>
                             <textarea
                               value={rejectReason}
                               onChange={(e) => setRejectReason(e.target.value)}
-                              placeholder="Explain why this product is being rejected…"
+                              placeholder={t("rejectPlaceholder")}
                               rows={3}
                               className="block w-full px-4 py-3 border-2 border-red-200 rounded-xl bg-white text-sm focus:border-red-400 outline-none transition-colors resize-none"
                             />
@@ -232,9 +231,9 @@ export default function ProductModerationPage() {
                               disabled={!rejectReason.trim() || acting}
                               className="flex-1 flex items-center justify-center gap-2 h-10 bg-red-500 text-white text-sm font-bold rounded-xl border-2 border-transparent hover:border-red-700 disabled:opacity-40 transition-all"
                             >
-                              <XCircle className="w-4 h-4" /> Confirm Rejection
+                              <XCircle className="w-4 h-4" /> {t("confirmReject")}
                             </button>
-                            <button onClick={() => setRejecting(false)} disabled={acting} className="px-4 h-10 bg-white text-on-surface-variant text-sm font-bold rounded-xl border-2 border-outline-variant hover:border-deep-navy transition-all">Cancel</button>
+                            <button onClick={() => setRejecting(false)} disabled={acting} className="px-4 h-10 bg-white text-on-surface-variant text-sm font-bold rounded-xl border-2 border-outline-variant hover:border-deep-navy transition-all">{tCommon("cancel")}</button>
                           </div>
                         </motion.div>
                       ) : (
@@ -244,14 +243,14 @@ export default function ProductModerationPage() {
                             disabled={selected.status === "approved" || acting}
                             className="flex-1 flex items-center justify-center gap-2 h-10 bg-primary-container text-deep-navy text-sm font-bold rounded-xl border-2 border-transparent hover:border-deep-navy disabled:opacity-40 transition-all"
                           >
-                            <CheckCircle2 className="w-4 h-4" /> Approve
+                            <CheckCircle2 className="w-4 h-4" /> {t("approve")}
                           </button>
                           <button
                             onClick={() => setRejecting(true)}
                             disabled={selected.status === "rejected" || acting}
                             className="flex-1 flex items-center justify-center gap-2 h-10 bg-white text-red-500 text-sm font-bold rounded-xl border-2 border-red-200 hover:bg-red-50 hover:border-red-400 disabled:opacity-40 transition-all"
                           >
-                            <XCircle className="w-4 h-4" /> Reject
+                            <XCircle className="w-4 h-4" /> {t("reject")}
                           </button>
                         </motion.div>
                       )}

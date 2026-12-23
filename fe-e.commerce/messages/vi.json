@@ -1503,6 +1503,50 @@
         "added": "Đã nạp {amount}. Số dư mới: {balance}.",
         "failed": "Nạp ví thất bại."
       }
+    },
+    "products": {
+      "eyebrow": "Kiểm duyệt",
+      "title": "Duyệt sản phẩm",
+      "subtitle": "Xem xét và duyệt hoặc từ chối sản phẩm do người bán gửi lên.",
+      "tab": {
+        "pending": "Chờ duyệt",
+        "approved": "Đã duyệt",
+        "rejected": "Đã từ chối"
+      },
+      "empty": {
+        "pending": "Không có sản phẩm chờ duyệt.",
+        "approved": "Không có sản phẩm đã duyệt.",
+        "rejected": "Không có sản phẩm đã từ chối."
+      },
+      "loadFailed": "Không tải được sản phẩm.",
+      "cols": {
+        "product": "Sản phẩm",
+        "category": "Danh mục",
+        "price": "Giá",
+        "status": "Trạng thái"
+      },
+      "review": "Xem xét",
+      "panelTitle": "Xét duyệt sản phẩm",
+      "seller": "người bán {id}",
+      "description": "Mô tả sản phẩm",
+      "actions": "Thao tác duyệt",
+      "rejectionReason": "Lý do từ chối",
+      "rejectPlaceholder": "Giải thích vì sao từ chối sản phẩm này…",
+      "confirmReject": "Xác nhận từ chối",
+      "approve": "Duyệt",
+      "reject": "Từ chối"
+    },
+    "reviews": {
+      "eyebrow": "Kiểm duyệt",
+      "title": "Duyệt đánh giá",
+      "subtitle": "Các đánh giá bị báo cáo hoặc bị ẩn trên toàn danh mục. Ẩn đánh giá sẽ gỡ nó khỏi cửa hàng và loại khỏi điểm đánh giá của sản phẩm.",
+      "loadingQueue": "Đang tải hàng chờ…",
+      "empty": "Không có gì bị gắn cờ. Hàng chờ đã trống.",
+      "reports": "{count, plural, other {# báo cáo}}",
+      "hidden": "Đã ẩn",
+      "shop": "Shop",
+      "unhide": "Hiện lại",
+      "hide": "Ẩn"
     }
   }
 }
