@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { ADMIN_REGISTER_CODES } from "@/lib/adminRegister";
 
 const GATEWAY = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3000";
 const CREATION_CODE = process.env.ADMIN_CREATION_CODE;
@@ -6,7 +7,7 @@ const CREATION_CODE = process.env.ADMIN_CREATION_CODE;
 export async function POST(request: NextRequest) {
   if (!CREATION_CODE) {
     return NextResponse.json(
-      { success: false, message: "SERVER_MISCONFIGURED" },
+      { success: false, code: ADMIN_REGISTER_CODES.misconfigured, message: "SERVER_MISCONFIGURED" },
       { status: 500 },
     );
   }
@@ -16,14 +17,14 @@ export async function POST(request: NextRequest) {
 
   if (!secretCode || secretCode !== CREATION_CODE) {
     return NextResponse.json(
-      { success: false, message: "INVALID_SECRET" },
+      { success: false, code: ADMIN_REGISTER_CODES.invalidSecret, message: "INVALID_SECRET" },
       { status: 403 },
     );
   }
 
   if (!name?.trim() || !email?.trim()) {
     return NextResponse.json(
-      { success: false, message: "Name and email are required" },
+      { success: false, code: ADMIN_REGISTER_CODES.missingFields, message: "Name and email are required" },
       { status: 400 },
     );
   }
@@ -45,7 +46,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(data, { status: res.status });
   } catch {
     return NextResponse.json(
-      { success: false, message: "GATEWAY_UNREACHABLE" },
+      { success: false, code: ADMIN_REGISTER_CODES.gatewayUnreachable, message: "GATEWAY_UNREACHABLE" },
       { status: 502 },
     );
   }

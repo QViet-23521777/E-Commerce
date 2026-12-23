@@ -1356,6 +1356,56 @@
       "fallbackSignIn": "Invalid credentials",
       "fallbackVerify": "Verification failed. Try again.",
       "fallbackResend": "Couldn't resend code."
+    },
+    "register": {
+      "subtitle": "Create administrator account",
+      "title": "Register admin",
+      "intro": "Enter your details and the secret code to create an admin account. You'll receive a verification email.",
+      "nameLabel": "Full name",
+      "namePlaceholder": "Jane Smith",
+      "secretLabel": "Secret code",
+      "secretPlaceholder": "Enter the admin creation code",
+      "showSecret": "Show code",
+      "hideSecret": "Hide code",
+      "sending": "Sending invite…",
+      "submit": "Send invite email",
+      "haveAccount": "Already have an account?",
+      "signIn": "Sign in",
+      "sentEyebrow": "INVITE SENT",
+      "sentTitle": "Check your email",
+      "sentBody": "A verification token has been sent to <b>{email}</b>. Copy the token from your email and use it on the verify page to set your password.",
+      "nextStep": "Next step",
+      "nextBody": "Go to <link>/admin/verify</link> and paste the token from your email to activate your account.",
+      "goVerify": "Go to verify page",
+      "fallback": "Something went wrong. Try again.",
+      "errors": {
+        "misconfigured": "Server setup error. Contact your super admin.",
+        "invalidSecret": "Incorrect secret code. Contact your super admin.",
+        "gatewayUnreachable": "Cannot reach the server. Check your connection.",
+        "missingFields": "Name and email are required."
+      }
+    },
+    "verify": {
+      "subtitle": "Activate your account",
+      "title": "Verify account",
+      "intro": "Paste the verification token from your invite email and set your password.",
+      "tokenLabel": "Verification token",
+      "tokenPlaceholder": "Paste the token from your email…",
+      "tokenHint": "Copy the full token from your admin invite email.",
+      "newPassword": "New password",
+      "passwordPlaceholder": "At least 8 characters",
+      "confirmPlaceholder": "Re-enter your password",
+      "activating": "Activating…",
+      "submit": "Activate account",
+      "noInvite": "Don't have an invite?",
+      "requestOne": "Request one",
+      "doneEyebrow": "ACCOUNT ACTIVATED",
+      "doneTitle": "You're all set",
+      "doneBody": "Your admin account has been activated. You can now sign in to the admin portal.",
+      "goSignIn": "Sign in to admin portal",
+      "passwordsMismatch": "Passwords don't match.",
+      "passwordTooShort": "Password must be at least 8 characters.",
+      "fallback": "Verification failed. Try again."
     }
   }
 }

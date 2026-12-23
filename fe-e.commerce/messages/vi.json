@@ -1356,6 +1356,56 @@
       "fallbackSignIn": "Thông tin đăng nhập không hợp lệ",
       "fallbackVerify": "Xác minh không thành công. Hãy thử lại.",
       "fallbackResend": "Không thể gửi lại mã."
+    },
+    "register": {
+      "subtitle": "Tạo tài khoản quản trị",
+      "title": "Đăng ký quản trị",
+      "intro": "Nhập thông tin và mã bí mật để tạo tài khoản quản trị. Bạn sẽ nhận được email xác minh.",
+      "nameLabel": "Họ và tên",
+      "namePlaceholder": "Nguyễn Văn A",
+      "secretLabel": "Mã bí mật",
+      "secretPlaceholder": "Nhập mã tạo tài khoản quản trị",
+      "showSecret": "Hiện mã",
+      "hideSecret": "Ẩn mã",
+      "sending": "Đang gửi lời mời…",
+      "submit": "Gửi email mời",
+      "haveAccount": "Đã có tài khoản?",
+      "signIn": "Đăng nhập",
+      "sentEyebrow": "ĐÃ GỬI LỜI MỜI",
+      "sentTitle": "Hãy kiểm tra email",
+      "sentBody": "Mã xác minh đã được gửi tới <b>{email}</b>. Hãy sao chép mã trong email và dùng ở trang xác minh để đặt mật khẩu.",
+      "nextStep": "Bước tiếp theo",
+      "nextBody": "Vào <link>/admin/verify</link> và dán mã trong email để kích hoạt tài khoản.",
+      "goVerify": "Đến trang xác minh",
+      "fallback": "Đã xảy ra lỗi. Hãy thử lại.",
+      "errors": {
+        "misconfigured": "Máy chủ chưa được cấu hình đúng. Hãy liên hệ quản trị viên cấp cao.",
+        "invalidSecret": "Mã bí mật không đúng. Hãy liên hệ quản trị viên cấp cao.",
+        "gatewayUnreachable": "Không kết nối được tới máy chủ. Hãy kiểm tra lại kết nối.",
+        "missingFields": "Cần nhập họ tên và email."
+      }
+    },
+    "verify": {
+      "subtitle": "Kích hoạt tài khoản",
+      "title": "Xác minh tài khoản",
+      "intro": "Dán mã xác minh trong email mời và đặt mật khẩu của bạn.",
+      "tokenLabel": "Mã xác minh",
+      "tokenPlaceholder": "Dán mã trong email của bạn…",
+      "tokenHint": "Hãy sao chép đầy đủ mã trong email mời quản trị.",
+      "newPassword": "Mật khẩu mới",
+      "passwordPlaceholder": "Ít nhất 8 ký tự",
+      "confirmPlaceholder": "Nhập lại mật khẩu",
+      "activating": "Đang kích hoạt…",
+      "submit": "Kích hoạt tài khoản",
+      "noInvite": "Chưa có lời mời?",
+      "requestOne": "Yêu cầu một lời mời",
+      "doneEyebrow": "ĐÃ KÍCH HOẠT TÀI KHOẢN",
+      "doneTitle": "Mọi thứ đã sẵn sàng",
+      "doneBody": "Tài khoản quản trị của bạn đã được kích hoạt. Bạn có thể đăng nhập vào cổng quản trị.",
+      "goSignIn": "Đăng nhập cổng quản trị",
+      "passwordsMismatch": "Mật khẩu không khớp.",
+      "passwordTooShort": "Mật khẩu phải có ít nhất 8 ký tự.",
+      "fallback": "Xác minh không thành công. Hãy thử lại."
     }
   }
 }
