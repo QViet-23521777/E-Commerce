@@ -1547,6 +1547,67 @@
       "shop": "Shop",
       "unhide": "Hiện lại",
       "hide": "Ẩn"
+    },
+    "categories": {
+      "eyebrow": "Phân loại",
+      "title": "Quản lý danh mục",
+      "subtitle": "Sắp xếp cách phân loại sản phẩm trên cửa hàng.",
+      "listTitle": "Danh mục cấp một",
+      "add": "Thêm",
+      "empty": "Chưa có danh mục nào.",
+      "noLinkedType": "chưa liên kết loại",
+      "newTitle": "Danh mục mới",
+      "editTitle": "Sửa: {name}",
+      "savedBadge": "Đã lưu!",
+      "nameLabel": "Tên danh mục",
+      "namePlaceholder": "VD: Đồ điện tử",
+      "slugHint": "Slug: {slug}",
+      "typeLabel": "Loại sản phẩm liên kết",
+      "typePlaceholder": "VD: Electronics",
+      "typeHint": "Cửa hàng dẫn danh mục này tới /top/type/<strong>{type}</strong> (khớp chính xác với <code>type</code> trong danh mục sản phẩm).",
+      "typeFallback": "Loại",
+      "iconLabel": "Biểu tượng",
+      "create": "Tạo danh mục",
+      "saveChanges": "Lưu thay đổi",
+      "selectPrompt": "Chọn một danh mục để sửa",
+      "selectHint": "hoặc bấm Thêm để tạo danh mục mới",
+      "editAria": "Sửa danh mục",
+      "deleteAria": "Xoá danh mục",
+      "saveFailed": "Không thể lưu danh mục.",
+      "deleteFailed": "Không thể xoá danh mục."
+    },
+    "feedback": {
+      "eyebrow": "Hỗ trợ",
+      "title": "Quản lý phản hồi",
+      "subtitle": "Xem và trả lời phản hồi, yêu cầu hỗ trợ của người dùng.",
+      "tabs": {
+        "all": "Tất cả",
+        "open": "Đang mở",
+        "resolved": "Đã xử lý"
+      },
+      "status": {
+        "open": "Đang mở",
+        "resolved": "Đã xử lý",
+        "urgent": "Khẩn cấp"
+      },
+      "cols": {
+        "author": "Người gửi",
+        "subject": "Chủ đề",
+        "rating": "Đánh giá",
+        "status": "Trạng thái",
+        "date": "Ngày"
+      },
+      "loading": "Đang tải phản hồi…",
+      "empty": "Không có phản hồi nào trong mục này.",
+      "view": "Xem",
+      "detailTitle": "Chi tiết phản hồi",
+      "closeAria": "Đóng",
+      "messageLabel": "Nội dung",
+      "replyLabel": "Trả lời",
+      "replyPlaceholder": "Viết câu trả lời cho phản hồi này…",
+      "sendReply": "Gửi trả lời",
+      "reopen": "Mở lại phản hồi",
+      "resolve": "Đánh dấu đã xử lý"
     }
   }
 }

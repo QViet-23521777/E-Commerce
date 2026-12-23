@@ -1,5 +1,8 @@
 import { apiRequest } from "./api";
 
+export { filterFeedback } from "./feedbackTabs";
+export type { FeedbackTab } from "./feedbackTabs";
+
 // ── Categories ───────────────────────────────────────────────────────────────
 
 export interface Category {

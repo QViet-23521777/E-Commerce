@@ -1547,6 +1547,67 @@
       "shop": "Shop",
       "unhide": "Unhide",
       "hide": "Hide"
+    },
+    "categories": {
+      "eyebrow": "Taxonomy",
+      "title": "Category Management",
+      "subtitle": "Organise the storefront product taxonomy.",
+      "listTitle": "Top-Level Categories",
+      "add": "Add",
+      "empty": "No categories yet.",
+      "noLinkedType": "no linked type",
+      "newTitle": "New Category",
+      "editTitle": "Edit: {name}",
+      "savedBadge": "Saved!",
+      "nameLabel": "Category Name",
+      "namePlaceholder": "e.g. Electronics",
+      "slugHint": "Slug: {slug}",
+      "typeLabel": "Linked Product Type",
+      "typePlaceholder": "e.g. Electronics",
+      "typeHint": "Storefront routes this category to /top/type/<strong>{type}</strong> (exact match to the catalog <code>type</code>).",
+      "typeFallback": "Type",
+      "iconLabel": "Icon",
+      "create": "Create Category",
+      "saveChanges": "Save Changes",
+      "selectPrompt": "Select a category to edit",
+      "selectHint": "or click Add to create a new one",
+      "editAria": "Edit category",
+      "deleteAria": "Delete category",
+      "saveFailed": "Could not save the category.",
+      "deleteFailed": "Could not delete the category."
+    },
+    "feedback": {
+      "eyebrow": "Support",
+      "title": "Feedback Management",
+      "subtitle": "Review and respond to user feedback and support requests.",
+      "tabs": {
+        "all": "All",
+        "open": "Open",
+        "resolved": "Resolved"
+      },
+      "status": {
+        "open": "Open",
+        "resolved": "Resolved",
+        "urgent": "Urgent"
+      },
+      "cols": {
+        "author": "Author",
+        "subject": "Subject",
+        "rating": "Rating",
+        "status": "Status",
+        "date": "Date"
+      },
+      "loading": "Loading feedback…",
+      "empty": "No feedback in this view.",
+      "view": "View",
+      "detailTitle": "Feedback Detail",
+      "closeAria": "Close",
+      "messageLabel": "Message",
+      "replyLabel": "Reply",
+      "replyPlaceholder": "Write a reply to this feedback…",
+      "sendReply": "Send Reply",
+      "reopen": "Reopen Feedback",
+      "resolve": "Mark as Resolved"
     }
   }
 }
