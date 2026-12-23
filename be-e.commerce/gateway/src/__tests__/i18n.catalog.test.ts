@@ -102,6 +102,15 @@ test("media: Vietnamese original to English, English original to Vietnamese, tit
   });
 });
 
+test("tracking count and media sign-in read correctly in English", () => {
+  const translate = createTranslator(CATALOG);
+  const bigEnough = translate("Không ai chở đủ 1 kiện, hãy chia nhỏ", "en");
+  assert.equal(bigEnough.key, "tracking.noCarrierBigEnough");
+  assert.ok(!bigEnough.text.includes("1 parcels"), bigEnough.text);
+  assert.equal(bigEnough.text, "No one can carry 1 parcel(s), split them up");
+  assert.deepEqual(translate("Bạn cần đăng nhập", "en"), { text: "You need to sign in", key: "media.loginRequired" });
+});
+
 // Originals that live only as plain literals in mediaServices, where missing.ts cannot see them.
 test("media originals added by hand translate to en", () => {
   const translate = createTranslator(CATALOG);

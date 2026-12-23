@@ -18,7 +18,7 @@ export const MEDIA_CATALOG: readonly CatalogEntry[] = [
   { key: "media.voucherDuplicateCode", vi: "Mã voucher đã tồn tại", en: "This voucher code already exists" },
   { key: "media.messagesInvalid", vi: "messages không hợp lệ", en: "The messages are invalid" },
   { key: "media.countInvalid", vi: "count không hợp lệ", en: "The count is invalid" },
-  { key: "media.loginRequired", vi: "Bạn cần đăng nhập", en: "You need to log in" },
+  { key: "media.loginRequired", vi: "Bạn cần đăng nhập", en: "You need to sign in" },
   { key: "media.sellerOnly", vi: "Chỉ người bán mới có quyền này", en: "Only sellers can do this" },
   // calls
   { key: "media.callSocketInvalid", vi: "Phiên kết nối không hợp lệ", en: "Invalid socket id" },
