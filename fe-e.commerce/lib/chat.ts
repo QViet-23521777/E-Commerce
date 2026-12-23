@@ -149,19 +149,3 @@ export function chatInitials(name: string): string {
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
-
-// i18n: remove when the shop inbox (app/shop/(hub)/messages) uses chatTimeLabelFor
-export function chatTimeLabel(iso: string): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const now = new Date();
-  const sameDay = d.toDateString() === now.toDateString();
-  if (sameDay) {
-    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }); // i18n-ignore legacy shop inbox label
-  }
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  if (d.toDateString() === yesterday.toDateString()) return "Yesterday"; // i18n-ignore legacy shop inbox label
-  return d.toLocaleDateString([], { month: "short", day: "numeric" }); // i18n-ignore legacy shop inbox label
-}

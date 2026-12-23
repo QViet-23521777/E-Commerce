@@ -787,6 +787,13 @@
       "forbidden": "Bạn không thể gọi trong cuộc trò chuyện này",
       "gone": "Cuộc gọi không còn tồn tại",
       "failed": "Không gọi được, vui lòng thử lại"
+    },
+    "preview": {
+      "missed": "Cuộc gọi nhỡ",
+      "rejected": "Cuộc gọi bị từ chối",
+      "cancelled": "Cuộc gọi đã hủy",
+      "videoSeconds": "Cuộc gọi video · {count} giây",
+      "videoMinutes": "Cuộc gọi video · {count} phút"
     }
   },
   "live": {
@@ -1284,6 +1291,15 @@
         "noteTitle": "Lưu ý",
         "agreement": "ShopIn yêu cầu người bán duy trì chính sách phù hợp với <link>Thỏa thuận người bán</link>. Chính sách sai lệch hoặc thiếu có thể dẫn đến đình chỉ tài khoản."
       }
+    },
+    "messages": {
+      "eyebrow": "Hộp thư",
+      "title": "Tin nhắn",
+      "searchCustomers": "Tìm khách hàng…",
+      "empty": "Chưa có tin nhắn nào từ khách.",
+      "pickHint": "Chọn một khách hàng bên trái để xem và trả lời tin nhắn.",
+      "replyPlaceholder": "Nhập câu trả lời…",
+      "send": "Gửi"
     }
   }
 }

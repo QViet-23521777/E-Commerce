@@ -26,6 +26,7 @@ import { CallMessage } from "@/components/call/CallMessage";
 import { useCallControls } from "@/components/call/CallProvider";
 import { useSocketConnected, useSocketEvent } from "@/lib/socket";
 import { useFormat } from "@/lib/useFormat";
+import { useCallPreview } from "@/lib/useCallPreview";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
@@ -33,6 +34,7 @@ export default function ChatWidget() {
   const t = useTranslations("chat");
   const tRoot = useTranslations(); // chatTimeLabelFor returns a root key ("chat.yesterday")
   const { time, date } = useFormat();
+  const previewText = useCallPreview();
   // chatTimeLabelFor validates the date before calling the formatters.
   const timeLabel = (iso: string) => {
     const label = chatTimeLabelFor(iso, { time, date });
@@ -352,7 +354,7 @@ export default function ChatWidget() {
                               </div>
                               <p className="text-[11px] text-on-surface-variant truncate mt-0.5">
                                 {conv.lastSenderRole === "buyer" ? t("youPrefix") : ""}
-                                {conv.lastMessage || t("startConversation")}
+                                {conv.lastMessage ? previewText(conv.lastMessage) : t("startConversation")}
                               </p>
                             </div>
                             {conv.unread > 0 && (

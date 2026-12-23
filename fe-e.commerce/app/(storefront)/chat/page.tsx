@@ -7,6 +7,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { CallButton } from "@/components/call/CallButton";
 import { useFormat } from "@/lib/useFormat";
+import { useCallPreview } from "@/lib/useCallPreview";
 import { INITIAL_CONVERSATIONS, type Conversation, type Message } from "./demoConversations";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
@@ -14,6 +15,7 @@ const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 export default function ChatPage() {
   const t = useTranslations("chat");
   const { time } = useFormat();
+  const previewText = useCallPreview();
   const [conversations, setConversations] =
     useState<Conversation[]>(INITIAL_CONVERSATIONS);
   const [activeId, setActiveId] = useState<number | null>(1);
@@ -170,7 +172,7 @@ export default function ChatPage() {
                           : "text-on-surface-variant"
                       }`}
                     >
-                      {conv.lastMessage}
+                      {previewText(conv.lastMessage)}
                     </p>
                   </div>
 

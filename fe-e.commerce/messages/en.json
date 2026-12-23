@@ -787,6 +787,13 @@
       "forbidden": "You can't call in this conversation",
       "gone": "This call no longer exists",
       "failed": "Couldn't place the call, please try again"
+    },
+    "preview": {
+      "missed": "Missed call",
+      "rejected": "Call declined",
+      "cancelled": "Call cancelled",
+      "videoSeconds": "Video call · {count, plural, one {# second} other {# seconds}}",
+      "videoMinutes": "Video call · {count, plural, one {# minute} other {# minutes}}"
     }
   },
   "live": {
@@ -1284,6 +1291,15 @@
         "noteTitle": "Note",
         "agreement": "ShopIn requires sellers to maintain policies compliant with our <link>Seller Agreement</link>. Misleading or missing policies may result in account suspension."
       }
+    },
+    "messages": {
+      "eyebrow": "Inbox",
+      "title": "Messages",
+      "searchCustomers": "Search customers…",
+      "empty": "No customer messages yet.",
+      "pickHint": "Pick a customer on the left to read and reply to their messages.",
+      "replyPlaceholder": "Type your reply…",
+      "send": "Send"
     }
   }
 }
