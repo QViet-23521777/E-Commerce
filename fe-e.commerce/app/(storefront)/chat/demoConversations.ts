@@ -1,6 +1,6 @@
 // Demo data: sample conversations for the buyer chat page, shown as received.
 // Shop names, message bodies and times are not interface text, so this file is
-// deliberately left out of DONE_FILES in tests/hardcoded.test.ts.
+// deliberately listed in EXEMPT in tests/hardcoded.test.ts.
 // Real chat lives in components/ChatWidget.tsx.
 
 export type Sender = "buyer" | "shop";

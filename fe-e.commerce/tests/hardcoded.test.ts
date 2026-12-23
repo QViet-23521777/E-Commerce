@@ -1,164 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import ts from "typescript";
 
-// Files already moved to the message catalog, relative to fe-e.commerce/.
-// Each one must stay free of hard-coded text.
-const DONE_FILES: string[] = [
-  // Phase 4 Task 7: admin dispatch and old label helpers gone
-  "components/dispatch/AdminDispatch.tsx",
-  "components/dispatch/AdminDrivers.tsx",
-  "components/dispatch/AdminLegs.tsx",
-  "components/dispatch/AdminRequests.tsx",
-  "lib/dispatchView.ts",
-  "lib/dispatch.ts",
-  "lib/gpsNotice.ts",
-  "lib/staff.ts",
-  "lib/placeLabel.ts",
-  // Phase 4 Task 4: staff sign-in and frame
-  "components/StaffLogin.tsx",
-  "components/StaffHeader.tsx",
-  "app/hub/layout.tsx",
-  "app/shipper/layout.tsx",
-  "components/dispatch/Modal.tsx",
-  "app/hub/page.tsx",
-  "app/shipper/page.tsx",
-  "components/dispatch/OfferPopup.tsx",
-  "components/dispatch/DutyBar.tsx",
-  "components/dispatch/ProfileForm.tsx",
-  "components/dispatch/RequestForm.tsx",
-  "components/dispatch/HubParcelRow.tsx",
-  "components/dispatch/IncomingList.tsx",
-  "components/dispatch/ParcelList.tsx",
-  "components/dispatch/AssignDialog.tsx",
-  "components/dispatch/TransportDialog.tsx",
-  "components/dispatch/DriverList.tsx",
-  "components/dispatch/DriverLog.tsx",
-  "components/dispatch/DriverBits.tsx",
-  // Phase 3 Task 6: admin tracking and staff panel
-  "app/admin/(hub)/tracking/page.tsx",
-  "components/StaffPanel.tsx",
-  // Phase 3 Task 5: admin categories and feedback
-  "app/admin/(hub)/categories/page.tsx",
-  "app/admin/(hub)/feedback/page.tsx",
-  // Phase 3 Task 4: admin moderation and reviews
-  "app/admin/(hub)/products/page.tsx",
-  "app/admin/(hub)/reviews/page.tsx",
-  // Phase 3 Task 3: admin dashboard and accounts
-  "app/admin/(hub)/dashboard/page.tsx",
-  "app/admin/(hub)/accounts/page.tsx",
-  // Phase 3 Task 2: admin register and verify
-  "app/admin/register/page.tsx",
-  "app/admin/verify/page.tsx",
-  // Phase 3 Task 1: admin shell and sign-in
-  "components/AdminSidebar.tsx",
-  "app/admin/layout.tsx",
-  "app/admin/page.tsx",
-  "app/admin/(hub)/layout.tsx",
-  "app/admin/(hub)/password/page.tsx",
-  "app/admin/login/page.tsx",
-  // Task 8b: shop live studio
-  "app/shop/(hub)/live/page.tsx",
-  "app/shop/(hub)/live/[id]/page.tsx",
-  "lib/liveStudio.ts",
-  // Task 8: shop messages
-  "app/shop/(hub)/messages/page.tsx",
-  // Task 7: shop finance and profile
-  "app/shop/(hub)/finance/page.tsx",
-  "app/shop/(hub)/profile/page.tsx",
-  "lib/analytics.ts",
-  // Task 6: shop vouchers
-  "app/shop/(hub)/vouchers/page.tsx",
-  "lib/voucherStatus.ts",
-  // Task 5: shop orders
-  "app/shop/(hub)/orders/page.tsx",
-  "lib/shopOrderSort.ts",
-  // Task 4: shop products
-  "app/shop/(hub)/products/page.tsx",
-  "lib/shopProductSort.ts",
-  "lib/seller.ts",
-  // Task 3: shop dashboard and reviews
-  "app/shop/(hub)/dashboard/page.tsx",
-  "app/shop/(hub)/reviews/page.tsx",
-  // Task 2: shop shell and sign-in
-  "components/ShopSidebar.tsx",
-  "app/shop/layout.tsx",
-  "app/shop/(hub)/layout.tsx",
-  "app/shop/page.tsx",
-  "app/shop/login/page.tsx",
-  "app/shop/signup/page.tsx",
-  "lib/newOrders.ts",
-  // Task 1: live viewer
-  "components/live/LiveChat.tsx",
-  "components/live/LivePlayer.tsx",
-  "components/live/PinnedCard.tsx",
-  "app/(storefront)/live/page.tsx",
-  "app/(storefront)/live/[id]/page.tsx",
-  "lib/liveState.ts",
-  // Task 3: storefront shell and home page
-  "components/Navbar.tsx",
-  "components/Footer.tsx",
-  "components/CategoryChip.tsx",
-  "components/HeroBanner.tsx",
-  "components/ProductCard.tsx",
-  "components/ProductLineItem.tsx",
-  "components/ProductRail.tsx",
-  "components/FlashDealsSection.tsx",
-  "components/CategorySection.tsx",
-  "app/(storefront)/layout.tsx",
-  "app/(storefront)/page.tsx",
-  "lib/homepage-data.ts",
-  "app/layout.tsx",
-  "lib/api.ts",
-  // Task 4: buyer auth
-  "app/login/page.tsx",
-  "app/signup/page.tsx",
-  "app/forgot-password/page.tsx",
-  "app/verify-email/page.tsx",
-  "components/OtpInput.tsx",
-  "components/TwoFactorToggle.tsx",
-  "components/ChangePasswordSection.tsx",
-  // Task 5: search, product detail, contact
-  "app/(storefront)/search/page.tsx",
-  "app/(storefront)/products/[id]/page.tsx",
-  "app/(storefront)/contact/page.tsx",
-  "lib/products.ts",
-  "lib/reviews.ts",
-  "lib/wishlist.ts",
-  "lib/recommendations.ts",
-  "lib/support.ts",
-  // Task 6: cart, checkout, order confirmation
-  "app/(storefront)/cart/page.tsx",
-  "app/(storefront)/checkout/page.tsx",
-  "app/(storefront)/order-confirmation/page.tsx",
-  "components/map/PinPicker.tsx",
-  "lib/cart.ts",
-  "lib/payments.ts",
-  "lib/promotions.ts",
-  "lib/wallet.ts",
-  // Task 7: orders, order detail, review, tracking timeline
-  "app/(storefront)/orders/page.tsx",
-  "app/(storefront)/orders/[id]/page.tsx",
-  "app/(storefront)/orders/[id]/review/page.tsx",
-  "components/OrderTimeline.tsx",
-  "lib/orders.ts",
-  "lib/eventPlace.ts",
-  "lib/tracking.ts",
-  // Task 8: buyer account page
-  "app/(storefront)/profile/page.tsx",
-  // Task 9: buyer chat and calls
-  "app/(storefront)/chat/page.tsx",
-  "components/ChatWidget.tsx",
-  "components/call/CallButton.tsx",
-  "components/call/CallDialog.tsx",
-  "components/call/CallProvider.tsx",
-  "components/call/CallMessage.tsx",
-  "lib/chat.ts",
-  "lib/call.ts",
-  "lib/callLabel.ts",
-  "lib/callState.ts",
-];
+// Files not scanned, relative to fe-e.commerce/, each with the reason. Every other
+// .ts/.tsx file under app, components and lib must stay free of hard-coded text.
+const EXEMPT: Record<string, string> = {
+  "app/(storefront)/chat/demoConversations.ts":
+    "Sample conversations shown as received: shop names, message bodies and times are data, not interface text.",
+  "lib/callPreview.ts":
+    "Keeps the stored Vietnamese call summaries byte-for-byte to map them to message keys.",
+};
+
+const SCAN_DIRS = ["app", "components", "lib"];
 
 const EXCLUDED_ATTRS = new Set([
   "className", "key", "href", "src", "id", "type", "name", "role", "method", "target",
@@ -211,7 +66,19 @@ function literalText(node: ts.StringLiteral | ts.NoSubstitutionTemplateLiteral |
   return [node.head.text, ...node.templateSpans.map((s) => s.literal.text)].join(" ");
 }
 
+// Strings that are code, not words: cookie attributes ("; Path=/"), HTTP methods and
+// error codes (POST, SERVER_MISCONFIGURED), IANA zones (Asia/Ho_Chi_Minh).
+function isCodeConstant(text: string): boolean {
+  const t = text.trim();
+  return /;\s*(Path=|Max-Age=|SameSite=|Secure\b|HttpOnly\b)/.test(t) ||
+    /^[A-Z][A-Z0-9_]+$/.test(t) ||
+    /^[A-Z][a-z]+(\/[A-Z][A-Za-z_]+)+$/.test(t);
+}
+
 function looksLikeProse(text: string): boolean {
+  // Markup such as a map-marker `<div style="…">${n}</div>` is judged by its text only.
+  if (/^\s*<[a-z]+[\s>]/i.test(text)) text = text.replace(/<[^>]*>/g, " ");
+  if (isCodeConstant(text)) return false;
   const tokens = text.split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return false;
   // Code-token strings (Tailwind classes, paths, kebab-case) are skipped only when
@@ -261,6 +128,7 @@ function codeArgs(call: ts.CallExpression): readonly ts.Node[] {
   const { object, name } = calleeParts(call);
   if (object === "console") return call.arguments;
   const first = call.arguments.slice(0, 1);
+  if (call.expression.kind === ts.SyntaxKind.ImportKeyword) return first;
   if (object === undefined && (name === "fetch" || name === "apiRequest")) return first;
   if (object === undefined && name && (isTranslatorName(name) || name === "useTranslations" || name === "getTranslations")) return first;
   if (object && isTranslatorName(object) && name && TRANSLATOR_METHODS.has(name)) return first;
@@ -278,7 +146,9 @@ function isHardcodedLocale(arg: ts.Expression | undefined): boolean {
 }
 
 export function scan(fileName: string, text: string): string[] {
-  const sf = ts.createSourceFile(fileName, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const sf = ts.createSourceFile(
+    fileName, text, ts.ScriptTarget.Latest, true,
+    fileName.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const lines = text.split(/\r?\n/);
   const errors: string[] = [];
   // Attribute value strings, mapped to the attribute name.
@@ -481,9 +351,61 @@ test("other attributes skip single lowercase code tokens", () => {
   assert.deepEqual(errors, ["b.tsx:5 jsx-attribute", "b.tsx:6 jsx-attribute", "b.tsx:7 jsx-attribute"]);
 });
 
-for (const file of DONE_FILES) {
-  test(`no hard-coded text in ${file}`, () => {
-    const errors = scan(file, readFileSync(new URL(`../${file}`, import.meta.url), "utf8"));
-    assert.deepEqual(errors, [], `\n${errors.join("\n")}`);
-  });
+test("code-like constants are not prose", () => {
+  const src = [
+    `fetch(url, { method: "POST" });`,                              // 1 method
+    `const code = "SERVER_MISCONFIGURED";`,                          // 2 error code
+    `const tz = "Asia/Ho_Chi_Minh";`,                                // 3 time zone
+    `document.cookie = \`lang=\${v}; Path=/; Max-Age=60; SameSite=Lax\`;`, // 4 cookie
+    `const s = "; Secure";`,                                         // 5 cookie flag
+    `const m = L.divIcon({ html: \`<div style="width:24px">\${n}</div>\` });`, // 6 markup, no text
+    `const lazy = dynamic(() => import("./TrackingMap"));`,          // 7 import()
+    `const bad = L.divIcon({ html: "<b>Free shipping</b>" });`,       // 8 markup with text
+    `const msg = "Name and email are required";`,                    // 9 still prose
+    `const x = "Free";`,                                             // 10 still prose
+  ].join("\n");
+  const errors = scan("c.ts", src).map((e) => e.split(": ")[0]);
+  assert.deepEqual(errors, ["c.ts:8 prose", "c.ts:9 prose", "c.ts:10 prose"]);
+});
+
+test("generics in a .ts file are not parsed as JSX", () => {
+  const src = [
+    `export const post = <T,>(path: string) => apiRequest<T>(path, { method: "POST" });`,
+    `export async function getLive(id: string): Promise<Live> {`,
+    `  return (await apiRequest<Live>(live(id))).data;`,
+    `}`,
+  ].join("\n");
+  assert.deepEqual(scan("g.ts", src), []);
+});
+
+function sourceFiles(dir: string): string[] {
+  const out: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = `${dir}/${entry.name}`;
+    if (entry.isDirectory()) out.push(...sourceFiles(full));
+    else if (/\.tsx?$/.test(entry.name) && !/\.d\.ts$/.test(entry.name) && !/\.test\.tsx?$/.test(entry.name)) out.push(full);
+  }
+  return out;
 }
+
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+
+test("every source file is free of hard-coded text", () => {
+  const errors: string[] = [];
+  for (const dir of SCAN_DIRS) {
+    for (const full of sourceFiles(`${ROOT}${dir}`)) {
+      const file = full.slice(ROOT.length);
+      if (file in EXEMPT) continue;
+      errors.push(...scan(file, readFileSync(full, "utf8")));
+    }
+  }
+  assert.deepEqual(errors, [], `\n${errors.join("\n")}`);
+});
+
+test("every EXEMPT path exists and has a reason", () => {
+  assert.ok(Object.keys(EXEMPT).length < 10, "EXEMPT must stay under 10 files");
+  for (const [file, reason] of Object.entries(EXEMPT)) {
+    assert.ok(existsSync(`${ROOT}${file}`), `${file} does not exist`);
+    assert.ok(reason.trim().length > 0, `${file} has no reason`);
+  }
+});

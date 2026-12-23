@@ -177,5 +177,6 @@ export function normalizeText(s: string): string {
 /** Where the checkout pin starts when nothing is saved: Hà Nội or HCM by city text. */
 export function defaultPinCenter(city: string | undefined): LatLng {
   const n = normalizeText(city ?? "");
+  // i18n-ignore normalized place names, not shown
   return n.includes("ha noi") || n.includes("hanoi") ? HANOI_CENTER : HCM_CENTER;
 }

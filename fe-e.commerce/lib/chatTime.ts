@@ -7,6 +7,7 @@ export type ChatTimeFormat = { time(v: string): string; date(v: string): string 
 // and the time it shows never disagree for a user outside UTC+7.
 const TIME_ZONE = "Asia/Ho_Chi_Minh";
 const DAY_MS = 24 * 60 * 60 * 1000;
+// i18n-ignore en-CA only because it yields YYYY-MM-DD day keys, never shown
 const dayOf = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
 
 /**

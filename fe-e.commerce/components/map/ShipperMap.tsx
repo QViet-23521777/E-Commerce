@@ -66,7 +66,7 @@ export default function ShipperMap({
     >
       <TileLayer
         url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-        attribution="© OpenStreetMap contributors"
+        attribution="© OpenStreetMap contributors" // i18n-ignore OpenStreetMap licence credit, a proper name
       />
       <Fit points={fitPoints} />
       {stops.map((s) => (

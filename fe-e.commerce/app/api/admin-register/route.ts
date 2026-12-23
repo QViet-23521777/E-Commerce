@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
 
   if (!name?.trim() || !email?.trim()) {
     return NextResponse.json(
-      { success: false, code: ADMIN_REGISTER_CODES.missingFields, message: "Name and email are required" },
+      { success: false, code: ADMIN_REGISTER_CODES.missingFields, message: "Name and email are required" /* i18n-ignore fallback, page shows code text */ },
       { status: 400 },
     );
   }
