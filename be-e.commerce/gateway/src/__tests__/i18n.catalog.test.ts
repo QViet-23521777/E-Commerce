@@ -101,3 +101,19 @@ test("media: Vietnamese original to English, English original to Vietnamese, tit
     key: "media.titleLength",
   });
 });
+
+// Originals that live only as plain literals in mediaServices, where missing.ts cannot see them.
+test("media originals added by hand translate to en", () => {
+  const translate = createTranslator(CATALOG);
+  const originals: [string, string, string][] = [
+    ["media.liveUnconfigured", "Livestream chưa được cấu hình", "Live streaming isn't set up yet"],
+    ["media.liveNotStarted", "Buổi live chưa bắt đầu", "The live stream hasn't started yet"],
+    ["media.productNotYours", "Sản phẩm không thuộc shop của bạn", "This product doesn't belong to your shop"],
+    ["media.voucherFailed", "Không tạo được voucher", "Couldn't create the voucher"],
+    ["media.voucherDuplicateCode", "Mã voucher đã tồn tại", "This voucher code already exists"],
+  ];
+  for (const [key, vi, en] of originals) {
+    assert.deepEqual(translate(vi, "en"), { text: en, key });
+    assert.equal(translate(vi, "vi").text, vi);
+  }
+});
