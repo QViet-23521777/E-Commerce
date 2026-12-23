@@ -12,7 +12,8 @@
       "decor": "Decor",
       "drinkware": "Drinkware",
       "lighting": "Lighting",
-      "textiles": "Textiles"
+      "textiles": "Textiles",
+      "other": "Other"
     },
     "subtotal": "Subtotal",
     "discount": "Discount",
@@ -22,7 +23,8 @@
     "browse": "Browse collections",
     "qty": "Qty {qty}",
     "wallet": "Wallet",
-    "momo": "MoMo"
+    "momo": "MoMo",
+    "cancel": "Cancel"
   },
   "meta": {
     "title": "ShopIn - Nordic Frost",
@@ -934,6 +936,88 @@
       "reply": "Reply",
       "stars": "{value} out of 5 stars",
       "reported": "{count, plural, one {# report} other {# reports}}"
+    },
+    "products": {
+      "eyebrow": "Inventory",
+      "title": "Product management",
+      "refresh": "Refresh",
+      "addProduct": "Add product",
+      "tabs": {
+        "all": "All",
+        "active": "Active",
+        "pending": "Pending approval",
+        "rejected": "Rejected"
+      },
+      "searchPlaceholder": "Search by name…",
+      "allCategories": "All",
+      "sort": {
+        "nameAsc": "Name A–Z",
+        "nameDesc": "Name Z–A",
+        "priceAsc": "Price: low to high",
+        "priceDesc": "Price: high to low",
+        "stockAsc": "Stock: low to high"
+      },
+      "loading": "Loading your products…",
+      "tryAgain": "Try again",
+      "emptyTitle": "No products found",
+      "emptyNone": "Add your first product to start selling.",
+      "emptyFilter": "Try adjusting your filters.",
+      "unnamed": "Unnamed product",
+      "columns": {
+        "product": "Product",
+        "category": "Category",
+        "price": "Price",
+        "stock": "Stock",
+        "approval": "Approval",
+        "actions": "Actions"
+      },
+      "status": {
+        "outOfStock": "Out of stock",
+        "active": "Active",
+        "waiting": "Waiting for approval",
+        "rejected": "Rejected"
+      },
+      "updateStock": "Update stock",
+      "delete": "Delete",
+      "deleteTitle": "Delete listing?",
+      "deleteBody": "This removes <b>{name}</b> from your store. This cannot be undone.",
+      "deleting": "Deleting…",
+      "drawer": {
+        "createEyebrow": "Create",
+        "newProduct": "New product",
+        "editNote": "Only the stock quantity can be changed for an existing listing. To change product details, delete and re-create the listing.",
+        "image": "Product image",
+        "upload": "Upload",
+        "imageUrl": "Image URL",
+        "imageOptional": "Optional. A placeholder is used if left empty.",
+        "previewAlt": "Preview",
+        "name": "Product name",
+        "namePlaceholder": "e.g. V60 ceramic dripper",
+        "category": "Category",
+        "categoryPlaceholder": "Select a category…",
+        "searchCategories": "Search categories…",
+        "noCategory": "No matching category.",
+        "description": "Description",
+        "descriptionPlaceholder": "Describe your product…",
+        "price": "Price (₫)",
+        "stock": "Stock qty",
+        "saving": "Saving…",
+        "creating": "Creating…",
+        "saved": "Saved!",
+        "create": "Create product"
+      },
+      "errors": {
+        "notSignedIn": "Not signed in.",
+        "loadFailed": "Couldn't load your products.",
+        "invalidStock": "Enter a valid stock quantity.",
+        "updateFailed": "Couldn't update stock.",
+        "nameRequired": "Product name is required.",
+        "descriptionRequired": "Description is required.",
+        "invalidPrice": "Enter a valid price.",
+        "minStock": "Initial stock must be at least 1.",
+        "imageUrlScheme": "Image URL must start with http:// or https://.",
+        "createFailed": "Couldn't create product."
+      }
     }
   }
 }

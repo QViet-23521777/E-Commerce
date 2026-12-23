@@ -12,7 +12,8 @@
       "decor": "Trang trí",
       "drinkware": "Ly cốc",
       "lighting": "Đèn",
-      "textiles": "Dệt may"
+      "textiles": "Dệt may",
+      "other": "Khác"
     },
     "subtotal": "Tạm tính",
     "discount": "Giảm giá",
@@ -22,7 +23,8 @@
     "browse": "Xem bộ sưu tập",
     "qty": "SL {qty}",
     "wallet": "Ví",
-    "momo": "MoMo"
+    "momo": "MoMo",
+    "cancel": "Hủy"
   },
   "meta": {
     "title": "ShopIn - Nordic Frost",
@@ -934,6 +936,88 @@
       "reply": "Phản hồi",
       "stars": "{value} trên 5 sao",
       "reported": "{count} lượt báo cáo"
+    },
+    "products": {
+      "eyebrow": "Kho hàng",
+      "title": "Quản lý sản phẩm",
+      "refresh": "Làm mới",
+      "addProduct": "Thêm sản phẩm",
+      "tabs": {
+        "all": "Tất cả",
+        "active": "Đang bán",
+        "pending": "Chờ duyệt",
+        "rejected": "Bị từ chối"
+      },
+      "searchPlaceholder": "Tìm theo tên…",
+      "allCategories": "Tất cả",
+      "sort": {
+        "nameAsc": "Tên A–Z",
+        "nameDesc": "Tên Z–A",
+        "priceAsc": "Giá: thấp đến cao",
+        "priceDesc": "Giá: cao đến thấp",
+        "stockAsc": "Tồn kho: thấp đến cao"
+      },
+      "loading": "Đang tải sản phẩm của bạn…",
+      "tryAgain": "Thử lại",
+      "emptyTitle": "Không tìm thấy sản phẩm",
+      "emptyNone": "Thêm sản phẩm đầu tiên để bắt đầu bán hàng.",
+      "emptyFilter": "Hãy thử điều chỉnh bộ lọc.",
+      "unnamed": "Sản phẩm chưa đặt tên",
+      "columns": {
+        "product": "Sản phẩm",
+        "category": "Danh mục",
+        "price": "Giá",
+        "stock": "Tồn kho",
+        "approval": "Duyệt",
+        "actions": "Thao tác"
+      },
+      "status": {
+        "outOfStock": "Hết hàng",
+        "active": "Đang bán",
+        "waiting": "Chờ duyệt",
+        "rejected": "Bị từ chối"
+      },
+      "updateStock": "Cập nhật tồn kho",
+      "delete": "Xóa",
+      "deleteTitle": "Xóa sản phẩm?",
+      "deleteBody": "Thao tác này sẽ gỡ <b>{name}</b> khỏi cửa hàng của bạn. Không thể hoàn tác.",
+      "deleting": "Đang xóa…",
+      "drawer": {
+        "createEyebrow": "Tạo mới",
+        "newProduct": "Sản phẩm mới",
+        "editNote": "Với sản phẩm đã đăng, bạn chỉ đổi được số lượng tồn kho. Muốn đổi thông tin khác, hãy xóa rồi tạo lại.",
+        "image": "Ảnh sản phẩm",
+        "upload": "Tải lên",
+        "imageUrl": "URL ảnh",
+        "imageOptional": "Không bắt buộc, nếu để trống sẽ dùng ảnh mặc định.",
+        "previewAlt": "Xem trước",
+        "name": "Tên sản phẩm",
+        "namePlaceholder": "VD: Phễu pha cà phê V60 bằng gốm",
+        "category": "Danh mục",
+        "categoryPlaceholder": "Chọn danh mục…",
+        "searchCategories": "Tìm danh mục…",
+        "noCategory": "Không có danh mục phù hợp.",
+        "description": "Mô tả",
+        "descriptionPlaceholder": "Mô tả sản phẩm của bạn…",
+        "price": "Giá (₫)",
+        "stock": "Số lượng tồn",
+        "saving": "Đang lưu…",
+        "creating": "Đang tạo…",
+        "saved": "Đã lưu!",
+        "create": "Tạo sản phẩm"
+      },
+      "errors": {
+        "notSignedIn": "Bạn chưa đăng nhập.",
+        "loadFailed": "Không tải được sản phẩm của bạn.",
+        "invalidStock": "Hãy nhập số lượng tồn hợp lệ.",
+        "updateFailed": "Không cập nhật được tồn kho.",
+        "nameRequired": "Vui lòng nhập tên sản phẩm.",
+        "descriptionRequired": "Vui lòng nhập mô tả.",
+        "invalidPrice": "Hãy nhập giá hợp lệ.",
+        "minStock": "Số lượng tồn ban đầu phải từ 1 trở lên.",
+        "imageUrlScheme": "URL ảnh phải bắt đầu bằng http:// hoặc https://.",
+        "createFailed": "Không tạo được sản phẩm."
+      }
     }
   }
 }
