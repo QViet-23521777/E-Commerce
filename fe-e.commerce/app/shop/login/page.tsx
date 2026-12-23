@@ -5,12 +5,10 @@ import { motion, AnimatePresence } from "motion/react";
 import Link from "next/link";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import { apiRequest } from "@/lib/api";
 import { saveTokens, roleFromToken } from "@/lib/auth";
 import OtpInput from "@/components/OtpInput";
-
-const NOT_A_SELLER =
-  "This account isn't a seller account. Sign in at the buyer storefront instead.";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
@@ -20,6 +18,9 @@ type LoginResponse = {
 };
 
 export default function ShopLoginPage() {
+  const t = useTranslations("shop.auth");
+  const tl = useTranslations("auth.login");
+  const tc = useTranslations("auth.common");
   const [step, setStep] = useState<"credentials" | "otp">("credentials");
   const [showPassword, setShowPassword] = useState(false);
   const [email, setEmail] = useState("");
@@ -42,7 +43,7 @@ export default function ShopLoginPage() {
     setLoading(true);
     try {
       const res = await apiRequest<LoginResponse>("/api/users/login", {
-        method: "POST",
+        method: "POST", // i18n-ignore HTTP method
         body: { email, password },
       });
       // Email verification off → login already issued tokens; go straight in.
@@ -50,7 +51,7 @@ export default function ShopLoginPage() {
         // Only seller accounts may enter the seller hub. The generic login
         // endpoint authenticates buyers too, so gate on the token's role.
         if (roleFromToken(res.tokens.accessToken) !== "seller") {
-          setError(NOT_A_SELLER);
+          setError(t("notSeller"));
           return;
         }
         saveTokens(res.tokens.accessToken, res.tokens.refreshToken, "shop");
@@ -62,7 +63,7 @@ export default function ShopLoginPage() {
       setResendCooldown(30);
     } catch (err: unknown) {
       const e = err as { message?: string };
-      setError(translateAuthError(e?.message) ?? "Invalid credentials");
+      setError(e?.message || tl("fallbackSignIn"));
     } finally {
       setLoading(false);
     }
@@ -71,19 +72,19 @@ export default function ShopLoginPage() {
   async function handleVerifyOtp(submittedOtp?: string) {
     const code = submittedOtp ?? otp;
     if (code.length !== 6) {
-      setError("Enter the 6-digit code from your email.");
+      setError(tc("enterSixDigitCode"));
       return;
     }
     setError("");
     setLoading(true);
     try {
       const res = await apiRequest<LoginResponse>("/api/users/second-factor-auth", {
-        method: "POST",
+        method: "POST", // i18n-ignore HTTP method
         body: { userId, otp: code },
       });
       // Same seller-only gate as the no-2FA path, now that we hold the token.
       if (roleFromToken(res.tokens.accessToken) !== "seller") {
-        setError(NOT_A_SELLER);
+        setError(t("notSeller"));
         setOtp("");
         return;
       }
@@ -91,7 +92,7 @@ export default function ShopLoginPage() {
       window.location.assign("/shop/dashboard");
     } catch (err: unknown) {
       const e = err as { message?: string };
-      setError(translateAuthError(e?.message) ?? "Verification failed. Try again.");
+      setError(e?.message || tl("fallbackVerify"));
       setOtp("");
     } finally {
       setLoading(false);
@@ -104,14 +105,14 @@ export default function ShopLoginPage() {
     setLoading(true);
     try {
       await apiRequest("/api/users/login", {
-        method: "POST",
+        method: "POST", // i18n-ignore HTTP method
         body: { email, password },
       });
       setResendCooldown(30);
       setOtp("");
     } catch (err: unknown) {
       const e = err as { message?: string };
-      setError(translateAuthError(e?.message) ?? "Couldn't resend code.");
+      setError(e?.message || tl("fallbackResend"));
     } finally {
       setLoading(false);
     }
@@ -122,9 +123,10 @@ export default function ShopLoginPage() {
       <header className="border-b-2 border-deep-navy bg-surface-container-lowest shrink-0">
         <div className="max-w-[1280px] mx-auto px-6 sm:px-10 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
+            {/* i18n-ignore store name */}
             <span className="text-xl font-bold tracking-tighter text-deep-navy">ShopIn</span>
             <span className="text-[10px] font-bold uppercase tracking-widest text-primary bg-primary/5 border border-primary/20 px-2 py-0.5 rounded-full">
-              Seller Hub
+              {t("sellerHub")}
             </span>
           </div>
           <div className="flex items-center gap-5">
@@ -134,7 +136,7 @@ export default function ShopLoginPage() {
               className="flex items-center gap-1.5 text-sm font-medium text-on-surface-variant hover:text-deep-navy transition-colors duration-150"
             >
               <ArrowLeft className="w-4 h-4" />
-              Back to shop
+              {tc("backToShop")}
             </Link>
           </div>
         </div>
@@ -161,36 +163,36 @@ export default function ShopLoginPage() {
                         <Store className="w-4.5 h-4.5 text-primary-container" />
                       </div>
                       <div>
-                        <p className="text-label-caps text-primary">SELLER PORTAL</p>
-                        <p className="text-[10px] text-on-surface-variant">Manage your shop on ShopIn</p>
+                        <p className="text-label-caps text-primary">{t("sellerPortal")}</p>
+                        <p className="text-[10px] text-on-surface-variant">{t("manageShop")}</p>
                       </div>
                     </div>
                     <h1 className="text-[2rem] font-bold leading-tight tracking-tight text-deep-navy mb-1.5">
-                      Shop Sign In
+                      {t("signInTitle")}
                     </h1>
                     <p className="text-sm text-on-surface-variant">
-                      Access your seller dashboard and manage your store.
+                      {t("signInSubtitle")}
                     </p>
                   </div>
 
                   <form className="flex flex-col gap-5" onSubmit={handleCredentials}>
                     <div>
                       <label className="block text-xs font-bold uppercase tracking-[0.1em] text-deep-navy mb-2">
-                        Email Address
+                        {tc("emailLabel")}
                       </label>
                       <input
                         type="email"
                         required
                         value={email}
                         onChange={(e) => { setEmail(e.target.value); setError(""); }}
-                        placeholder="seller@example.com"
+                        placeholder={t("sellerEmailPlaceholder")}
                         className="block w-full h-12 px-4 border-2 border-deep-navy/30 rounded-xl bg-white text-sm text-on-surface placeholder:text-outline focus:border-primary-container outline-none transition-colors duration-150"
                       />
                     </div>
 
                     <div>
                       <label className="block text-xs font-bold uppercase tracking-[0.1em] text-deep-navy mb-2">
-                        Password
+                        {tc("passwordLabel")}
                       </label>
                       <div className="relative">
                         <input
@@ -204,6 +206,7 @@ export default function ShopLoginPage() {
                         <button
                           type="button"
                           onClick={() => setShowPassword((v) => !v)}
+                          aria-label={showPassword ? tc("hidePassword") : tc("showPassword")}
                           className="absolute right-3.5 top-1/2 -translate-y-1/2 text-outline hover:text-deep-navy transition-colors p-0.5"
                         >
                           {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -220,18 +223,18 @@ export default function ShopLoginPage() {
                       disabled={loading}
                       className="w-full h-12 bg-primary-container text-deep-navy text-sm font-bold rounded-xl border-2 border-transparent hover:border-deep-navy active:scale-[0.97] transition-all duration-150 mt-1 disabled:opacity-60"
                     >
-                      {loading ? "Signing in…" : "Continue"}
+                      {loading ? tl("submitting") : tl("continue")}
                     </button>
                   </form>
 
                   <div className="mt-6 pt-5 border-t border-outline-variant text-center">
                     <p className="text-sm text-on-surface-variant">
-                      Not a seller yet?{" "}
+                      {t("notSellerYet")}{" "}
                       <Link
                         href="/shop/signup"
                         className="font-bold text-deep-navy hover:text-primary transition-colors underline underline-offset-4"
                       >
-                        Apply to open a shop
+                        {t("applyLink")}
                       </Link>
                     </p>
                   </div>
@@ -239,8 +242,9 @@ export default function ShopLoginPage() {
               </div>
 
               <p className="text-center text-xs text-on-surface-variant mt-5">
-                Seller accounts are subject to our{" "}
-                <span className="underline cursor-pointer">Seller Agreement</span>.
+                {t.rich("agreement", {
+                  link: (chunks) => <span className="underline cursor-pointer">{chunks}</span>,
+                })}
               </p>
             </motion.div>
           ) : (
@@ -259,13 +263,15 @@ export default function ShopLoginPage() {
                     <div className="w-12 h-12 bg-primary-container/20 border-2 border-primary-container rounded-2xl flex items-center justify-center mb-5">
                       <ShieldCheck className="w-5 h-5 text-primary" />
                     </div>
-                    <p className="text-label-caps text-primary mb-2">VERIFICATION</p>
+                    <p className="text-label-caps text-primary mb-2">{t("verification")}</p>
                     <h1 className="text-[2rem] font-bold leading-tight tracking-tight text-deep-navy mb-2">
-                      Enter Your Code
+                      {t("enterCode")}
                     </h1>
                     <p className="text-sm text-on-surface-variant">
-                      We sent a 6-digit code to{" "}
-                      <strong className="text-deep-navy break-all">{email}</strong>.
+                      {t.rich("codeSentTo", {
+                        email,
+                        b: (chunks) => <strong className="text-deep-navy break-all">{chunks}</strong>,
+                      })}
                     </p>
                   </div>
 
@@ -275,7 +281,7 @@ export default function ShopLoginPage() {
                   >
                     <div>
                       <label className="block text-xs font-bold uppercase tracking-[0.1em] text-deep-navy mb-3">
-                        Verification Code
+                        {tc("verificationCode")}
                       </label>
                       <OtpInput
                         value={otp}
@@ -295,7 +301,7 @@ export default function ShopLoginPage() {
                       disabled={loading || otp.length !== 6}
                       className="w-full h-12 bg-primary-container text-deep-navy text-sm font-bold rounded-xl border-2 border-transparent hover:border-deep-navy active:scale-[0.97] transition-all duration-150 mt-1 disabled:opacity-60"
                     >
-                      {loading ? "Verifying…" : "Verify & Sign In"}
+                      {loading ? tl("verifying") : tl("verifySignIn")}
                     </button>
                   </form>
 
@@ -306,7 +312,7 @@ export default function ShopLoginPage() {
                       className="flex items-center gap-1.5 text-xs font-semibold text-on-surface-variant hover:text-deep-navy transition-colors duration-150"
                     >
                       <ArrowLeft className="w-3.5 h-3.5" />
-                      Change email
+                      {tl("changeEmail")}
                     </button>
                     <button
                       type="button"
@@ -315,7 +321,7 @@ export default function ShopLoginPage() {
                       className="flex items-center gap-1.5 text-xs font-semibold text-primary hover:underline underline-offset-2 disabled:text-on-surface-variant disabled:no-underline disabled:cursor-not-allowed"
                     >
                       <RotateCw className="w-3.5 h-3.5" />
-                      {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : "Resend code"}
+                      {resendCooldown > 0 ? tl("resendIn", { seconds: resendCooldown }) : tl("resendCode")}
                     </button>
                   </div>
                 </div>
@@ -326,30 +332,4 @@ export default function ShopLoginPage() {
       </main>
     </div>
   );
-}
-
-function translateAuthError(msg: string | undefined): string | null {
-  if (!msg) return null;
-  switch (msg) {
-    case "INVALID_CREDENTIALS":
-      return "That email or password isn't right.";
-    case "WRONG_PORTAL":
-      return "Tài khoản nhân sự, hãy đăng nhập ở cổng kho hoặc shipper.";
-    case "OTP_EXPIRED":
-      return "That code has expired. Request a new one.";
-    case "OTP_ATTEMPTS_EXCEEDED":
-      return "Too many wrong codes. Request a new one.";
-    case "ACCOUNT_DISABLED":
-      return "This account has been suspended.";
-    case "INVALID_OTP":
-      return "That code doesn't match. Try again.";
-    case "OTP_REQUIRED":
-      return "Enter the 6-digit code from your email.";
-    case "USER_NOT_FOUND":
-      return "Account not found.";
-    case "EMAIL_NOT_VERIFIED":
-      return "Verify your email before signing in.";
-    default:
-      return msg;
-  }
 }

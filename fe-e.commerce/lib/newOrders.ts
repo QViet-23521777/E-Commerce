@@ -8,8 +8,7 @@ export function toConfirmCount(orders: { fulfillmentStatus?: string | null }[]):
   return orders.filter((o) => o.fulfillmentStatus === "to_confirm").length;
 }
 
-/** One-line notice, e.g. "Đơn mới #0000abcd · 60.000 ₫". */
-export function newOrderText(p: Pick<OrderNewPush, "orderId" | "amount">): string {
-  const ref = `#${p.orderId.slice(-8)}`;
-  return p.amount > 0 ? `Đơn mới ${ref} · ${p.amount.toLocaleString("vi-VN")} ₫` : `Đơn mới ${ref}`;
+/** Short order reference for the notice, e.g. "#0000abcd". The text around it is translated by the caller. */
+export function orderRef(orderId: string): string {
+  return `#${orderId.slice(-8)}`;
 }
