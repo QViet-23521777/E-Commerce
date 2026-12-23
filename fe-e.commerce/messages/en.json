@@ -890,7 +890,7 @@
       "sub": {
         "noPriorMonth": "no prior month",
         "vsLastMonth": "{pct} vs last month",
-        "requireConfirm": "{count} require confirmation",
+        "requireConfirm": "{count, plural, one {# requires confirmation} other {# require confirmation}}",
         "lowOnStock": "{count} low on stock",
         "reviewsTotal": "{count, plural, one {# review} other {# reviews}} total"
       },
