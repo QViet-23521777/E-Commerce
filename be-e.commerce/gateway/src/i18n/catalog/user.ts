@@ -37,6 +37,9 @@ export const USER_CATALOG: readonly CatalogEntry[] = [
   { key: "user.adminOtpSent", en: "OTP sent to admin email", vi: "Đã gửi mã xác minh đến email quản trị viên" },
 
   // Validation
+  { key: "user.nameRequired", en: "Name is required", vi: "Vui lòng nhập tên" },
+  { key: "user.nameTooShort", en: "Name must be at least 6 characters long", vi: "Tên phải có ít nhất 6 ký tự" },
+  { key: "user.invalidEmailFormat", en: "Invalid email format", vi: "Email không đúng định dạng" },
   { key: "user.validationFailed", en: "Validation failed", vi: "Dữ liệu không hợp lệ" },
   { key: "user.invalidBody", en: "Invalid request body", vi: "Nội dung yêu cầu không hợp lệ" },
 

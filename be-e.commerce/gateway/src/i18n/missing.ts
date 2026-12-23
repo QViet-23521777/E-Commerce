@@ -73,7 +73,10 @@ export function extractMessages(source: string): string[] {
   for (const m of source.matchAll(SINGLE)) {
     const at = (m.index ?? 0) + m[0].length;
     const lit = readLiteral(source, at);
-    if (lit) add(at, lit.text);
+    if (!lit) continue;
+    // A constant only counts as a sentence when it has a space ("VNPAY", "string" are codes).
+    if (m[0].startsWith("const") && !lit.text.includes(" ")) continue;
+    add(at, lit.text);
   }
 
   for (const m of source.matchAll(ERROR_CALL)) {

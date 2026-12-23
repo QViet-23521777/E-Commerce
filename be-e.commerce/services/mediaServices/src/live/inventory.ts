@@ -15,7 +15,7 @@ const base = () => (process.env.INVENTORY_SERVICE_URL ?? config.inventoryService
 async function getJson(path: string): Promise<any | null> {
   const res = await fetcher(`${base()}${path}`, { signal: AbortSignal.timeout(TIMEOUT_MS) });
   if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`inventory-service responded ${res.status}`);
+  if (!res.ok) throw new Error(`inventory-service responded ${res.status}`); // i18n-ignore caller maps to 503
   return res.json();
 }
 

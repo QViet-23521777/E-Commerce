@@ -805,7 +805,7 @@ export const processVnpayCallback = guardDb(async (
 
   const gatewayPatch: Partial<PaymentGateway> = {
     resultCode: query.vnp_ResponseCode ?? null,
-    message: `VNPay response ${query.vnp_ResponseCode}`,
+    message: `VNPay response ${query.vnp_ResponseCode}`, // i18n-ignore stored gateway data, not a response message
     transactionId: query.vnp_TransactionNo || null,
   };
 

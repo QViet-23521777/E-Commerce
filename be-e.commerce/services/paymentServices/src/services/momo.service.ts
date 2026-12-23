@@ -127,8 +127,8 @@ export const createMomoPayment = async (
 
     if (!response.ok) {
       throw new Error(
-        (typeof data.message === "string" && data.message) ||
-          `MoMo create request failed with status ${response.status}`,
+        (typeof data.message === "string" && data.message) || // i18n-ignore replaced by payment.failedGeneric
+          `MoMo create request failed with status ${response.status}`, // i18n-ignore replaced by payment.failedGeneric
       );
     }
 

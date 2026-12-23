@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { createTranslator } from "../i18n/translate";
 import { extractMessages, filterByPrefix, findMissing } from "../i18n/missing";
 
 test("extractMessages picks literals after message:, new Error( and new XError(", () => {
@@ -90,4 +91,23 @@ test("extractMessages picks the literal passed to pass(...)", () => {
   assert.deepEqual(extractMessages('return pass("Bạn không chở được chặng này");'), [
     "Bạn không chở được chặng này",
   ]);
+});
+
+test("uppercase constants count only when the value has a space", () => {
+  const source = [
+    'const NOT_FOUND = "Không tìm thấy yêu cầu";',
+    'const PROVIDER = "VNPAY";',
+    'const TYPE: string = "string";',
+    'const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";',
+  ].join("\n");
+  assert.deepEqual(extractMessages(source), ["Không tìm thấy yêu cầu"]);
+});
+
+test("a normalised template counts as present when the catalog has the matching {x} entry", () => {
+  const translate = createTranslator([
+    { key: "t.pick", vi: "Hãy chọn từ 1 đến {max} kiện", en: "Choose 1 to {max} parcels" },
+  ]);
+  const has = (t: string) => translate(t, "en").key !== undefined;
+  const src = 'throw new ScanError(400, `Hãy chọn từ 1 đến ${MAX_PARCELS} kiện`);';
+  assert.deepEqual(findMissing([{ path: "a.ts", source: src }], has), []);
 });

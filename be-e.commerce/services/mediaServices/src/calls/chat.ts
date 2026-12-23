@@ -12,7 +12,7 @@ const httpLookup: ConversationLookup = async (id) => {
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   if (res.status === 404) return null;
-  if (!res.ok) throw new Error(`chat-service responded ${res.status}`);
+  if (!res.ok) throw new Error(`chat-service responded ${res.status}`); // i18n-ignore logged only
   const body = (await res.json()) as { data?: Conversation };
   const d = body.data;
   if (!d || !d.buyerId || !d.shopId) throw new Error("chat-service returned a malformed conversation"); // i18n-ignore logged only

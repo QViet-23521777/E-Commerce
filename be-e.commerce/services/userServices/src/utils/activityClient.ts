@@ -13,7 +13,7 @@ export const eraseHistory = async (userId: string): Promise<void> => {
       headers: { "x-internal-secret": process.env.INTERNAL_SECRET ?? "" },
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
-    if (!res.ok) throw new Error(`activity-service answered ${res.status}`);
+    if (!res.ok) throw new Error(`activity-service answered ${res.status}`); // i18n-ignore logged only
   } catch (error) {
     console.error("[account] history not erased:", error instanceof Error ? error.message : error);
     throw new Error("HISTORY_NOT_ERASED");

@@ -121,7 +121,7 @@ export function httpLiveDeps(
         rememberUnknown(id);
         return null;
       }
-      if (!res.ok) throw new Error(`media status ${res.status}`);
+      if (!res.ok) throw new Error(`media status ${res.status}`); // i18n-ignore logged only
       const body = (await res.json()) as { data?: { status: LiveStatus; sellerId: string } };
       // The fetch may have been sent before live.ended arrived: never cache or return live for an ended id.
       const value = tombstones.apply(id, body.data ? { status: body.data.status, sellerId: body.data.sellerId } : null);
@@ -133,7 +133,7 @@ export function httpLiveDeps(
       const res = await fetch(`${base}/api/media/live/${encodeURIComponent(id)}/messages`, {
         signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
       });
-      if (!res.ok) throw new Error(`media history ${res.status}`);
+      if (!res.ok) throw new Error(`media history ${res.status}`); // i18n-ignore logged only
       const body = (await res.json()) as { data?: LiveChatMessage[] };
       return Array.isArray(body.data) ? body.data : [];
     },
@@ -142,14 +142,14 @@ export function httpLiveDeps(
         method: "POST",
         body: JSON.stringify({ count }),
       });
-      if (!res.ok) throw new Error(`media viewers ${res.status}`);
+      if (!res.ok) throw new Error(`media viewers ${res.status}`); // i18n-ignore logged only
     },
     async flushMessages(id, messages) {
       const res = await call(`/internal/live/${encodeURIComponent(id)}/messages`, {
         method: "POST",
         body: JSON.stringify({ messages }),
       });
-      if (!res.ok) throw new Error(`media messages ${res.status}`);
+      if (!res.ok) throw new Error(`media messages ${res.status}`); // i18n-ignore logged only
     },
   };
 }

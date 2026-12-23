@@ -86,3 +86,17 @@ test("a placeholder repeated inside one pattern must match the same text", () =>
   assert.deepEqual(tr("x và x", "en"), { text: "x and x", key: "t.dup" });
   assert.deepEqual(tr("x và y", "en"), { text: "x và y" });
 });
+
+test("tracking and mail sentences translate through the real catalog", () => {
+  const full = createTranslator(CATALOG);
+  assert.equal(full("Không tìm thấy lượt giao việc", "en").key, "tracking.dispatchNotFound");
+  assert.equal(full("Không tìm thấy đơn hàng", "en").key, "common.orderNotFound");
+  assert.match(full("Đơn 1a2b3c không chờ giao ở kho của bạn", "en").text, /1a2b3c/);
+  assert.match(full("Hãy chọn từ 1 đến 50 kiện", "en").text, /50/);
+  assert.ok(full("Kho chưa có người chở, hãy nhờ admin thêm", "en").key);
+  const code = full("Mã số cần từ 1 đến 20 ký tự", "en");
+  assert.ok(code.key);
+  assert.match(code.text, /20/);
+  assert.equal(full("Name is required", "vi").text, "Vui lòng nhập tên");
+  assert.equal(full("Verification email sent successfully", "vi").text, "Đã gửi email xác minh");
+});

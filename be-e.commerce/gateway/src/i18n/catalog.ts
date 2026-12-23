@@ -8,7 +8,9 @@ import { INVENTORY_CATALOG } from "./catalog/inventory";
 import { MEDIA_CATALOG } from "./catalog/media";
 import { PAYMENT_CATALOG } from "./catalog/payment";
 import { PROMOTION_CATALOG } from "./catalog/promotion";
+import { MAIL_CATALOG } from "./catalog/mail";
 import { SUPPORT_CATALOG } from "./catalog/support";
+import { TRACKING_CATALOG } from "./catalog/tracking";
 import { USER_CATALOG } from "./catalog/user";
 
 /** Every user-facing sentence the backend writes itself, one file per service under ./catalog. */
@@ -24,4 +26,6 @@ export const CATALOG: readonly CatalogEntry[] = [
   ...SUPPORT_CATALOG,
   ...ACTIVITY_CATALOG,
   ...MEDIA_CATALOG,
+  ...TRACKING_CATALOG,
+  ...MAIL_CATALOG,
 ];

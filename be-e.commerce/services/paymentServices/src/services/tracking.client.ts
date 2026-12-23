@@ -21,7 +21,7 @@ const realCancel: TrackingCancel = async (orderId) => {
     });
     if (res.status === 200) return "cancelled";
     if (res.status === 409) return "too_late";
-    throw new Error(`tracking answered ${res.status}`);
+    throw new Error(`tracking answered ${res.status}`); // i18n-ignore logged only
   } catch (error) {
     console.error("[payment] tracking cancel failed:", (error as Error).message);
     throw new Error(TRACKING_UNAVAILABLE);

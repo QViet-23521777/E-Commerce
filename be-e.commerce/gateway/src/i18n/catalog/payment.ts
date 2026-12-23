@@ -13,6 +13,9 @@ export const PAYMENT_CATALOG: readonly CatalogEntry[] = [
   { key: "payment.invalidUserId", en: "Invalid userId", vi: "Mã người dùng không hợp lệ" },
   { key: "payment.amountRequired", vi: "Cần có số tiền khi không có sản phẩm", en: "An amount is required when there are no items", also: ["amount is required when items are not provided"] },
   { key: "payment.productNotFound", en: "Product not found", vi: "Không tìm thấy sản phẩm" },
+  { key: "payment.productFetchFailed", en: "Unable to fetch product {productId}", vi: "Không lấy được sản phẩm {productId}" },
+  { key: "payment.buyInventoryFailed", en: "Failed to buy inventory", vi: "Không trừ được hàng trong kho" },
+  { key: "payment.cannotAdvanceOrder", en: 'Cannot {action} an order in status "{fulfillmentStatus}"', vi: 'Không thể {action} đơn hàng đang ở trạng thái "{fulfillmentStatus}"' },
   { key: "payment.restoreInventoryFailed", en: "Failed to restore inventory", vi: "Không hoàn lại được hàng vào kho" },
 
   // MoMo / VNPay callbacks
