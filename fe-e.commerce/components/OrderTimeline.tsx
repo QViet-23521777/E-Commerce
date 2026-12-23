@@ -5,7 +5,7 @@ import { ArrowRight, Check, Circle, Plane, Ship, Truck, Home } from "lucide-reac
 import { useTranslations } from "next-intl";
 import { eventPlace } from "@/lib/eventPlace";
 import { labelKey, type TrackingLeg, type TrackingView } from "@/lib/tracking";
-import { translateOr } from "@/lib/i18nKeys";
+import { placeText, translateOr } from "@/lib/i18nKeys";
 import { useFormat } from "@/lib/useFormat";
 
 const MODE_ICON: Record<TrackingLeg["mode"], typeof Truck> = {
@@ -132,9 +132,9 @@ export default function OrderTimeline({
                         done || current ? "text-on-surface" : "text-on-surface-variant"
                       }`}
                     >
-                      <span className="font-semibold">{leg.from}</span>
+                      <span className="font-semibold">{placeText(t, leg.from)}</span>
                       <ArrowRight className="inline w-3.5 h-3.5 mx-1.5 -mt-0.5 text-outline" aria-label={t("tracking.to")} />
-                      <span className="font-semibold">{leg.to}</span>
+                      <span className="font-semibold">{placeText(t, leg.to)}</span>
                     </p>
                     {current && (
                       <span className="shrink-0 text-xs font-semibold text-deep-navy bg-primary-container px-2 py-0.5 rounded-full">
@@ -173,7 +173,7 @@ export default function OrderTimeline({
                   </p>
                   <p className="text-xs text-on-surface-variant">
                     {validDate(ev.occurredAt) ? dateTime(ev.occurredAt) : ""}
-                    {ev.note ? ` · ${ev.note}` : ""}
+                    {ev.note ? ` · ${placeText(t, ev.note)}` : ""}
                   </p>
                 </li>
               );

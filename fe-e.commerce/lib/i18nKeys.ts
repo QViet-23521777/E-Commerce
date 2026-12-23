@@ -1,6 +1,9 @@
 // Translate a key built at runtime (a backend code, a tag…). next-intl 4 types
 // t() and t.has() to known keys only, so a plain string needs one cast; it
-// lives here instead of at every call site. No imports, so node --test can load it.
+// lives here instead of at every call site. Imports only pure files (explicit .ts,
+// so node --test can load it), never ./api.
+
+import { placeKey, type MsgDesc } from "./placeLabel.ts";
 
 /** The parts of a next-intl translator this helper uses. */
 export interface KeyTranslator<K extends string> {
@@ -15,6 +18,26 @@ export interface KeyTranslator<K extends string> {
  */
 export function translateOr<K extends string>(t: KeyTranslator<K>, key: string, fallback: string): string {
   return t.has(key as K) ? t(key as K) : fallback;
+}
+
+/**
+ * Translate a descriptor from the pure helpers ({ key, values }). `t` is the
+ * root translator; the cast lets next-intl's typed `t` take a runtime key.
+ */
+export function tDesc(
+  t: (key: never, values?: never) => string,
+  desc: MsgDesc,
+): string {
+  return (t as (key: string, values?: Record<string, string | number>) => string)(desc.key, desc.values);
+}
+
+/** Stored place or note text: the translation when it is one of the fixed names, else as stored. */
+export function placeText(
+  t: (key: never, values?: never) => string,
+  s: string,
+): string {
+  const key = placeKey(s);
+  return key ? (t as (key: string) => string)(key) : s;
 }
 
 /** Short-month keys of common.monthsShort, indexed by Date#getMonth(). */

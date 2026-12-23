@@ -1,10 +1,112 @@
 // Wording and small decisions of the dispatch screens. No imports: tests run
-// this file as it is.
+// this file as it is (a type-only import is erased).
+
+import type { MsgDesc } from "./placeLabel";
 
 export type DriverState = "off" | "free" | "busy";
 
 export function stateLabel(s: DriverState): string {
   return { off: "Nghỉ", free: "Rảnh", busy: "Bận" }[s];
+}
+
+export function stateLabelKey(s: DriverState): "dispatch.state.off" | "dispatch.state.free" | "dispatch.state.busy" {
+  return { off: "dispatch.state.off", free: "dispatch.state.free", busy: "dispatch.state.busy" }[s] as
+    | "dispatch.state.off"
+    | "dispatch.state.free"
+    | "dispatch.state.busy";
+}
+
+export type LogDesc = MsgDesc & { changes?: { field: string; from: unknown; to: unknown }[] };
+
+const LOG_PLAIN: Record<string, string> = {
+  offer_declined: "offerDeclined",
+  offer_expired: "offerExpired",
+  parcel_released: "parcelReleased",
+  duty_on: "dutyOn",
+  duty_off: "dutyOff",
+  driver_assigned: "driverAssigned",
+};
+
+/**
+ * One log line as message keys. Values: `who` is the driver code or "" (the
+ * component shows dispatch.log.someone for ""), `order` is "#" + last 8 chars,
+ * `count` a number. profile_changed and request_* carry raw `changes`.
+ */
+export function logDesc(e: { type: string; driverCode: string | null; data: Record<string, unknown> }): LogDesc {
+  const d = e.data;
+  const who = e.driverCode ?? "";
+  const order = `#${String(d.orderId ?? "").slice(-8)}`; // as shortOrderId() shows it
+  const count = typeof d.count === "number" ? d.count : null;
+  const k = (name: string, values?: Record<string, string | number>): LogDesc => ({
+    key: `dispatch.log.${name}`,
+    ...(values ? { values } : {}),
+  });
+  const withCount = (name: string, values: Record<string, string | number>) =>
+    count !== null ? k(name, { ...values, count }) : k(`${name}NoCount`, values);
+  const request = (name: string): LogDesc => ({
+    ...k(name, { who }),
+    changes: [{ field: REQUEST[String(d.type)] ? String(d.type) : "profile", from: d.from, to: d.to }],
+  });
+  switch (e.type) {
+    case "offer_sent":
+      return withCount("offerSent", { who });
+    case "offer_accepted":
+      return withCount("offerAccepted", { who });
+    case "dispatch_waiting":
+      return count !== null ? k("waiting", { count }) : k("waitingNoCount");
+    case "dispatch_cancelled":
+      return k("dispatchCancelled");
+    case "handed_over":
+      if (!e.driverCode) return d.orderId || count === null ? k("handedOver.leftOrder", { order }) : k("handedOver.leftCount", { count });
+      return d.orderId || count === null ? k("handedOver.toDriverOrder", { who, order }) : k("handedOver.toDriverCount", { who, count });
+    case "arrived":
+      if (d.reported) {
+        return d.orderId || count === null
+          ? k("arrived.reportedOrder", { who, order })
+          : k("arrived.reportedCount", { who, count });
+      }
+      return d.orderId || count === null ? k("arrived.order", { order }) : k("arrived.count", { count });
+    case "delivered":
+      return k("delivered", { order });
+    case "failed":
+      return k("failed", { order });
+    case "profile_changed": {
+      const changes = (d.changes ?? {}) as Record<string, { from: unknown; to: unknown }>;
+      return { ...k("profileChanged", { who }), changes: Object.entries(changes).map(([field, v]) => ({ field, from: v.from, to: v.to })) };
+    }
+    case "driver_removed":
+      return k("driverRemoved", { code: String(d.code ?? e.driverCode ?? "") });
+    case "request_created":
+      return request("requestCreated");
+    case "request_approved":
+      return request("requestApproved");
+    case "request_rejected":
+      return request("requestRejected");
+    case "transport_noted": {
+      const company = String(d.company ?? "");
+      const ref = String(d.ref ?? "");
+      return k("transportNoted", { order, company, ref, transport: [company, ref].filter(Boolean).join(" ") });
+    }
+    default: {
+      const plain = LOG_PLAIN[e.type];
+      return plain ? k(plain, { who }) : k("unknown");
+    }
+  }
+}
+
+/** Task lines as keys; `from` and `to` stay raw (the component runs them through placeText). */
+export function taskDescs(tasks: { from: string; to: string; count: number; handedOver: boolean }[]): MsgDesc[] {
+  return tasks.map((t) => ({
+    key: t.handedOver ? "dispatch.task.line" : "dispatch.task.lineWaiting",
+    values: { count: t.count, from: t.from, to: t.to },
+  }));
+}
+
+/** Bulk failures grouped by server message, in order of first appearance. "" means no message. */
+export function failureGroups(failed: { orderId: string; message: string }[]): { message: string; count: number }[] {
+  const groups = new Map<string, number>();
+  for (const f of failed) groups.set(f.message, (groups.get(f.message) ?? 0) + 1);
+  return [...groups].map(([message, count]) => ({ message, count }));
 }
 
 /**

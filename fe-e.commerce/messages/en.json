@@ -618,6 +618,9 @@
       "out_for_delivery": "Out for delivery",
       "delivered": "Delivered",
       "cancelled": "Cancelled"
+    },
+    "note": {
+      "simulated": "Simulated"
     }
   },
   "profile": {
@@ -1688,6 +1691,86 @@
       },
       "empty": "No staff yet. Create an account above.",
       "noMatch": "Nobody matches the search."
+    }
+  },
+  "dispatch": {
+    "state": {
+      "off": "Off duty",
+      "free": "Free",
+      "busy": "Busy"
+    },
+    "log": {
+      "someone": "A driver",
+      "empty": "empty",
+      "offerSent": "Sent an order of {count, plural, one {# parcel} other {# parcels}} to {who}",
+      "offerSentNoCount": "Sent an order to {who}",
+      "offerAccepted": "{who} accepted an order of {count, plural, one {# parcel} other {# parcels}}",
+      "offerAcceptedNoCount": "{who} accepted the order",
+      "offerDeclined": "{who} declined the order",
+      "offerExpired": "{who} did not answer, the order goes to someone else",
+      "waiting": "No one has taken the order of {count, plural, one {# parcel} other {# parcels}} yet, waiting for a free driver",
+      "waitingNoCount": "No one has taken the order yet, waiting for a free driver",
+      "dispatchCancelled": "The dispatch was cancelled",
+      "parcelReleased": "The parcel was taken back from {who}",
+      "handedOver": {
+        "toDriverOrder": "Handed order {order} over to {who}",
+        "toDriverCount": "Handed {count, plural, one {# parcel} other {# parcels}} over to {who}",
+        "leftOrder": "Order {order} left the hub",
+        "leftCount": "{count, plural, one {# parcel} other {# parcels}} left the hub"
+      },
+      "arrived": {
+        "reportedOrder": "{who} reported arriving at the hub with order {order}",
+        "reportedCount": "{who} reported arriving at the hub with {count, plural, one {# parcel} other {# parcels}}",
+        "order": "Order {order} arrived at the hub",
+        "count": "{count, plural, one {# parcel} other {# parcels}} arrived at the hub"
+      },
+      "delivered": "Order {order} was delivered",
+      "failed": "Order {order} could not be delivered",
+      "dutyOn": "{who} started taking jobs",
+      "dutyOff": "{who} stopped taking jobs",
+      "profileChanged": "{who} changed {changes}",
+      "driverAssigned": "{who} was assigned to the hub",
+      "driverRemoved": "{code} left the hub",
+      "requestCreated": "{who} asked to change {change}",
+      "requestApproved": "Admin approved {who}'s change of {change}",
+      "requestRejected": "Admin rejected {who}'s request to change {change}",
+      "transportNoted": "Order {order} travels by {transport}",
+      "unknown": "New update"
+    },
+    "field": {
+      "code": "code",
+      "plate": "plate",
+      "vehicleType": "vehicle type",
+      "kind": "driver type",
+      "capacity": "capacity",
+      "profile": "profile"
+    },
+    "kind": {
+      "truck": "truck"
+    },
+    "task": {
+      "line": "{count, plural, one {# parcel} other {# parcels}}: {from} → {to}",
+      "lineWaiting": "{count, plural, one {# parcel} other {# parcels}}: {from} → {to} (waiting for handover)"
+    },
+    "bulk": {
+      "failed": "Error with no message from the server"
+    },
+    "gps": {
+      "notDelivering": "This order is no longer being delivered, location sending stopped.",
+      "notAssigned": "You are no longer assigned to this order, location sending stopped.",
+      "serverDown": "The location server has an error, still trying to send again.",
+      "invalid": "Invalid location",
+      "retry": "Could not send the location, trying again."
+    },
+    "place": {
+      "seller": "Seller",
+      "recipient": "Recipient"
+    },
+    "hubType": {
+      "pickup": "Pickup hub",
+      "sorting": "Sorting hub",
+      "delivery": "Delivery hub",
+      "customs": "Customs"
     }
   }
 }

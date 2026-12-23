@@ -618,6 +618,9 @@
       "out_for_delivery": "Đang giao",
       "delivered": "Đã giao",
       "cancelled": "Đã hủy"
+    },
+    "note": {
+      "simulated": "Mô phỏng"
     }
   },
   "profile": {
@@ -1688,6 +1691,86 @@
       },
       "empty": "Chưa có nhân sự nào. Tạo tài khoản ở trên.",
       "noMatch": "Không có ai khớp từ khoá."
+    }
+  },
+  "dispatch": {
+    "state": {
+      "off": "Nghỉ",
+      "free": "Rảnh",
+      "busy": "Bận"
+    },
+    "log": {
+      "someone": "Người chở",
+      "empty": "trống",
+      "offerSent": "Đã gửi đơn {count} kiện cho {who}",
+      "offerSentNoCount": "Đã gửi đơn cho {who}",
+      "offerAccepted": "{who} đã nhận đơn {count} kiện",
+      "offerAcceptedNoCount": "{who} đã nhận đơn",
+      "offerDeclined": "{who} đã từ chối đơn",
+      "offerExpired": "{who} không trả lời, đơn chuyển cho người khác",
+      "waiting": "Chưa có ai nhận đơn {count} kiện, đang chờ người rảnh",
+      "waitingNoCount": "Chưa có ai nhận đơn, đang chờ người rảnh",
+      "dispatchCancelled": "Lượt giao việc đã huỷ",
+      "parcelReleased": "Kiện hàng đã được lấy lại khỏi {who}",
+      "handedOver": {
+        "toDriverOrder": "Đã bàn giao đơn {order} cho {who}",
+        "toDriverCount": "Đã bàn giao {count} kiện cho {who}",
+        "leftOrder": "Đơn {order} đã rời kho",
+        "leftCount": "{count} kiện đã rời kho"
+      },
+      "arrived": {
+        "reportedOrder": "{who} báo đã tới kho với đơn {order}",
+        "reportedCount": "{who} báo đã tới kho với {count} kiện",
+        "order": "Đơn {order} đã tới kho",
+        "count": "{count} kiện đã tới kho"
+      },
+      "delivered": "Đơn {order} đã giao thành công",
+      "failed": "Đơn {order} giao không thành công",
+      "dutyOn": "{who} bắt đầu nhận việc",
+      "dutyOff": "{who} nghỉ nhận việc",
+      "profileChanged": "{who} đổi {changes}",
+      "driverAssigned": "{who} được gán vào kho",
+      "driverRemoved": "{code} đã rời kho",
+      "requestCreated": "{who} xin đổi {change}",
+      "requestApproved": "Admin duyệt cho {who} đổi {change}",
+      "requestRejected": "Admin từ chối yêu cầu của {who} đổi {change}",
+      "transportNoted": "Đơn {order} đi {transport}",
+      "unknown": "Có cập nhật mới"
+    },
+    "field": {
+      "code": "mã số",
+      "plate": "biển số",
+      "vehicleType": "loại xe",
+      "kind": "loại người chở",
+      "capacity": "sức chở",
+      "profile": "hồ sơ"
+    },
+    "kind": {
+      "truck": "xe hàng"
+    },
+    "task": {
+      "line": "{count} kiện: {from} → {to}",
+      "lineWaiting": "{count} kiện: {from} → {to} (chờ bàn giao)"
+    },
+    "bulk": {
+      "failed": "Lỗi không có thông báo từ máy chủ"
+    },
+    "gps": {
+      "notDelivering": "Đơn này không còn ở trạng thái đang giao, đã dừng gửi vị trí.",
+      "notAssigned": "Bạn không còn được giao đơn này, đã dừng gửi vị trí.",
+      "serverDown": "Máy chủ định vị đang lỗi, vẫn đang thử gửi lại.",
+      "invalid": "Vị trí không hợp lệ",
+      "retry": "Không gửi được vị trí, đang thử lại."
+    },
+    "place": {
+      "seller": "Người bán",
+      "recipient": "Người nhận"
+    },
+    "hubType": {
+      "pickup": "Kho lấy hàng",
+      "sorting": "Kho phân loại",
+      "delivery": "Kho giao hàng",
+      "customs": "Hải quan"
     }
   }
 }
