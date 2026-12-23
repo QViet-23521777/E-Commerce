@@ -5,10 +5,6 @@ import type { MsgDesc } from "./placeLabel";
 
 export type DriverState = "off" | "free" | "busy";
 
-export function stateLabel(s: DriverState): string {
-  return { off: "Nghỉ", free: "Rảnh", busy: "Bận" }[s];
-}
-
 export function stateLabelKey(s: DriverState): "dispatch.state.off" | "dispatch.state.free" | "dispatch.state.busy" {
   return { off: "dispatch.state.off", free: "dispatch.state.free", busy: "dispatch.state.busy" }[s] as
     | "dispatch.state.off"
@@ -45,10 +41,10 @@ export function logDesc(e: { type: string; driverCode: string | null; data: Reco
     ...(values ? { values } : {}),
   });
   const withCount = (name: string, values: Record<string, string | number>) =>
-    count !== null ? k(name, { ...values, count }) : k(`${name}NoCount`, values);
+    count !== null ? k(name, { ...values, count }) : k(`${name}NoCount`, values); // i18n-ignore key suffix, not shown
   const request = (name: string): LogDesc => ({
     ...k(name, { who }),
-    changes: [{ field: REQUEST[String(d.type)] ? String(d.type) : "profile", from: d.from, to: d.to }],
+    changes: [{ field: d.type === "kind" || d.type === "capacity" ? d.type : "profile", from: d.from, to: d.to }],
   });
   switch (e.type) {
     case "offer_sent":
@@ -126,72 +122,6 @@ export function clock(ms: number): string {
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
 }
 
-const FIELD: Record<string, string> = { code: "mã số", plate: "biển số", vehicleType: "loại xe" };
-const REQUEST: Record<string, string> = { kind: "loại người chở", capacity: "sức chở" };
-const VALUE: Record<string, string> = { truck: "xe hàng" };
-
-/** One line of the hub-driver channel or the admin feed. */
-export function logText(e: { type: string; driverCode: string | null; data: Record<string, unknown> }): string {
-  const d = e.data;
-  const who = e.driverCode ?? "Người chở";
-  const order = `đơn #${String(d.orderId ?? "").slice(-8)}`; // as shortOrderId() shows it
-  const Order = `Đơn${order.slice(3)}`;
-  const Parcels = typeof d.count === "number" && !d.orderId ? `${d.count} kiện` : Order;
-  const load = typeof d.count === "number" ? ` ${d.count} kiện` : "";
-  const show = (v: unknown) => (v === null || v === undefined || v === "" ? "trống" : (VALUE[String(v)] ?? String(v)));
-  const change = () => `${REQUEST[String(d.type)] ?? "hồ sơ"}: ${show(d.from)} → ${show(d.to)}`;
-  switch (e.type) {
-    case "offer_sent":
-      return `Đã gửi đơn${load} cho ${who}`;
-    case "offer_accepted":
-      return `${who} đã nhận đơn${load}`;
-    case "offer_declined":
-      return `${who} đã từ chối đơn`;
-    case "offer_expired":
-      return `${who} không trả lời, đơn chuyển cho người khác`;
-    case "dispatch_waiting":
-      return `Chưa có ai nhận đơn${load}, đang chờ người rảnh`;
-    case "dispatch_cancelled":
-      return "Lượt giao việc đã huỷ";
-    case "parcel_released":
-      return `Kiện hàng đã được lấy lại khỏi ${who}`;
-    case "handed_over":
-      if (!e.driverCode) return `${Parcels} đã rời kho`;
-      return `Đã bàn giao ${d.orderId ? order : load.trim()} cho ${who}`;
-    case "arrived":
-      return d.reported
-        ? `${who} báo đã tới kho với ${d.orderId ? order : Parcels}`
-        : `${Parcels} đã tới kho`;
-    case "delivered":
-      return `${Order} đã giao thành công`;
-    case "failed":
-      return `${Order} giao không thành công`;
-    case "duty_on":
-      return `${who} bắt đầu nhận việc`;
-    case "duty_off":
-      return `${who} nghỉ nhận việc`;
-    case "profile_changed": {
-      const changes = (d.changes ?? {}) as Record<string, { from: unknown; to: unknown }>;
-      const parts = Object.entries(changes).map(([k, v]) => `${FIELD[k] ?? k}: ${show(v.from)} → ${show(v.to)}`);
-      return `${who} đổi ${parts.join(", ")}`;
-    }
-    case "driver_assigned":
-      return `${who} được gán vào kho`;
-    case "driver_removed":
-      return `${d.code ?? who} đã rời kho`;
-    case "request_created":
-      return `${who} xin đổi ${change()}`;
-    case "request_approved":
-      return `Admin duyệt cho ${who} đổi ${change()}`;
-    case "request_rejected":
-      return `Admin từ chối yêu cầu của ${who} đổi ${change()}`;
-    case "transport_noted":
-      return `${Order} đi ${[d.company, d.ref].filter(Boolean).join(" ")}`;
-    default:
-      return "Có cập nhật mới";
-  }
-}
-
 /** One dispatch covers one next stop. */
 export function canDispatchTogether(
   items: { dispatchable?: boolean; nextLeg?: { from: string; to: string } | null }[],
@@ -224,10 +154,6 @@ export function parcelActions<A extends string>(s: {
     handOver: leaving && !!s.carrier && s.dispatch?.status === "accepted",
     scans: s.nextActions.filter((a) => byAirOrSea || !DEPARTURES.includes(a)),
   };
-}
-
-export function taskText(tasks: { from: string; to: string; count: number; handedOver: boolean }[]): string {
-  return tasks.map((t) => `${t.count} kiện: ${t.from} → ${t.to}${t.handedOver ? "" : " (chờ bàn giao)"}`).join(" · ");
 }
 
 /**

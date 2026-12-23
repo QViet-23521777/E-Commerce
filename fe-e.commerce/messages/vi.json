@@ -105,7 +105,7 @@
     "tabs": {
       "specs": "Chi tiết",
       "reviews": "Đánh giá",
-      "reviewsWithCount": "Đánh giá ({count})",
+      "reviewsWithCount": "Đánh giá ({total})",
       "shipping": "Vận chuyển"
     },
     "basedOn": "Dựa trên {count} đánh giá",
@@ -1639,10 +1639,6 @@
         "hub_staff": "Nhân viên kho",
         "shipper": "Shipper"
       },
-      "kind": {
-        "shipper": "Shipper",
-        "truck": "Xe hàng"
-      },
       "kindAria": "Loại người chở",
       "capacityAria": "Sức chở",
       "parcelsUnit": "kiện",
@@ -1912,6 +1908,45 @@
       "limit": "Tối đa 2 yêu cầu mỗi 30 ngày.",
       "submit": "Gửi admin duyệt",
       "failed": "Không gửi được yêu cầu."
+    },
+    "admin": {
+      "loadFailed": "Không tải được tình hình vận chuyển.",
+      "latest": "Hoạt động mới nhất",
+      "drivers": {
+        "title": "Người chở",
+        "filterHub": "Lọc theo kho",
+        "allHubs": "Mọi kho",
+        "none": "Không có người chở nào."
+      },
+      "legs": {
+        "title": "Hàng đang đi",
+        "empty": "Không có đơn nào đang vận chuyển.",
+        "order": "Đơn",
+        "route": "Từ → tới",
+        "mode": "Cách đi",
+        "carrier": "Người chở",
+        "status": "Trạng thái",
+        "none": "Chưa có",
+        "inTransit": "Đang đi",
+        "inTransitEta": "Đang đi, dự kiến {time}",
+        "waiting": "Chờ khởi hành",
+        "modes": {
+          "road": "Đường bộ",
+          "air": "Máy bay",
+          "sea": "Tàu biển",
+          "last_mile": "Giao tới khách"
+        }
+      },
+      "requests": {
+        "title": "Yêu cầu chờ duyệt ({total})",
+        "leftHub": "Đã rời kho",
+        "reject": "Từ chối",
+        "approve": "Duyệt",
+        "notePlaceholder": "Lý do từ chối, người chở sẽ đọc được",
+        "noteAria": "Lý do từ chối",
+        "sendReject": "Gửi từ chối",
+        "failed": "Không xử lý được yêu cầu."
+      }
     }
   },
   "hub": {

@@ -105,7 +105,7 @@
     "tabs": {
       "specs": "Details",
       "reviews": "Reviews",
-      "reviewsWithCount": "Reviews ({count})",
+      "reviewsWithCount": "Reviews ({total})",
       "shipping": "Shipping"
     },
     "basedOn": "Based on {count, plural, one {# review} other {# reviews}}",
@@ -1639,10 +1639,6 @@
         "hub_staff": "Hub staff",
         "shipper": "Shipper"
       },
-      "kind": {
-        "shipper": "Shipper",
-        "truck": "Truck"
-      },
       "kindAria": "Carrier type",
       "capacityAria": "Capacity",
       "parcelsUnit": "parcels",
@@ -1912,6 +1908,45 @@
       "limit": "At most 2 requests every 30 days.",
       "submit": "Send to admin for approval",
       "failed": "Could not send the request."
+    },
+    "admin": {
+      "loadFailed": "Could not load the delivery overview.",
+      "latest": "Latest activity",
+      "drivers": {
+        "title": "Drivers",
+        "filterHub": "Filter by hub",
+        "allHubs": "All hubs",
+        "none": "No drivers."
+      },
+      "legs": {
+        "title": "Parcels on the move",
+        "empty": "No order is in transit.",
+        "order": "Order",
+        "route": "From → to",
+        "mode": "Mode",
+        "carrier": "Driver",
+        "status": "Status",
+        "none": "None yet",
+        "inTransit": "In transit",
+        "inTransitEta": "In transit, expected {time}",
+        "waiting": "Waiting to depart",
+        "modes": {
+          "road": "Road",
+          "air": "Air",
+          "sea": "Sea",
+          "last_mile": "Delivery to customer"
+        }
+      },
+      "requests": {
+        "title": "Requests waiting for approval ({total})",
+        "leftHub": "Left the hub",
+        "reject": "Reject",
+        "approve": "Approve",
+        "notePlaceholder": "Reason for rejecting, the driver will read it",
+        "noteAria": "Reason for rejecting",
+        "sendReject": "Send rejection",
+        "failed": "Could not handle the request."
+      }
     }
   },
   "hub": {

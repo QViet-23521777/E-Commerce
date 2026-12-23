@@ -56,6 +56,9 @@ type Msg =
   | { kind: "assigned"; email: string; role: StaffRole }
   | { kind: "failed"; detail: string; fallback: "create.failed" | "assign.failed" };
 
+/** An <option> cannot take a CSS class for its first letter, so capitalise here. */
+const capitalized = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
 function RoleSelect({ value, onChange }: { value: StaffRole; onChange: (r: StaffRole) => void }) {
   const t = useTranslations("admin.staff");
   return (
@@ -69,6 +72,7 @@ function RoleSelect({ value, onChange }: { value: StaffRole; onChange: (r: Staff
 /** Shipper or truck, and how many parcels they can hold. */
 function VehicleFields({ value, onChange }: { value: Vehicle; onChange: (v: Vehicle) => void }) {
   const t = useTranslations("admin.staff");
+  const tk = useTranslations("dispatch.kind");
   return (
     <>
       <select
@@ -82,7 +86,7 @@ function VehicleFields({ value, onChange }: { value: Vehicle; onChange: (v: Vehi
       >
         {(Object.keys(DEFAULT_CAPACITY) as DriverKind[]).map((k) => (
           <option key={k} value={k}>
-            {t(`kind.${k}`)}
+            {capitalized(tk(k))}
           </option>
         ))}
       </select>
@@ -309,6 +313,7 @@ function StaffRowView({
   onDone: () => Promise<void>;
 }) {
   const t = useTranslations("admin.staff");
+  const tk = useTranslations("dispatch.kind");
   const tc = useTranslations("common");
   const [editing, setEditing] = useState(false);
   const [hubCode, setHubCode] = useState(row.hubCode);
@@ -402,8 +407,8 @@ function StaffRowView({
           <td className="p-3">
             {row.hubName} <span className="font-mono text-xs text-on-surface-variant">({row.hubCode})</span>
             {current && (
-              <div className="text-xs text-on-surface-variant">
-                {t("capacityLine", { kind: t(`kind.${current.kind}`), count: current.capacity })}
+              <div className="text-xs text-on-surface-variant first-letter:uppercase">
+                {t("capacityLine", { kind: tk(current.kind), count: current.capacity })}
               </div>
             )}
           </td>

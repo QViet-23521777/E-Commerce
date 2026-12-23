@@ -1,4 +1,4 @@
-// Pure helpers for the admin "Nhân sự vận chuyển" table: tracking-service
+// Pure helpers for the admin delivery-staff table: tracking-service
 // knows who works where (by user id), user-service knows names and emails.
 
 import type { Account } from "./accounts";
@@ -51,7 +51,7 @@ export function buildStaffRows(assignments: StaffAssignment[], users: StaffUser[
 
 const fold = (s: string) =>
   s
-    .normalize("NFD")
+    .normalize("NFD") // i18n-ignore Unicode form name, not shown
     .replace(/[̀-ͯ]/g, "")
     .replace(/đ/g, "d")
     .replace(/Đ/g, "D")
@@ -70,11 +70,4 @@ export interface ShipperProfile {
   userId: string;
   name: string | null;
   email: string | null;
-}
-
-/** "Test Shipper (shipper@test.local)"; a short id when the account is unknown. */
-export function shipperLabel(p: ShipperProfile): string {
-  if (!p.name) return `Tài khoản ${p.userId.slice(0, 8)}…`;
-  const name = p.name.replace(/(^|\s)\p{L}/gu, (m) => m.toUpperCase());
-  return p.email ? `${name} (${p.email})` : name;
 }

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Account, AccountRole } from "../lib/accounts.ts";
-import { buildStaffRows, filterStaffRows, shipperLabel, unassignedStaff, type StaffAssignment, type StaffUser } from "../lib/staff.ts";
+import { buildStaffRows, filterStaffRows, unassignedStaff, type StaffAssignment, type StaffUser } from "../lib/staff.ts";
 
 const users: StaffUser[] = [
   { id: "u1", name: "test muab", email: "muab@test.local" },
@@ -32,17 +32,6 @@ test("filterStaffRows matches name, email or hub, ignoring case and accents", ()
   assert.deepEqual(filterStaffRows(rows, "cau giay").map((r) => r.userId), ["u2", "gone"]);
   assert.deepEqual(filterStaffRows(rows, "  ").map((r) => r.userId), ["u1", "u2", "gone"]);
   assert.deepEqual(filterStaffRows(rows, "zzz"), []);
-});
-
-test("shipperLabel shows name and email, and a short id when the account is unknown", () => {
-  assert.equal(
-    shipperLabel({ userId: "01a25bf4-1b56", name: "test shipper", email: "shipper@test.local" }),
-    "Test Shipper (shipper@test.local)",
-  );
-  assert.equal(
-    shipperLabel({ userId: "548ced27-a229-4720-b533-61b4008c8115", name: null, email: null }),
-    "Tài khoản 548ced27…",
-  );
 });
 
 test("unassignedStaff keeps hub staff and shipper accounts that have no job yet", () => {

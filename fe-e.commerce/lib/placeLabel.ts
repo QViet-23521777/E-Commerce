@@ -9,11 +9,11 @@ export function placeKey(
   text: string,
 ): "dispatch.place.seller" | "dispatch.place.recipient" | "tracking.note.simulated" | null {
   switch (text) {
-    case "Người bán":
+    case "Người bán": // i18n-ignore stored value matched here, never shown as is
       return "dispatch.place.seller";
-    case "Người nhận":
+    case "Người nhận": // i18n-ignore stored value matched here, never shown as is
       return "dispatch.place.recipient";
-    case "Mô phỏng":
+    case "Mô phỏng": // i18n-ignore stored value matched here, never shown as is
       return "tracking.note.simulated";
     default:
       return null;

@@ -129,29 +129,6 @@ export interface AdminHub {
   staff: string[];
 }
 
-// i18n: remove when hub and dispatch use keys (labelKey)
-export const SCAN_LABEL: Record<ScanType, string> = {
-  picked_up: "Đã lấy hàng", // i18n-ignore legacy table
-  arrived_hub: "Đến kho", // i18n-ignore legacy table
-  departed_hub: "Rời kho", // i18n-ignore legacy table
-  out_for_delivery: "Đang giao", // i18n-ignore legacy table
-  delivered: "Đã giao", // i18n-ignore legacy table
-  failed_attempt: "Giao không thành công", // i18n-ignore legacy table
-  customs_cleared: "Đã thông quan", // i18n-ignore legacy table
-};
-
-// i18n: remove when hub and dispatch use keys (labelKey)
-export const STATUS_LABEL: Record<ShipmentStatus, string> = {
-  created: "Đã tạo vận đơn", // i18n-ignore legacy table
-  picked_up: "Đã lấy hàng", // i18n-ignore legacy table
-  in_transit: "Đang vận chuyển", // i18n-ignore legacy table
-  at_hub: "Tại kho", // i18n-ignore legacy table
-  in_customs: "Đang thông quan", // i18n-ignore legacy table
-  out_for_delivery: "Đang giao", // i18n-ignore legacy table
-  delivered: "Đã giao", // i18n-ignore legacy table
-  cancelled: "Đã hủy", // i18n-ignore legacy table
-};
-
 /** Payload of the "tracking:gps" socket event. */
 export interface TrackingGps {
   orderId: string;

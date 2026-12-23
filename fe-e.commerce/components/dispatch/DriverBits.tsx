@@ -69,10 +69,6 @@ export function useWhen(): (iso: string) => string {
   return (iso) => (hasValidDate(iso) ? f.dateTime(iso) : "");
 }
 
-// i18n: remove when the admin dispatch screens use useWhen (phase 4 task 7)
-export const when = (iso: string): string =>
-  new Date(iso).toLocaleString("vi-VN", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit" }); // i18n-ignore legacy until task 7
-
 /** One log line. A missing driver code reads "someone", capitalised when it starts the sentence. */
 export function useLogLine(): (e: LogEntry) => string {
   const t = useTranslations();

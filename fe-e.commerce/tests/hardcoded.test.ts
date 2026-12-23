@@ -6,6 +6,16 @@ import ts from "typescript";
 // Files already moved to the message catalog, relative to fe-e.commerce/.
 // Each one must stay free of hard-coded text.
 const DONE_FILES: string[] = [
+  // Phase 4 Task 7: admin dispatch and old label helpers gone
+  "components/dispatch/AdminDispatch.tsx",
+  "components/dispatch/AdminDrivers.tsx",
+  "components/dispatch/AdminLegs.tsx",
+  "components/dispatch/AdminRequests.tsx",
+  "lib/dispatchView.ts",
+  "lib/dispatch.ts",
+  "lib/gpsNotice.ts",
+  "lib/staff.ts",
+  "lib/placeLabel.ts",
   // Phase 4 Task 4: staff sign-in and frame
   "components/StaffLogin.tsx",
   "components/StaffHeader.tsx",

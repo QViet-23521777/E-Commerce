@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
+import { translateOr } from "@/lib/i18nKeys";
+import { hubTypeKey } from "@/lib/placeLabel";
 import { fetchAdminHubs, simulate, type AdminHub } from "@/lib/tracking";
 import AdminDispatch from "@/components/dispatch/AdminDispatch";
 import StaffPanel from "@/components/StaffPanel";
@@ -13,6 +15,7 @@ const BTN =
 
 export default function AdminTrackingPage() {
   const t = useTranslations("admin.tracking");
+  const tAll = useTranslations();
   const [hubs, setHubs] = useState<AdminHub[]>([]);
   // Raw server message ("" = none given); the fallback text is picked at render.
   const [error, setError] = useState<string | null>(null);
@@ -77,7 +80,7 @@ export default function AdminTrackingPage() {
               <tr key={h.code} className="border-b border-outline-variant last:border-0">
                 <td className="p-3 font-mono font-bold text-deep-navy">{h.code}</td>
                 <td className="p-3">{h.name}</td>
-                <td className="p-3">{h.type}</td>
+                <td className="p-3">{translateOr(tAll, hubTypeKey(h.type) ?? "", h.type)}</td>
                 <td className="p-3">{h.country}</td>
                 <td className="p-3">{h.staff.length ? t("staffCount", { count: h.staff.length }) : "-"}</td>
               </tr>

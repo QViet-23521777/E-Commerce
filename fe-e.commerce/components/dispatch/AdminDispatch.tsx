@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import {
-  errorText,
+  errorNotice,
   fetchActivity,
   fetchAllDrivers,
   fetchOpenLegs,
@@ -16,6 +17,7 @@ import AdminDrivers from "./AdminDrivers";
 import AdminLegs from "./AdminLegs";
 import AdminRequests from "./AdminRequests";
 import { LogList } from "./DriverBits";
+import { noticeText, type Notice } from "@/lib/i18nKeys";
 import { CARD } from "./styles";
 import { useDispatchRefresh } from "./useDispatchRefresh";
 
@@ -34,15 +36,16 @@ const fetchAll = async (): Promise<Data> => {
 /** Live picture of deliveries for admins; keeps itself current. */
 export default function AdminDispatch({ onChange }: { onChange: () => void }) {
   const [data, setData] = useState<Data | null>(null);
-  const [error, setError] = useState("");
+  const t = useTranslations();
+  const [error, setError] = useState<Notice | null>(null);
 
   const load = useCallback(() => {
     fetchAll()
       .then((d) => {
         setData(d);
-        setError("");
+        setError(null);
       })
-      .catch((e) => setError(errorText(e, "Không tải được tình hình vận chuyển.")));
+      .catch((e) => setError(errorNotice(e, "dispatch.admin.loadFailed")));
   }, []);
 
   useEffect(() => {
@@ -60,10 +63,10 @@ export default function AdminDispatch({ onChange }: { onChange: () => void }) {
   // Admins hear about every hub, so they gather changes a little longer.
   useDispatchRefresh(load, false, 5_000);
 
-  if (!data) return <p className="text-sm text-on-surface-variant mb-6">{error || "Đang tải…"}</p>;
+  if (!data) return <p className="text-sm text-on-surface-variant mb-6">{error ? noticeText(t, error) : t("common.loading")}</p>;
   return (
     <div className="space-y-6 mb-6">
-      {error && <p className="text-sm text-error">{error}</p>}
+      {error && <p className="text-sm text-error">{noticeText(t, error)}</p>}
       <AdminRequests
         requests={data.requests}
         onDone={() => {
@@ -75,7 +78,7 @@ export default function AdminDispatch({ onChange }: { onChange: () => void }) {
       <div className="grid xl:grid-cols-[3fr_2fr] gap-6 items-start">
         <AdminDrivers drivers={data.drivers} />
         <section className={`${CARD} p-5`}>
-          <h2 className="font-semibold text-on-surface mb-3">Hoạt động mới nhất</h2>
+          <h2 className="font-semibold text-on-surface mb-3">{t("dispatch.admin.latest")}</h2>
           <div className="max-h-[440px] overflow-y-auto">
             <LogList entries={data.log} showHub />
           </div>

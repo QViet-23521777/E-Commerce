@@ -1,34 +1,35 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import type { OpenLeg } from "@/lib/dispatch";
 import { shortOrderId } from "@/lib/hubList";
-import { when } from "./DriverBits";
+import { placeText, translateOr } from "@/lib/i18nKeys";
+import { useWhen } from "./DriverBits";
 import { CARD } from "./styles";
-
-const MODE: Record<string, string> = { road: "Đường bộ", air: "Máy bay", sea: "Tàu biển", last_mile: "Giao tới khách" };
-
-const carrierOf = (l: OpenLeg): string => {
-  if (l.driver) return [l.driver.code, l.driver.plate].filter(Boolean).join(" · ");
-  return [l.company, l.ref].filter(Boolean).join(" · ") || "Chưa có";
-};
 
 /** Where each open parcel is going now, and with whom. */
 export default function AdminLegs({ legs }: { legs: OpenLeg[] }) {
+  const t = useTranslations();
+  const at = useWhen();
+  const carrierOf = (l: OpenLeg): string => {
+    if (l.driver) return [l.driver.code, l.driver.plate].filter(Boolean).join(" · ");
+    return [l.company, l.ref].filter(Boolean).join(" · ") || t("dispatch.admin.legs.none");
+  };
   return (
     <section className={CARD}>
-      <h2 className="p-5 border-b border-outline-variant font-semibold text-on-surface">Hàng đang đi</h2>
+      <h2 className="p-5 border-b border-outline-variant font-semibold text-on-surface">{t("dispatch.admin.legs.title")}</h2>
       {legs.length === 0 ? (
-        <p className="p-5 text-sm text-on-surface-variant">Không có đơn nào đang vận chuyển.</p>
+        <p className="p-5 text-sm text-on-surface-variant">{t("dispatch.admin.legs.empty")}</p>
       ) : (
         <div className="overflow-auto max-h-[460px]">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-on-surface-variant border-b border-outline-variant">
-                <th className="p-3">Đơn</th>
-                <th className="p-3">Từ → tới</th>
-                <th className="p-3">Cách đi</th>
-                <th className="p-3">Người chở</th>
-                <th className="p-3">Trạng thái</th>
+                <th className="p-3">{t("dispatch.admin.legs.order")}</th>
+                <th className="p-3">{t("dispatch.admin.legs.route")}</th>
+                <th className="p-3">{t("dispatch.admin.legs.mode")}</th>
+                <th className="p-3">{t("dispatch.admin.legs.carrier")}</th>
+                <th className="p-3">{t("dispatch.admin.legs.status")}</th>
               </tr>
             </thead>
             <tbody>
@@ -38,12 +39,16 @@ export default function AdminLegs({ legs }: { legs: OpenLeg[] }) {
                     {shortOrderId(l.orderId)}
                   </td>
                   <td className="p-3">
-                    {l.from} → {l.to}
+                    {placeText(t, l.from)} → {placeText(t, l.to)}
                   </td>
-                  <td className="p-3 whitespace-nowrap">{MODE[l.mode] ?? l.mode}</td>
+                  <td className="p-3 whitespace-nowrap">{translateOr(t, `dispatch.admin.legs.modes.${l.mode}`, l.mode)}</td>
                   <td className="p-3">{carrierOf(l)}</td>
                   <td className="p-3 whitespace-nowrap">
-                    {l.status === "in_transit" ? `Đang đi${l.eta ? `, dự kiến ${when(l.eta)}` : ""}` : "Chờ khởi hành"}
+                    {l.status === "in_transit"
+                      ? l.eta && at(l.eta)
+                        ? t("dispatch.admin.legs.inTransitEta", { time: at(l.eta) })
+                        : t("dispatch.admin.legs.inTransit")
+                      : t("dispatch.admin.legs.waiting")}
                   </td>
                 </tr>
               ))}
