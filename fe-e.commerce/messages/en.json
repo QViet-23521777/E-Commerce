@@ -1300,6 +1300,45 @@
       "pickHint": "Pick a customer on the left to read and reply to their messages.",
       "replyPlaceholder": "Type your reply…",
       "send": "Send"
+    },
+    "studio": {
+      "listTitle": "Livestream",
+      "titlePlaceholder": "Live stream title",
+      "create": "Create live stream",
+      "loading": "Loading…",
+      "empty": "No live streams yet",
+      "status": {
+        "scheduled": "Not started",
+        "live": "Live",
+        "ended": "Ended"
+      },
+      "loadFailed": "Couldn't load the list",
+      "createFailed": "Couldn't create the live stream",
+      "notFound": "Live stream not found",
+      "ended": "This live stream has ended",
+      "viewers": "Watching: {count}",
+      "start": "Start",
+      "end": "End",
+      "reopenCamera": "Reopen camera",
+      "cameraFailed": "Couldn't open the camera or microphone",
+      "cameraDropped": "The camera was disconnected and is reopening. Press Start again in a moment",
+      "startFailed": "Couldn't start the live stream",
+      "endFailed": "Couldn't end the live stream",
+      "pinTitle": "Pin a product",
+      "unpin": "Unpin",
+      "pickProduct": "Pick a product",
+      "pin": "Pin",
+      "pinFailed": "Couldn't pin the product",
+      "notYourProduct": "This product doesn't belong to your shop",
+      "voucherTitle": "Voucher for this live stream",
+      "voucherFixed": "Fixed amount off (VND)",
+      "voucherPercent": "Percentage off",
+      "voucherValue": "Value",
+      "voucherMinOrder": "Minimum order",
+      "voucherUsageLimit": "Usage limit",
+      "voucherCreate": "Create voucher",
+      "voucherFailed": "Couldn't create the voucher",
+      "voucherCode": "Voucher code:"
     }
   }
 }

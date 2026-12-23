@@ -1300,6 +1300,45 @@
       "pickHint": "Chọn một khách hàng bên trái để xem và trả lời tin nhắn.",
       "replyPlaceholder": "Nhập câu trả lời…",
       "send": "Gửi"
+    },
+    "studio": {
+      "listTitle": "Livestream",
+      "titlePlaceholder": "Tiêu đề buổi live",
+      "create": "Tạo buổi live",
+      "loading": "Đang tải...",
+      "empty": "Hiện chưa có buổi live nào",
+      "status": {
+        "scheduled": "Chưa bắt đầu",
+        "live": "Đang live",
+        "ended": "Đã kết thúc"
+      },
+      "loadFailed": "Không tải được danh sách",
+      "createFailed": "Không tạo được buổi live",
+      "notFound": "Không tìm thấy buổi live",
+      "ended": "Buổi live đã kết thúc",
+      "viewers": "Đang xem: {count}",
+      "start": "Bắt đầu",
+      "end": "Kết thúc",
+      "reopenCamera": "Mở lại camera",
+      "cameraFailed": "Không mở được camera/micro",
+      "cameraDropped": "Camera bị ngắt, đang mở lại. Bấm Bắt đầu lại sau giây lát",
+      "startFailed": "Không bắt đầu được buổi live",
+      "endFailed": "Không kết thúc được buổi live",
+      "pinTitle": "Ghim sản phẩm",
+      "unpin": "Bỏ ghim",
+      "pickProduct": "Chọn sản phẩm",
+      "pin": "Ghim",
+      "pinFailed": "Không ghim được",
+      "notYourProduct": "Sản phẩm không thuộc shop của bạn",
+      "voucherTitle": "Voucher cho buổi live",
+      "voucherFixed": "Giảm số tiền (VND)",
+      "voucherPercent": "Giảm theo %",
+      "voucherValue": "Giá trị",
+      "voucherMinOrder": "Đơn tối thiểu",
+      "voucherUsageLimit": "Số lượt dùng",
+      "voucherCreate": "Tạo voucher",
+      "voucherFailed": "Không tạo được voucher",
+      "voucherCode": "Mã voucher:"
     }
   }
 }

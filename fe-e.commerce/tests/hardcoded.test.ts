@@ -6,6 +6,10 @@ import ts from "typescript";
 // Files already moved to the message catalog, relative to fe-e.commerce/.
 // Each one must stay free of hard-coded text.
 const DONE_FILES: string[] = [
+  // Task 8b: shop live studio
+  "app/shop/(hub)/live/page.tsx",
+  "app/shop/(hub)/live/[id]/page.tsx",
+  "lib/liveStudio.ts",
   // Task 8: shop messages
   "app/shop/(hub)/messages/page.tsx",
   // Task 7: shop finance and profile

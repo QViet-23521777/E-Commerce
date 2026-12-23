@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { createLocalTracks, Room, TrackEvent, type LocalTrack } from "livekit-client";
 import LiveChat from "@/components/live/LiveChat";
 import { useLiveRoom } from "@/components/live/useLiveRoom";
@@ -12,7 +13,7 @@ import {
   pinProduct,
   startLive,
   unpin,
-  viewersLabel,
+  viewersCount,
   type LiveSession,
 } from "@/lib/live";
 import {
@@ -21,9 +22,12 @@ import {
   recaptureDecision,
   shouldResetRecaptures,
   studioErrorText,
+  studioFailure,
+  type StudioFailure,
   uniqueByProductId,
   voucherPayload,
 } from "@/lib/liveStudio";
+import { translateOr } from "@/lib/i18nKeys";
 import { getUser } from "@/lib/auth";
 import { fetchSellerInventory, type InventoryItem } from "@/lib/seller";
 import type { BackendProduct } from "@/lib/products";
@@ -32,6 +36,7 @@ type ApiErr = { status?: number; message?: string };
 type Phase = "idle" | "starting" | "live" | "ended";
 
 export default function StudioPage() {
+  const t = useTranslations("shop.studio");
   const { id } = useParams<{ id: string }>();
   const [loaded, setLoaded] = useState<{ id: string; session: LiveSession | null } | null>(null);
 
@@ -45,13 +50,15 @@ export default function StudioPage() {
     };
   }, [id]);
 
-  if (!loaded || loaded.id !== id) return <p className="p-8 text-on-surface-variant">Đang tải...</p>;
-  if (!loaded.session) return <p className="p-8 text-on-surface-variant">Không tìm thấy buổi live</p>;
+  if (!loaded || loaded.id !== id) return <p className="p-8 text-on-surface-variant">{t("loading")}</p>;
+  if (!loaded.session) return <p className="p-8 text-on-surface-variant">{t("notFound")}</p>;
   // useLiveRoom reads its seed only on mount, hence the key.
   return <Studio key={id} session={loaded.session} />;
 }
 
 function Studio({ session }: { session: LiveSession }) {
+  const t = useTranslations("shop.studio");
+  const errText = (f: StudioFailure) => studioErrorText(f, (k) => translateOr(t, k, k));
   const id = session.id;
   const [phase, setPhase] = useState<Phase>(session.status === "ended" ? "ended" : "idle");
   // Rejoin the socket room once live: the server refuses a join while scheduled.
@@ -66,7 +73,7 @@ function Studio({ session }: { session: LiveSession }) {
     phase === "live",
   );
   const [tracks, setTracks] = useState<LocalTrack[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<StudioFailure | null>(null);
   const roomRef = useRef<Room | null>(null);
   const previewRef = useRef<HTMLVideoElement>(null);
   const autoStarted = useRef(false);
@@ -93,7 +100,7 @@ function Studio({ session }: { session: LiveSession }) {
       // Only a capture that stayed alive long enough clears the count, so a camera that dies at once cannot loop forever.
       if (shouldResetRecaptures(Date.now() - aliveSince)) recaptures.current = 0;
       if (recaptureDecision(recaptures.current++) === "retry") setCaptureKey((k) => k + 1);
-      else setError("Không mở được camera/micro");
+      else setError({ key: "cameraFailed" });
     };
     captureChain.current = captureChain.current.then(async () => {
       if (cancelled) return;
@@ -108,7 +115,7 @@ function Studio({ session }: { session: LiveSession }) {
         t.forEach((x) => x.on(TrackEvent.Ended, onEnded));
         setTracks(t);
       } catch {
-        if (!cancelled) setError("Không mở được camera/micro");
+        if (!cancelled) setError({ key: "cameraFailed" });
       }
     });
     return () => {
@@ -151,7 +158,7 @@ function Studio({ session }: { session: LiveSession }) {
     // Never publish a dead track: capture again and let the user (or the reload auto-start) retry.
     const recapture = () => {
       autoStarted.current = false;
-      setError("Camera bị ngắt, đang mở lại. Bấm Bắt đầu lại sau giây lát");
+      setError({ key: "cameraDropped" });
       setCaptureKey((k) => k + 1);
     };
     if (hasEndedTrack(tracks.map((t) => t.mediaStreamTrack))) return recapture();
@@ -183,7 +190,7 @@ function Studio({ session }: { session: LiveSession }) {
       stopAll();
       if (!mounted.current) return;
       setPhase("idle");
-      setError(studioErrorText(e as ApiErr, "Không bắt đầu được buổi live"));
+      setError(studioFailure(e as ApiErr, "startFailed"));
     }
   }, [id, tracks, stopAll, apply]);
 
@@ -200,7 +207,7 @@ function Studio({ session }: { session: LiveSession }) {
     try {
       await endLive(id);
     } catch (e) {
-      setError(studioErrorText(e as ApiErr, "Không kết thúc được buổi live"));
+      setError(studioFailure(e as ApiErr, "endFailed"));
       return;
     }
     stopAll();
@@ -245,10 +252,10 @@ function Studio({ session }: { session: LiveSession }) {
     <div className="mx-auto w-full max-w-[1100px] p-6 lg:p-8">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold text-deep-navy">{session.title}</h1>
-        <span className="text-sm font-bold text-on-surface-variant">{viewersLabel(state.viewers)}</span>
+        <span className="text-sm font-bold text-on-surface-variant">{t("viewers", { count: viewersCount(state.viewers) })}</span>
       </div>
-      {error && <p className="mb-3 text-sm text-red-600">{error}</p>}
-      {ended && <p className="mb-3 font-bold text-deep-navy">Buổi live đã kết thúc</p>}
+      {error && <p className="mb-3 text-sm text-red-600">{errText(error)}</p>}
+      {ended && <p className="mb-3 font-bold text-deep-navy">{t("ended")}</p>}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_340px]">
         <div className="space-y-4">
@@ -259,7 +266,7 @@ function Studio({ session }: { session: LiveSession }) {
             <div className="flex gap-2">
               {(phase === "live" || state.status === "live") && (
                 <button onClick={finish} className="rounded-xl bg-red-600 px-5 py-2 text-sm font-bold text-white">
-                  Kết thúc
+                  {t("end")}
                 </button>
               )}
               {phase !== "live" && (
@@ -269,14 +276,14 @@ function Studio({ session }: { session: LiveSession }) {
                     disabled={!tracks || phase === "starting"}
                     className="rounded-xl bg-primary px-5 py-2 text-sm font-bold text-white disabled:opacity-40"
                   >
-                    Bắt đầu
+                    {t("start")}
                   </button>
                   <button
                     onClick={() => setCaptureKey((k) => k + 1)}
                     disabled={phase === "starting"}
                     className="rounded-xl border-2 border-deep-navy px-4 py-2 text-sm font-bold text-deep-navy disabled:opacity-40"
                   >
-                    Mở lại camera
+                    {t("reopenCamera")}
                   </button>
                 </>
               )}
@@ -308,9 +315,11 @@ function PinPanel({
   pinnedName: string | null;
   onSession: (s: LiveSession) => void;
 }) {
+  const t = useTranslations("shop.studio");
+  const errText = (f: StudioFailure) => studioErrorText(f, (k) => translateOr(t, k, k));
   const [items, setItems] = useState<{ productId: string; name: string }[]>([]);
   const [pick, setPick] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<StudioFailure | null>(null);
 
   useEffect(() => {
     const u = getUser();
@@ -339,18 +348,18 @@ function PinPanel({
       onSession(await fn());
     } catch (e) {
       const err = e as ApiErr;
-      setError(err.status === 403 ? "Sản phẩm không thuộc shop của bạn" : studioErrorText(err, "Không ghim được"));
+      setError(err.status === 403 ? { key: "notYourProduct" } : studioFailure(err, "pinFailed"));
     }
   }
 
   return (
     <div className="rounded-xl border-2 border-deep-navy bg-white p-3">
-      <p className="mb-2 text-sm font-bold text-deep-navy">Ghim sản phẩm</p>
+      <p className="mb-2 text-sm font-bold text-deep-navy">{t("pinTitle")}</p>
       {pinnedName && (
         <div className="mb-2 flex items-center justify-between gap-2 text-sm">
           <span className="truncate font-semibold">{pinnedName}</span>
           <button onClick={() => run(() => unpin(sessionId))} className="shrink-0 text-xs font-bold text-red-600">
-            Bỏ ghim
+            {t("unpin")}
           </button>
         </div>
       )}
@@ -360,7 +369,7 @@ function PinPanel({
           onChange={(e) => setPick(e.target.value)}
           className="min-w-0 flex-1 rounded-lg border border-outline-variant px-2 py-2 text-sm"
         >
-          <option value="">Chọn sản phẩm</option>
+          <option value="">{t("pickProduct")}</option>
           {uniqueByProductId(items).map((i) => (
             <option key={i.productId} value={i.productId}>
               {i.name}
@@ -372,10 +381,10 @@ function PinPanel({
           onClick={() => run(() => pinProduct(sessionId, pick))}
           className="rounded-lg bg-deep-navy px-4 py-2 text-sm font-bold text-white disabled:opacity-40"
         >
-          Ghim
+          {t("pin")}
         </button>
       </div>
-      {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+      {error && <p className="mt-2 text-xs text-red-600">{errText(error)}</p>}
     </div>
   );
 }
@@ -389,8 +398,10 @@ function VoucherPanel({
   code: string | null;
   onSession: (s: LiveSession) => void;
 }) {
+  const t = useTranslations("shop.studio");
+  const errText = (f: StudioFailure) => studioErrorText(f, (k) => translateOr(t, k, k));
   const [form, setForm] = useState({ type: "fixed", value: "", minOrder: "", usageLimit: "" });
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<StudioFailure | null>(null);
   const [busy, setBusy] = useState(false);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -399,7 +410,7 @@ function VoucherPanel({
     e.preventDefault();
     const payload = voucherPayload(form);
     if (!payload) {
-      setError("Không tạo được voucher");
+      setError({ key: "voucherFailed" });
       return;
     }
     setBusy(true);
@@ -407,7 +418,7 @@ function VoucherPanel({
     try {
       onSession(await createLiveVoucher(sessionId, payload));
     } catch (err) {
-      setError(studioErrorText(err as ApiErr, "Không tạo được voucher"));
+      setError(studioFailure(err as ApiErr, "voucherFailed"));
     } finally {
       setBusy(false);
     }
@@ -416,27 +427,27 @@ function VoucherPanel({
   const input = "min-w-0 rounded-lg border border-outline-variant px-2 py-2 text-sm";
   return (
     <form onSubmit={submit} className="rounded-xl border-2 border-deep-navy bg-white p-3">
-      <p className="mb-2 text-sm font-bold text-deep-navy">Voucher cho buổi live</p>
+      <p className="mb-2 text-sm font-bold text-deep-navy">{t("voucherTitle")}</p>
       <div className="grid grid-cols-2 gap-2">
         <select value={form.type} onChange={set("type")} className={input}>
-          <option value="fixed">Giảm số tiền (VND)</option>
-          <option value="percentage">Giảm theo %</option>
+          <option value="fixed">{t("voucherFixed")}</option>
+          <option value="percentage">{t("voucherPercent")}</option>
         </select>
-        <input value={form.value} onChange={set("value")} inputMode="numeric" placeholder="Giá trị" className={input} />
-        <input value={form.minOrder} onChange={set("minOrder")} inputMode="numeric" placeholder="Đơn tối thiểu" className={input} />
-        <input value={form.usageLimit} onChange={set("usageLimit")} inputMode="numeric" placeholder="Số lượt dùng" className={input} />
+        <input value={form.value} onChange={set("value")} inputMode="numeric" placeholder={t("voucherValue")} className={input} />
+        <input value={form.minOrder} onChange={set("minOrder")} inputMode="numeric" placeholder={t("voucherMinOrder")} className={input} />
+        <input value={form.usageLimit} onChange={set("usageLimit")} inputMode="numeric" placeholder={t("voucherUsageLimit")} className={input} />
       </div>
       <button
         type="submit"
         disabled={busy}
         className="mt-2 rounded-lg bg-deep-navy px-4 py-2 text-sm font-bold text-white disabled:opacity-40"
       >
-        Tạo voucher
+        {t("voucherCreate")}
       </button>
-      {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
+      {error && <p className="mt-2 text-xs text-red-600">{errText(error)}</p>}
       {code && (
         <p className="mt-2 text-sm">
-          Mã voucher: <span className="font-mono font-bold">{code}</span>
+          {t("voucherCode")} <span className="font-mono font-bold">{code}</span>
         </p>
       )}
     </form>
