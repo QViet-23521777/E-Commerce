@@ -1018,6 +1018,59 @@
         "imageUrlScheme": "Image URL must start with http:// or https://.",
         "createFailed": "Couldn't create product."
       }
+    },
+    "orders": {
+      "eyebrow": "Manage",
+      "title": "Order management",
+      "tabAll": "All",
+      "searchPlaceholder": "Search order ID, customer or item…",
+      "sortLabel": "Sort orders",
+      "sort": {
+        "newest": "Newest first",
+        "oldest": "Oldest first",
+        "totalDesc": "Total: high to low",
+        "totalAsc": "Total: low to high"
+      },
+      "emptyTitle": "No orders found",
+      "emptyNone": "You have no paid orders yet.",
+      "emptyFilter": "Try adjusting your search or filters",
+      "columns": {
+        "order": "Order",
+        "customer": "Customer",
+        "items": "Items",
+        "total": "Total",
+        "date": "Date",
+        "status": "Status",
+        "action": "Action"
+      },
+      "itemCount": "{count, plural, one {# item} other {# items}}",
+      "customerFallback": "Customer",
+      "viewDetails": "View details",
+      "advance": {
+        "confirm": "Confirm",
+        "ship": "Ship",
+        "deliver": "Deliver"
+      },
+      "advanceLong": {
+        "confirm": "Confirm order",
+        "ship": "Mark as shipped",
+        "deliver": "Mark as delivered"
+      },
+      "trackingPrompt": "Tracking number (optional):",
+      "cancelOrder": "Cancel order",
+      "cancelTitle": "Cancel order?",
+      "cancelBody": "Order <code>#{id}</code> will be cancelled and the customer will be notified.",
+      "cancelNote": "This action cannot be undone. A wallet payment will be refunded automatically.",
+      "keepOrder": "Keep order",
+      "detailsTitle": "Order details",
+      "itemsOrdered": "Items ordered",
+      "trackingNumber": "Tracking number",
+      "close": "Close",
+      "errors": {
+        "loadFailed": "Failed to load orders.",
+        "updateFailed": "Failed to update order.",
+        "cancelFailed": "Failed to cancel order."
+      }
     }
   }
 }

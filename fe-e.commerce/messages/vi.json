@@ -1018,6 +1018,59 @@
         "imageUrlScheme": "URL ảnh phải bắt đầu bằng http:// hoặc https://.",
         "createFailed": "Không tạo được sản phẩm."
       }
+    },
+    "orders": {
+      "eyebrow": "Quản lý",
+      "title": "Quản lý đơn hàng",
+      "tabAll": "Tất cả",
+      "searchPlaceholder": "Tìm mã đơn, khách hàng hoặc sản phẩm…",
+      "sortLabel": "Sắp xếp đơn hàng",
+      "sort": {
+        "newest": "Mới nhất",
+        "oldest": "Cũ nhất",
+        "totalDesc": "Tổng tiền: cao đến thấp",
+        "totalAsc": "Tổng tiền: thấp đến cao"
+      },
+      "emptyTitle": "Không tìm thấy đơn hàng",
+      "emptyNone": "Bạn chưa có đơn hàng nào đã thanh toán.",
+      "emptyFilter": "Hãy thử đổi từ khóa hoặc bộ lọc",
+      "columns": {
+        "order": "Đơn hàng",
+        "customer": "Khách hàng",
+        "items": "Sản phẩm",
+        "total": "Tổng tiền",
+        "date": "Ngày",
+        "status": "Trạng thái",
+        "action": "Thao tác"
+      },
+      "itemCount": "{count} sản phẩm",
+      "customerFallback": "Khách hàng",
+      "viewDetails": "Xem chi tiết",
+      "advance": {
+        "confirm": "Xác nhận",
+        "ship": "Giao hàng",
+        "deliver": "Đã giao"
+      },
+      "advanceLong": {
+        "confirm": "Xác nhận đơn hàng",
+        "ship": "Đánh dấu đang giao",
+        "deliver": "Đánh dấu đã giao"
+      },
+      "trackingPrompt": "Mã vận đơn (không bắt buộc):",
+      "cancelOrder": "Hủy đơn hàng",
+      "cancelTitle": "Hủy đơn hàng?",
+      "cancelBody": "Đơn hàng <code>#{id}</code> sẽ bị hủy và khách hàng sẽ được thông báo.",
+      "cancelNote": "Không thể hoàn tác thao tác này. Khoản thanh toán bằng ví sẽ được hoàn tiền tự động.",
+      "keepOrder": "Giữ đơn hàng",
+      "detailsTitle": "Chi tiết đơn hàng",
+      "itemsOrdered": "Sản phẩm đã đặt",
+      "trackingNumber": "Mã vận đơn",
+      "close": "Đóng",
+      "errors": {
+        "loadFailed": "Không tải được đơn hàng.",
+        "updateFailed": "Không cập nhật được đơn hàng.",
+        "cancelFailed": "Không hủy được đơn hàng."
+      }
     }
   }
 }

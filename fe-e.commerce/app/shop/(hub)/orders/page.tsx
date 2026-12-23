@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { motion, AnimatePresence } from "motion/react";
 import {
   Search,
@@ -21,7 +22,15 @@ import {
   AlertTriangle,
   Loader2,
 } from "lucide-react";
-import { formatVND } from "@/lib/products";
+import { useFormat } from "@/lib/useFormat";
+import { translateOr } from "@/lib/i18nKeys";
+import {
+  DEFAULT_ORDER_SORT,
+  ORDER_SORT_KEYS,
+  filterShopOrders,
+  sortShopOrders,
+  type ShopOrderSort,
+} from "@/lib/shopOrderSort";
 import {
   fetchSellerOrders,
   advanceOrderFulfillment,
@@ -51,25 +60,10 @@ interface OrderVM {
   address: string;
   items: OrderItemVM[];
   total: number;
-  date: string;
+  createdAt?: string;
   status: OrderStatus;
-  payment: string;
+  payment: "WALLET" | "MOMO";
   trackingNo?: string;
-}
-
-function fmtDate(iso?: string): string {
-  if (!iso) return "—";
-  try {
-    return new Date(iso).toLocaleString("en-US", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    });
-  } catch {
-    return "—";
-  }
 }
 
 function toVM(o: BackendOrder): OrderVM {
@@ -79,7 +73,7 @@ function toVM(o: BackendOrder): OrderVM {
     : "";
   return {
     id: o.orderId,
-    customer: addr?.fullName?.trim() || "Customer",
+    customer: addr?.fullName?.trim() || "", // shown as a translated fallback when empty
     email: addr?.phone || "",
     address: addressLine,
     items: (o.items ?? []).map((i) => ({
@@ -90,32 +84,41 @@ function toVM(o: BackendOrder): OrderVM {
     })),
     // Seller view: prefer the per-seller subtotal over the whole-order amount.
     total: o.sellerSubtotal ?? o.amount,
-    date: fmtDate(o.createdAt),
+    createdAt: o.createdAt,
     status: o.fulfillmentStatus,
-    payment: o.partnerCode === "WALLET" ? "Wallet" : "MoMo",
+    payment: o.partnerCode === "WALLET" ? "WALLET" : "MOMO", // i18n-ignore payment code
     trackingNo: o.trackingNo ?? undefined,
   };
 }
 
 type TabId = "all" | OrderStatus;
-const TABS: { id: TabId; label: string; icon: React.ElementType }[] = [
-  { id: "all", label: "All", icon: ShoppingBag },
-  { id: "to_confirm", label: "To Confirm", icon: Clock },
-  { id: "processing", label: "Processing", icon: Package },
-  { id: "shipped", label: "Shipped", icon: Truck },
-  { id: "delivered", label: "Delivered", icon: CheckCircle2 },
-  { id: "cancelled", label: "Cancelled", icon: XCircle },
+const TABS: { id: TabId; icon: React.ElementType }[] = [
+  { id: "all", icon: ShoppingBag },
+  { id: "to_confirm", icon: Clock },
+  { id: "processing", icon: Package },
+  { id: "shipped", icon: Truck },
+  { id: "delivered", icon: CheckCircle2 },
+  { id: "cancelled", icon: XCircle },
 ];
 
-const STATUS_META: Record<OrderStatus, { label: string; color: string }> = {
-  to_confirm: { label: "To Confirm", color: "bg-amber-50 text-amber-700 border-amber-200" },
-  processing: { label: "Processing", color: "bg-blue-50 text-blue-700 border-blue-200" },
-  shipped: { label: "Shipped", color: "bg-tertiary/10 text-tertiary border-tertiary/30" },
-  delivered: { label: "Delivered", color: "bg-primary/10 text-primary border-primary/20" },
-  cancelled: { label: "Cancelled", color: "bg-red-50 text-red-700 border-red-200" },
+const STATUS_COLOR: Record<OrderStatus, string> = {
+  to_confirm: "bg-amber-50 text-amber-700 border-amber-200",
+  processing: "bg-blue-50 text-blue-700 border-blue-200",
+  shipped: "bg-tertiary/10 text-tertiary border-tertiary/30",
+  delivered: "bg-primary/10 text-primary border-primary/20",
+  cancelled: "bg-red-50 text-red-700 border-red-200",
 };
 
-const SORT_OPTIONS = ["Newest first", "Oldest first", "Total: High–Low", "Total: Low–High"];
+// A message shown above the table: the server's own text when it sent one, else
+// a translated fallback chosen by code at render time.
+type ProblemCode = "loadFailed" | "updateFailed" | "cancelFailed";
+interface Problem {
+  code: ProblemCode;
+  message?: string;
+}
+function problemOf(code: ProblemCode, e: unknown): Problem {
+  return { code, message: (e as { message?: string })?.message || undefined };
+}
 
 const CANCELLABLE: OrderStatus[] = ["to_confirm", "processing"];
 const ADVANCE_ACTION: Record<string, "confirm" | "ship" | "deliver"> = {
@@ -126,14 +129,18 @@ const ADVANCE_ACTION: Record<string, "confirm" | "ship" | "deliver"> = {
 
 export default function OrdersPage() {
   const router = useRouter();
+  const t = useTranslations("shop.orders");
+  const tStatus = useTranslations("orders.status");
+  const tCommon = useTranslations("common");
+  const f = useFormat();
   const [orders, setOrders] = useState<OrderVM[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Problem | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<TabId>("all");
   const [search, setSearch] = useState("");
-  const [sortBy, setSortBy] = useState("Newest first");
+  const [sortBy, setSortBy] = useState<ShopOrderSort>(DEFAULT_ORDER_SORT);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [cancelId, setCancelId] = useState<string | null>(null);
 
@@ -150,9 +157,7 @@ export default function OrdersPage() {
       })
       .catch((e) => {
         if (!cancelled)
-          setError(
-            (e as { message?: string })?.message || "Failed to load orders.",
-          );
+          setError(problemOf("loadFailed", e));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -186,20 +191,18 @@ export default function OrdersPage() {
     if (action === "ship") {
       trackingNo =
         typeof window !== "undefined"
-          ? window.prompt("Tracking number (optional):") || undefined
+          ? window.prompt(t("trackingPrompt")) || undefined
           : undefined;
     }
     setBusyId(id);
-    setError("");
+    setError(null);
     try {
       const updated = await advanceOrderFulfillment(id, action, trackingNo);
       setOrders((prev) =>
         prev.map((o) => (o.id === id ? toVM(updated) : o)),
       );
     } catch (e) {
-      setError(
-        (e as { message?: string })?.message || "Failed to update order.",
-      );
+      setError(problemOf("updateFailed", e));
     } finally {
       setBusyId(null);
     }
@@ -209,38 +212,36 @@ export default function OrdersPage() {
     setCancelId(null);
     setSelectedId(null);
     setBusyId(id);
-    setError("");
+    setError(null);
     try {
       const updated = await cancelOrderApi(id);
       setOrders((prev) => prev.map((o) => (o.id === id ? toVM(updated) : o)));
     } catch (e) {
-      setError(
-        (e as { message?: string })?.message || "Failed to cancel order.",
-      );
+      setError(problemOf("cancelFailed", e));
     } finally {
       setBusyId(null);
     }
   }
 
   const filtered = useMemo(
-    () =>
-      orders
-        .filter((o) => activeTab === "all" || o.status === activeTab)
-        .filter(
-          (o) =>
-            search === "" ||
-            o.id.toLowerCase().includes(search.toLowerCase()) ||
-            o.customer.toLowerCase().includes(search.toLowerCase()),
-        )
-        .sort((a, b) => {
-          if (sortBy === "Newest first") return b.id.localeCompare(a.id);
-          if (sortBy === "Oldest first") return a.id.localeCompare(b.id);
-          if (sortBy === "Total: High–Low") return b.total - a.total;
-          if (sortBy === "Total: Low–High") return a.total - b.total;
-          return 0;
-        }),
+    () => sortShopOrders(filterShopOrders(orders, activeTab, search), sortBy),
     [orders, activeTab, search, sortBy],
   );
+
+  // Table and panel dates; a missing or invalid date shows a dash.
+  const showDate = (iso?: string) => {
+    if (!iso || Number.isNaN(new Date(iso).getTime())) return "—";
+    return f.date(iso);
+  };
+  const showDateTime = (iso?: string) => {
+    if (!iso || Number.isNaN(new Date(iso).getTime())) return "—";
+    return f.dateTime(iso);
+  };
+  const statusLabel = (status: string) => translateOr(tStatus, status, status);
+  const advanceLabel = (status: OrderStatus, long: boolean) =>
+    t(`${long ? "advanceLong" : "advance"}.${ADVANCE_ACTION[status]}` as "advance.confirm");
+  const customerName = (o: OrderVM) => o.customer || t("customerFallback");
+  const paymentLabel = (p: OrderVM["payment"]) => (p === "WALLET" ? tCommon("wallet") : tCommon("momo"));
 
   const tabCounts = (id: TabId) =>
     id === "all"
@@ -258,16 +259,16 @@ export default function OrdersPage() {
         <div className="mb-6">
           <div className="flex items-center gap-2 mb-1">
             <div className="h-px w-5 bg-primary-container" />
-            <p className="text-label-caps text-primary">Manage</p>
+            <p className="text-label-caps text-primary">{t("eyebrow")}</p>
           </div>
           <h1 className="text-2xl font-bold text-deep-navy tracking-tight">
-            Order Management
+            {t("title")}
           </h1>
         </div>
 
         {error && (
           <div className="mb-5 flex items-center gap-2 text-sm text-red-700 border-2 border-red-200 bg-red-50 rounded-xl px-4 py-3">
-            <AlertTriangle className="w-4 h-4 shrink-0" /> {error}
+            <AlertTriangle className="w-4 h-4 shrink-0" /> {error.message || t(`errors.${error.code}`)}
           </div>
         )}
 
@@ -288,7 +289,7 @@ export default function OrdersPage() {
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />
-                <span>{tab.label}</span>
+                <span>{tab.id === "all" ? t("tabAll") : statusLabel(tab.id)}</span>
                 {count > 0 && (
                   <span
                     className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold min-w-[16px] text-center ${
@@ -315,18 +316,21 @@ export default function OrdersPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search order ID or customer…"
+              placeholder={t("searchPlaceholder")}
               className="w-full h-10 pl-10 pr-4 border-2 border-deep-navy/20 rounded-xl bg-white text-sm text-on-surface placeholder:text-outline focus:border-primary-container outline-none transition-colors"
             />
           </div>
           <div className="relative">
             <select
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
+              onChange={(e) => setSortBy(e.target.value as ShopOrderSort)}
+              aria-label={t("sortLabel")}
               className="h-10 px-4 pr-8 border-2 border-deep-navy/20 rounded-xl bg-white text-sm text-on-surface focus:border-primary-container outline-none appearance-none cursor-pointer"
             >
-              {SORT_OPTIONS.map((s) => (
-                <option key={s}>{s}</option>
+              {ORDER_SORT_KEYS.map((key) => (
+                <option key={key} value={key}>
+                  {t(`sort.${key}`)}
+                </option>
               ))}
             </select>
             <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-outline pointer-events-none" />
@@ -342,11 +346,11 @@ export default function OrdersPage() {
           ) : filtered.length === 0 ? (
             <div className="py-16 flex flex-col items-center text-center">
               <ShoppingBag className="w-10 h-10 text-outline mb-3" />
-              <p className="font-semibold text-on-surface">No orders found</p>
+              <p className="font-semibold text-on-surface">{t("emptyTitle")}</p>
               <p className="text-sm text-on-surface-variant mt-1">
                 {orders.length === 0
-                  ? "You have no paid orders yet."
-                  : "Try adjusting your search or filters"}
+                  ? t("emptyNone")
+                  : t("emptyFilter")}
               </p>
             </div>
           ) : (
@@ -354,13 +358,13 @@ export default function OrdersPage() {
               <table className="w-full">
                 <thead>
                   <tr className="bg-surface-container-low border-b border-outline-variant">
-                    {["Order", "Customer", "Items", "Total", "Date", "Status", "Action"].map(
+                    {(["order", "customer", "items", "total", "date", "status", "action"] as const).map(
                       (h) => (
                         <th
                           key={h}
                           className="text-left text-[10px] font-bold uppercase tracking-widest text-on-surface-variant px-4 py-3 first:pl-6"
                         >
-                          {h}
+                          {t(`columns.${h}`)}
                         </th>
                       )
                     )}
@@ -368,7 +372,7 @@ export default function OrdersPage() {
                 </thead>
                 <tbody className="divide-y divide-outline-variant">
                   {filtered.map((order) => {
-                    const meta = STATUS_META[order.status];
+                    const color = STATUS_COLOR[order.status];
                     const canAdvance = ["to_confirm", "processing", "shipped"].includes(order.status);
                     const canCancel = CANCELLABLE.includes(order.status);
                     const busy = busyId === order.id;
@@ -387,7 +391,7 @@ export default function OrdersPage() {
                         </td>
                         <td className="px-4 py-3.5">
                           <p className="text-sm font-semibold text-on-surface">
-                            {order.customer}
+                            {customerName(order)}
                           </p>
                           {order.email && (
                             <p className="text-[10px] text-on-surface-variant">
@@ -396,20 +400,19 @@ export default function OrdersPage() {
                           )}
                         </td>
                         <td className="px-4 py-3.5 text-sm text-on-surface-variant">
-                          {order.items.length} item
-                          {order.items.length > 1 ? "s" : ""}
+                          {t("itemCount", { count: order.items.length })}
                         </td>
                         <td className="px-4 py-3.5 text-sm font-bold text-deep-navy">
-                          {formatVND(order.total)}
+                          {f.price(order.total)}
                         </td>
                         <td className="px-4 py-3.5 text-xs text-on-surface-variant">
-                          {order.date.split("·")[0].trim()}
+                          {showDate(order.createdAt)}
                         </td>
                         <td className="px-4 py-3.5">
                           <span
-                            className={`text-[10px] font-bold px-2 py-1 rounded-full border ${meta.color}`}
+                            className={`text-[10px] font-bold px-2 py-1 rounded-full border ${color}`}
                           >
-                            {meta.label}
+                            {statusLabel(order.status)}
                           </span>
                         </td>
                         <td className="px-4 py-3.5">
@@ -417,7 +420,7 @@ export default function OrdersPage() {
                             <button
                               onClick={() => setSelectedId(order.id)}
                               className="p-1.5 rounded-lg text-on-surface-variant hover:text-deep-navy hover:bg-surface-container transition-colors"
-                              title="View details"
+                              title={t("viewDetails")}
                             >
                               <Eye className="w-3.5 h-3.5" />
                             </button>
@@ -431,11 +434,7 @@ export default function OrdersPage() {
                                   <Loader2 className="w-3 h-3 animate-spin" />
                                 ) : (
                                   <>
-                                    {order.status === "to_confirm"
-                                      ? "Confirm"
-                                      : order.status === "processing"
-                                      ? "Ship"
-                                      : "Deliver"}
+                                    {advanceLabel(order.status, false)}
                                     <ChevronRight className="w-3 h-3" />
                                   </>
                                 )}
@@ -446,7 +445,7 @@ export default function OrdersPage() {
                                 onClick={() => setCancelId(order.id)}
                                 disabled={busy}
                                 className="p-1.5 rounded-lg text-on-surface-variant hover:text-red-600 hover:bg-red-50 transition-colors disabled:opacity-50"
-                                title="Cancel order"
+                                title={t("cancelOrder")}
                               >
                                 <XCircle className="w-3.5 h-3.5" />
                               </button>
@@ -484,30 +483,30 @@ export default function OrdersPage() {
               <div className="w-10 h-10 bg-amber-50 border border-amber-200 rounded-xl flex items-center justify-center mb-4">
                 <AlertTriangle className="w-5 h-5 text-amber-600" />
               </div>
-              <h3 className="font-bold text-deep-navy mb-1">Cancel Order?</h3>
+              <h3 className="font-bold text-deep-navy mb-1">{t("cancelTitle")}</h3>
               <p className="text-sm text-on-surface-variant mb-1">
-                Order{" "}
-                <span className="font-mono font-bold text-deep-navy">
-                  #{cancelId.slice(0, 8)}
-                </span>{" "}
-                will be cancelled and the customer will be notified.
+                {t.rich("cancelBody", {
+                  id: cancelId.slice(0, 8),
+                  code: (chunks) => (
+                    <span className="font-mono font-bold text-deep-navy">{chunks}</span>
+                  ),
+                })}
               </p>
               <p className="text-xs text-on-surface-variant mb-5">
-                This action cannot be undone. A wallet payment will be refunded
-                automatically.
+                {t("cancelNote")}
               </p>
               <div className="flex gap-3">
                 <button
                   onClick={() => setCancelId(null)}
                   className="flex-1 h-10 border-2 border-deep-navy/20 rounded-xl text-sm font-semibold text-on-surface-variant hover:border-deep-navy transition-colors"
                 >
-                  Keep Order
+                  {t("keepOrder")}
                 </button>
                 <button
                   onClick={() => cancelOrder(cancelId)}
                   className="flex-1 h-10 bg-red-600 border-2 border-transparent text-white text-sm font-bold rounded-xl hover:bg-red-700 active:scale-[0.97] transition-all"
                 >
-                  Cancel Order
+                  {t("cancelOrder")}
                 </button>
               </div>
             </motion.div>
@@ -536,17 +535,18 @@ export default function OrdersPage() {
               {/* Panel header */}
               <div className="flex items-center justify-between px-6 py-5 border-b-2 border-deep-navy shrink-0">
                 <div>
-                  <p className="text-label-caps text-primary mb-0.5">Order Details</p>
+                  <p className="text-label-caps text-primary mb-0.5">{t("detailsTitle")}</p>
                   <h2 className="font-bold text-deep-navy font-mono">
                     #{selectedOrder.id.slice(0, 8)}
                   </h2>
                   <p className="text-xs text-on-surface-variant mt-0.5">
-                    {selectedOrder.date}
+                    {showDateTime(selectedOrder.createdAt)}
                   </p>
                 </div>
                 <button
                   onClick={() => setSelectedId(null)}
                   className="p-2 rounded-lg text-on-surface-variant hover:text-deep-navy hover:bg-surface-container transition-colors"
+                  aria-label={t("close")}
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -556,26 +556,26 @@ export default function OrdersPage() {
                 {/* Status */}
                 <div className="flex items-center justify-between p-4 bg-surface-container-low border border-outline-variant rounded-xl">
                   <span className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">
-                    Status
+                    {t("columns.status")}
                   </span>
                   <span
                     className={`text-xs font-bold px-2.5 py-1 rounded-full border ${
-                      STATUS_META[selectedOrder.status].color
+                      STATUS_COLOR[selectedOrder.status]
                     }`}
                   >
-                    {STATUS_META[selectedOrder.status].label}
+                    {statusLabel(selectedOrder.status)}
                   </span>
                 </div>
 
                 {/* Customer */}
                 <div className="border-2 border-deep-navy/10 rounded-xl p-4 space-y-2">
                   <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant mb-3">
-                    Customer
+                    {t("columns.customer")}
                   </p>
                   <div className="flex items-center gap-2">
                     <User className="w-3.5 h-3.5 text-outline" />
                     <span className="text-sm font-semibold text-on-surface">
-                      {selectedOrder.customer}
+                      {customerName(selectedOrder)}
                     </span>
                   </div>
                   {selectedOrder.address && (
@@ -589,7 +589,7 @@ export default function OrdersPage() {
                   <div className="flex items-center gap-2">
                     <CreditCard className="w-3.5 h-3.5 text-outline" />
                     <span className="text-xs text-on-surface-variant">
-                      {selectedOrder.payment}
+                      {paymentLabel(selectedOrder.payment)}
                     </span>
                   </div>
                 </div>
@@ -597,7 +597,7 @@ export default function OrdersPage() {
                 {/* Items */}
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant mb-3">
-                    Items Ordered
+                    {t("itemsOrdered")}
                   </p>
                   <div className="border-2 border-deep-navy/10 rounded-xl overflow-hidden divide-y divide-outline-variant">
                     {selectedOrder.items.map((item, idx) => (
@@ -610,20 +610,20 @@ export default function OrdersPage() {
                             {item.name}
                           </p>
                           <p className="text-xs text-on-surface-variant">
-                            Qty {item.qty}
+                            {tCommon("qty", { qty: item.qty })}
                           </p>
                         </div>
                         <span className="text-sm font-bold text-deep-navy">
-                          {formatVND(item.price)}
+                          {f.price(item.price)}
                         </span>
                       </div>
                     ))}
                     <div className="flex items-center justify-between px-4 py-3 bg-surface-container-low">
                       <span className="text-xs font-bold uppercase tracking-widest text-on-surface-variant">
-                        Total
+                        {tCommon("total")}
                       </span>
                       <span className="font-bold text-deep-navy">
-                        {formatVND(selectedOrder.total)}
+                        {f.price(selectedOrder.total)}
                       </span>
                     </div>
                   </div>
@@ -633,7 +633,7 @@ export default function OrdersPage() {
                 {selectedOrder.trackingNo && (
                   <div>
                     <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant mb-2">
-                      Tracking Number
+                      {t("trackingNumber")}
                     </p>
                     <p className="text-sm font-mono text-primary bg-primary/5 border border-primary/20 px-3 py-2 rounded-lg">
                       {selectedOrder.trackingNo}
@@ -654,11 +654,7 @@ export default function OrdersPage() {
                     }}
                     className="w-full h-11 bg-primary-container text-deep-navy text-sm font-bold rounded-xl border-2 border-transparent hover:border-deep-navy active:scale-[0.97] transition-all"
                   >
-                    {selectedOrder.status === "to_confirm"
-                      ? "Confirm Order"
-                      : selectedOrder.status === "processing"
-                      ? "Mark as Shipped"
-                      : "Mark as Delivered"}
+                    {advanceLabel(selectedOrder.status, true)}
                   </button>
                 )}
                 {CANCELLABLE.includes(selectedOrder.status) && (
@@ -669,7 +665,7 @@ export default function OrdersPage() {
                     }}
                     className="w-full h-10 border-2 border-red-200 text-red-600 text-sm font-semibold rounded-xl hover:bg-red-50 hover:border-red-400 active:scale-[0.97] transition-all"
                   >
-                    Cancel Order
+                    {t("cancelOrder")}
                   </button>
                 )}
                 {selectedOrder.status !== "to_confirm" &&
@@ -679,7 +675,7 @@ export default function OrdersPage() {
                       onClick={() => setSelectedId(null)}
                       className="w-full h-11 border-2 border-deep-navy/20 text-on-surface-variant text-sm font-semibold rounded-xl hover:border-deep-navy transition-colors"
                     >
-                      Close
+                      {t("close")}
                     </button>
                   )}
               </div>
