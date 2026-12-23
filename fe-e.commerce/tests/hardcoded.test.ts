@@ -66,18 +66,26 @@ function literalText(node: ts.StringLiteral | ts.NoSubstitutionTemplateLiteral |
   return [node.head.text, ...node.templateSpans.map((s) => s.literal.text)].join(" ");
 }
 
-// Strings that are code, not words: cookie attributes ("; Path=/"), HTTP methods and
-// error codes (POST, SERVER_MISCONFIGURED), IANA zones (Asia/Ho_Chi_Minh).
+// Strings that are code, not words. Each pattern is narrow on purpose: "SALE",
+// "Buy/Sell" and "Pay now; Secure checkout" are text and must still be flagged.
+const CODE_WORDS = new Set(["GET", "POST", "PUT", "PATCH", "DELETE", "NFD", "NFC", "VND"]);
+const COOKIE = /^[\w-]*=[^;]*(;\s*(path=[^;]*|max-age=[^;]*|expires=[^;]*|samesite=\w+|secure|httponly))+$|^(;\s*(secure|httponly))+$/i;
+const TIME_ZONE_NAME = /^(UTC|(Africa|America|Asia|Atlantic|Australia|Europe|Indian|Pacific|Etc)\/[A-Za-z_]+(\/[A-Za-z_]+)?)$/;
+
 function isCodeConstant(text: string): boolean {
   const t = text.trim();
-  return /;\s*(Path=|Max-Age=|SameSite=|Secure\b|HttpOnly\b)/.test(t) ||
-    /^[A-Z][A-Z0-9_]+$/.test(t) ||
-    /^[A-Z][a-z]+(\/[A-Z][A-Za-z_]+)+$/.test(t);
+  return COOKIE.test(t) || CODE_WORDS.has(t) || TIME_ZONE_NAME.test(t) ||
+    // ERROR_CODE, UTF8: ALL-CAPS with an underscore or a digit
+    /^[A-Z][A-Z0-9_]*[_0-9][A-Z0-9_]*$/.test(t);
 }
 
 function looksLikeProse(text: string): boolean {
   // Markup such as a map-marker `<div style="…">${n}</div>` is judged by its text only.
-  if (/^\s*<[a-z]+[\s>]/i.test(text)) text = text.replace(/<[^>]*>/g, " ");
+  // Text in an attribute (alt, title…) still counts.
+  if (/^\s*<[a-z]+[\s>]/i.test(text)) {
+    const attrText = [...text.matchAll(/\b(?:alt|title|aria-label|placeholder)="([^"]*)"/g)].map((m) => m[1]).join(" ");
+    text = text.replace(/<[^>]*>/g, " ") + " " + attrText;
+  }
   if (isCodeConstant(text)) return false;
   const tokens = text.split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return false;
@@ -363,9 +371,16 @@ test("code-like constants are not prose", () => {
     `const bad = L.divIcon({ html: "<b>Free shipping</b>" });`,       // 8 markup with text
     `const msg = "Name and email are required";`,                    // 9 still prose
     `const x = "Free";`,                                             // 10 still prose
+    `const a = "SALE", b = "ERROR";`,                                // 11 x2 caps words
+    `const c = "Buy/Sell", d = "Login/Register";`,                   // 12 x2 slash words
+    `const e = "Pay now; Secure checkout";`,                         // 13 not a cookie
+    `const f = L.divIcon({ html: '<img alt="Free shipping">' });`,   // 14 text in markup attr
   ].join("\n");
   const errors = scan("c.ts", src).map((e) => e.split(": ")[0]);
-  assert.deepEqual(errors, ["c.ts:8 prose", "c.ts:9 prose", "c.ts:10 prose"]);
+  assert.deepEqual(errors, [
+    "c.ts:8 prose", "c.ts:9 prose", "c.ts:10 prose", "c.ts:11 prose", "c.ts:11 prose",
+    "c.ts:12 prose", "c.ts:12 prose", "c.ts:13 prose", "c.ts:14 prose",
+  ]);
 });
 
 test("generics in a .ts file are not parsed as JSX", () => {
