@@ -59,6 +59,7 @@ function PasswordField({
 /** Change the password of whoever is signed in here: a buyer, a seller or an admin. */
 export default function ChangePasswordSection() {
   const t = useTranslations("auth.changePassword");
+  const tCommon = useTranslations("common");
   const [cpCurrent, setCpCurrent] = useState("");
   const [cpNew, setCpNew] = useState("");
   const [cpConfirm, setCpConfirm] = useState("");
@@ -222,7 +223,7 @@ export default function ChangePasswordSection() {
             disabled={!canSubmit}
             className="h-11 px-8 bg-primary-container text-deep-navy text-label-caps font-bold rounded-xl border-2 border-transparent hover:border-deep-navy transition-colors duration-150 active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:border-transparent"
           >
-            {cpLoading ? t("saving") : t("submit")}
+            {cpLoading ? tCommon("saving") : t("submit")}
           </button>
         </div>
       </form>

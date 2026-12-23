@@ -25,6 +25,7 @@ function ResetPasswordCard({
 }) {
   const t = useTranslations("auth.forgotPassword");
   const tc = useTranslations("auth.common");
+  const tCommon = useTranslations("common");
   const [otp, setOtp] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -187,7 +188,7 @@ function ResetPasswordCard({
                       disabled={loading}
                       className="w-full h-12 bg-primary-container text-deep-navy text-sm font-bold rounded-xl border-2 border-transparent hover:border-deep-navy active:scale-[0.97] transition-all duration-150 mt-1 disabled:opacity-60"
                     >
-                      {loading ? t("saving") : t("setNewSubmit")}
+                      {loading ? tCommon("saving") : t("setNewSubmit")}
                     </button>
                   </form>
                 </div>

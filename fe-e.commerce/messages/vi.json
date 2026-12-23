@@ -243,7 +243,6 @@
       "codeSentTo": "Chúng tôi đã gửi mã gồm 6 chữ số tới <b>{email}</b>. Hãy nhập mã bên dưới rồi chọn mật khẩu mới.",
       "codeFromEmail": "Nhập mã gồm 6 chữ số trong email của bạn, rồi chọn mật khẩu mới.",
       "newPassword": "Mật khẩu mới",
-      "saving": "Đang lưu…",
       "setNewSubmit": "Đặt mật khẩu mới",
       "remembered": "Nhớ mật khẩu rồi?",
       "signIn": "Đăng nhập",
@@ -278,7 +277,6 @@
       "eyebrow": "Bảo mật đăng nhập",
       "title": "Xác minh qua email",
       "description": "Khi bật, chúng tôi sẽ gửi mã gồm 6 chữ số qua email mỗi lần bạn đăng nhập. Tắt đi để đăng nhập nhanh hơn chỉ với mật khẩu.",
-      "saving": "Đang lưu…",
       "saved": "Đã lưu",
       "saveFailed": "Không thể lưu — hãy thử lại",
       "on": "Xác minh đang BẬT — an toàn nhất.",
@@ -302,7 +300,6 @@
       "noMatchYet": "Mật khẩu chưa khớp",
       "logoutOthers": "Đăng xuất khỏi các thiết bị khác",
       "logoutOthersHint": "Hãy chọn mục này nếu có thể người khác đã biết mật khẩu của bạn. Có thể mất tới một ngày để áp dụng trên mọi thiết bị.",
-      "saving": "Đang lưu…",
       "submit": "Cập nhật mật khẩu"
     }
   },
@@ -634,7 +631,6 @@
     "nameEmpty": "Tên không được để trống.",
     "saveFailed": "Không thể lưu thay đổi.",
     "saved": "Đã lưu",
-    "saving": "Đang lưu…",
     "saveChanges": "Lưu thay đổi",
     "reset": "Đặt lại",
     "tabs": {
@@ -1330,6 +1326,36 @@
       "voucherCreate": "Tạo voucher",
       "voucherFailed": "Không tạo được voucher",
       "voucherCode": "Mã voucher:"
+    }
+  },
+  "admin": {
+    "nav": {
+      "dashboard": "Tổng quan",
+      "accounts": "Tài khoản",
+      "categories": "Danh mục",
+      "feedback": "Phản hồi",
+      "products": "Duyệt sản phẩm",
+      "tracking": "Theo dõi vận chuyển",
+      "reviews": "Duyệt đánh giá",
+      "password": "Đổi mật khẩu",
+      "adminBadge": "Quản trị",
+      "platformAdmin": "Quản trị nền tảng",
+      "adminName": "Quản trị viên",
+      "signOut": "Đăng xuất"
+    },
+    "auth": {
+      "portalEyebrow": "CỔNG QUẢN TRỊ",
+      "portalSub": "Quản trị nền tảng",
+      "title": "Đăng nhập quản trị",
+      "subtitle": "Truy cập bảng quản trị nền tảng ShopIn.",
+      "emailPlaceholder": "admin@example.com",
+      "sending": "Đang gửi mã…",
+      "restricted": "Chỉ dành cho quản trị viên.",
+      "createAccount": "Tạo tài khoản quản trị",
+      "verifyEyebrow": "XÁC MINH QUẢN TRỊ",
+      "fallbackSignIn": "Thông tin đăng nhập không hợp lệ",
+      "fallbackVerify": "Xác minh không thành công. Hãy thử lại.",
+      "fallbackResend": "Không thể gửi lại mã."
     }
   }
 }

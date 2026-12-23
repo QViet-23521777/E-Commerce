@@ -146,6 +146,7 @@ function PersonalInfoSection({
   onSaved: (p: UserProfileData) => void;
 }) {
   const t = useTranslations("profile");
+  const tCommon = useTranslations("common");
   const { date } = useFormat();
   const [name, setName] = useState(profile?.name ?? "");
   const [saved, setSaved] = useState(false);
@@ -281,7 +282,7 @@ function PersonalInfoSection({
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
               >
-                {saving ? t("saving") : t("saveChanges")}
+                {saving ? tCommon("saving") : t("saveChanges")}
               </motion.span>
             )}
           </AnimatePresence>

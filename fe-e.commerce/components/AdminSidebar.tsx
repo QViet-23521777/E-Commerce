@@ -22,25 +22,27 @@ import { useEffect, useState } from "react";
 import { isLoggedIn } from "@/lib/auth";
 import { fetchModerationProducts } from "@/lib/moderation";
 import { fetchFeedback } from "@/lib/support";
+import { useTranslations } from "next-intl";
 import { motion, AnimatePresence } from "motion/react";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
 const NAV = [
-  { href: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/admin/accounts", label: "Accounts", icon: Users },
-  { href: "/admin/categories", label: "Categories", icon: FolderTree },
-  { href: "/admin/feedback", label: "Feedback", icon: MessageSquare },
-  { href: "/admin/products", label: "Product Moderation", icon: Package },
-  { href: "/admin/tracking", label: "Tracking", icon: Truck },
-  { href: "/admin/reviews", label: "Review Moderation", icon: Star },
-  { href: "/admin/password", label: "Change Password", icon: KeyRound },
-];
+  { href: "/admin/dashboard", key: "dashboard", icon: LayoutDashboard },
+  { href: "/admin/accounts", key: "accounts", icon: Users },
+  { href: "/admin/categories", key: "categories", icon: FolderTree },
+  { href: "/admin/feedback", key: "feedback", icon: MessageSquare },
+  { href: "/admin/products", key: "products", icon: Package },
+  { href: "/admin/tracking", key: "tracking", icon: Truck },
+  { href: "/admin/reviews", key: "reviews", icon: Star },
+  { href: "/admin/password", key: "password", icon: KeyRound },
+] as const;
 
 /** Live counts shown next to a nav item; a missing or zero count shows nothing. */
 type Badges = Record<string, number>;
 
 function SidebarContent({ onLinkClick, badges }: { onLinkClick?: () => void; badges: Badges }) {
+  const t = useTranslations("admin.nav");
   const pathname = usePathname();
   const router = useRouter();
 
@@ -54,12 +56,13 @@ function SidebarContent({ onLinkClick, badges }: { onLinkClick?: () => void; bad
       {/* Logo */}
       <div className="px-5 pt-6 pb-5 border-b border-white/10 shrink-0">
         <div className="flex items-center gap-2.5">
+          {/* i18n-ignore store name */}
           <span className="text-xl font-bold tracking-tighter text-white">ShopIn</span>
           <span className="text-[9px] font-bold uppercase tracking-widest text-red-400 border border-red-400/40 bg-red-400/10 px-2 py-0.5 rounded-full">
-            Admin
+            {t("adminBadge")}
           </span>
         </div>
-        <p className="text-[10px] text-white/40 mt-1.5 font-medium">Platform Administration</p>
+        <p className="text-[10px] text-white/40 mt-1.5 font-medium">{t("platformAdmin")}</p>
         <div className="mt-3">
           <LanguageSwitcher tone="dark" />
         </div>
@@ -86,7 +89,7 @@ function SidebarContent({ onLinkClick, badges }: { onLinkClick?: () => void; bad
                   active ? "text-deep-navy" : "text-white/40 group-hover:text-white/70"
                 }`}
               />
-              <span className="flex-1">{item.label}</span>
+              <span className="flex-1">{t(item.key)}</span>
               {(badges[item.href] ?? 0) > 0 && !active && (
                 <span className="min-w-4 h-4 px-1 bg-red-400 text-white rounded-full text-[9px] font-bold flex items-center justify-center shrink-0">
                   {badges[item.href] > 99 ? "99+" : badges[item.href]}
@@ -108,8 +111,9 @@ function SidebarContent({ onLinkClick, badges }: { onLinkClick?: () => void; bad
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-[13px] font-bold text-white truncate leading-tight">
-              Platform Admin
+              {t("adminName")}
             </p>
+            {/* i18n-ignore sample email */}
             <p className="text-[10px] text-white/40 mt-0.5">admin@shopin.com</p>
           </div>
         </div>
@@ -118,7 +122,7 @@ function SidebarContent({ onLinkClick, badges }: { onLinkClick?: () => void; bad
           className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-white/40 hover:text-white/80 hover:bg-white/8 transition-all duration-150"
         >
           <LogOut className="w-3.5 h-3.5" />
-          Sign Out
+          {t("signOut")}
         </button>
       </div>
     </div>
@@ -126,6 +130,8 @@ function SidebarContent({ onLinkClick, badges }: { onLinkClick?: () => void; bad
 }
 
 export default function AdminSidebar() {
+  const t = useTranslations("admin.nav");
+  const tn = useTranslations("nav");
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
   // Open feedback and products awaiting review; re-counted on every page
@@ -156,15 +162,16 @@ export default function AdminSidebar() {
       {/* Mobile top bar */}
       <div className="lg:hidden fixed top-0 left-0 right-0 z-50 h-14 bg-deep-navy border-b border-white/10 flex items-center justify-between px-4 shrink-0">
         <div className="flex items-center gap-2">
+          {/* i18n-ignore store name */}
           <span className="text-lg font-bold tracking-tighter text-white">ShopIn</span>
           <span className="text-[9px] font-bold text-red-400 border border-red-400/40 px-1.5 py-0.5 rounded-full">
-            Admin
+            {t("adminBadge")}
           </span>
         </div>
         <button
           onClick={() => setMobileOpen((v) => !v)}
           className="p-2 text-white/70 hover:text-white transition-colors"
-          aria-label="Toggle menu"
+          aria-label={tn("toggleMenu")}
         >
           {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
         </button>

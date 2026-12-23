@@ -26,6 +26,7 @@ export default function TwoFactorToggle({
   className?: string;
 }) {
   const t = useTranslations("auth.twoFactor");
+  const tCommon = useTranslations("common");
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [loading, setLoading] = useState(true);
   // null = no error; message "" = no backend text, show the fallback (translated at render).
@@ -94,7 +95,7 @@ export default function TwoFactorToggle({
             <div className="h-5 mt-3 flex items-center gap-1.5 text-xs font-semibold">
               {save === "saving" && (
                 <span className="flex items-center gap-1.5 text-on-surface-variant">
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" /> {t("saving")}
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" /> {tCommon("saving")}
                 </span>
               )}
               {save === "saved" && (

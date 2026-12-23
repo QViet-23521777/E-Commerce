@@ -243,7 +243,6 @@
       "codeSentTo": "We sent a 6-digit code to <b>{email}</b>. Enter it below, then choose a new password.",
       "codeFromEmail": "Enter the 6-digit code from your email, then choose a new password.",
       "newPassword": "New password",
-      "saving": "Saving…",
       "setNewSubmit": "Set new password",
       "remembered": "Remembered your password?",
       "signIn": "Sign in",
@@ -278,7 +277,6 @@
       "eyebrow": "Login security",
       "title": "Email verification",
       "description": "When on, we email a 6-digit code each time you sign in. Turn it off to log in faster with just your password.",
-      "saving": "Saving…",
       "saved": "Saved",
       "saveFailed": "Couldn't save — try again",
       "on": "Verification is ON — most secure.",
@@ -302,7 +300,6 @@
       "noMatchYet": "Passwords don't match yet",
       "logoutOthers": "Sign out of other devices",
       "logoutOthersHint": "Choose this if someone else may know your password. It can take up to a day to reach every device.",
-      "saving": "Saving…",
       "submit": "Update password"
     }
   },
@@ -634,7 +631,6 @@
     "nameEmpty": "Name can't be empty.",
     "saveFailed": "Couldn't save changes.",
     "saved": "Saved",
-    "saving": "Saving…",
     "saveChanges": "Save changes",
     "reset": "Reset",
     "tabs": {
@@ -1330,6 +1326,36 @@
       "voucherCreate": "Create voucher",
       "voucherFailed": "Couldn't create the voucher",
       "voucherCode": "Voucher code:"
+    }
+  },
+  "admin": {
+    "nav": {
+      "dashboard": "Dashboard",
+      "accounts": "Accounts",
+      "categories": "Categories",
+      "feedback": "Feedback",
+      "products": "Product moderation",
+      "tracking": "Tracking",
+      "reviews": "Review moderation",
+      "password": "Change password",
+      "adminBadge": "Admin",
+      "platformAdmin": "Platform administration",
+      "adminName": "Platform admin",
+      "signOut": "Sign out"
+    },
+    "auth": {
+      "portalEyebrow": "ADMIN PORTAL",
+      "portalSub": "Platform administration",
+      "title": "Admin sign in",
+      "subtitle": "Access the ShopIn platform administration panel.",
+      "emailPlaceholder": "admin@example.com",
+      "sending": "Sending code…",
+      "restricted": "Restricted access.",
+      "createAccount": "Create admin account",
+      "verifyEyebrow": "ADMIN VERIFICATION",
+      "fallbackSignIn": "Invalid credentials",
+      "fallbackVerify": "Verification failed. Try again.",
+      "fallbackResend": "Couldn't resend code."
     }
   }
 }
