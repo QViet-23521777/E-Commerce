@@ -112,7 +112,6 @@ test("vi messages render logDesc to the same sentence as logText", () => {
         .map((c) => `${t(`dispatch.field.${c.field}` as never)}: ${show(c.from)} → ${show(c.to)}`)
         .join(", ");
       values.changes = text;
-      values.change = text;
     }
     return t(desc.key as never, values as never);
   };

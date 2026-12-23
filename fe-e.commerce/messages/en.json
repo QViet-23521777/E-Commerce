@@ -1700,7 +1700,7 @@
       "busy": "Busy"
     },
     "log": {
-      "someone": "A driver",
+      "someone": "a driver",
       "empty": "empty",
       "offerSent": "Sent an order of {count, plural, one {# parcel} other {# parcels}} to {who}",
       "offerSentNoCount": "Sent an order to {who}",
@@ -1710,7 +1710,7 @@
       "offerExpired": "{who} did not answer, the order goes to someone else",
       "waiting": "No one has taken the order of {count, plural, one {# parcel} other {# parcels}} yet, waiting for a free driver",
       "waitingNoCount": "No one has taken the order yet, waiting for a free driver",
-      "dispatchCancelled": "The dispatch was cancelled",
+      "dispatchCancelled": "The assignment was cancelled",
       "parcelReleased": "The parcel was taken back from {who}",
       "handedOver": {
         "toDriverOrder": "Handed order {order} over to {who}",
@@ -1731,9 +1731,9 @@
       "profileChanged": "{who} changed {changes}",
       "driverAssigned": "{who} was assigned to the hub",
       "driverRemoved": "{code} left the hub",
-      "requestCreated": "{who} asked to change {change}",
-      "requestApproved": "Admin approved {who}'s change of {change}",
-      "requestRejected": "Admin rejected {who}'s request to change {change}",
+      "requestCreated": "{who} asked to change {changes}",
+      "requestApproved": "Admin approved {who}'s change of {changes}",
+      "requestRejected": "Admin rejected {who}'s request to change {changes}",
       "transportNoted": "Order {order} travels by {transport}",
       "unknown": "New update"
     },

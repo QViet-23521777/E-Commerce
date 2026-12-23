@@ -30,7 +30,10 @@ const LOG_PLAIN: Record<string, string> = {
 /**
  * One log line as message keys. Values: `who` is the driver code or "" (the
  * component shows dispatch.log.someone for ""), `order` is "#" + last 8 chars,
- * `count` a number. profile_changed and request_* carry raw `changes`.
+ * `count` a number. profile_changed and request_* carry raw `changes`; the
+ * component joins them into the `{changes}` value of the message (translate
+ * each field with translateOr, raw field as fallback). An empty `who` is shown
+ * as dispatch.log.someone ("a driver" in English: lowercase mid-sentence).
  */
 export function logDesc(e: { type: string; driverCode: string | null; data: Record<string, unknown> }): LogDesc {
   const d = e.data;

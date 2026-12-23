@@ -1731,9 +1731,9 @@
       "profileChanged": "{who} đổi {changes}",
       "driverAssigned": "{who} được gán vào kho",
       "driverRemoved": "{code} đã rời kho",
-      "requestCreated": "{who} xin đổi {change}",
-      "requestApproved": "Admin duyệt cho {who} đổi {change}",
-      "requestRejected": "Admin từ chối yêu cầu của {who} đổi {change}",
+      "requestCreated": "{who} xin đổi {changes}",
+      "requestApproved": "Admin duyệt cho {who} đổi {changes}",
+      "requestRejected": "Admin từ chối yêu cầu của {who} đổi {changes}",
       "transportNoted": "Đơn {order} đi {transport}",
       "unknown": "Có cập nhật mới"
     },
