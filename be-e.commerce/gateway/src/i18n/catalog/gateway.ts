@@ -55,4 +55,10 @@ export const GATEWAY_CATALOG: readonly CatalogEntry[] = [
     en: "Access denied: IP not allowed",
     vi: "Truy cập bị từ chối: IP không được phép",
   },
+  {
+    key: "gateway.invalidSecret",
+    en: "The secret code is incorrect.",
+    vi: "Mã bí mật không đúng.",
+    also: ["INVALID_SECRET"],
+  },
 ];
