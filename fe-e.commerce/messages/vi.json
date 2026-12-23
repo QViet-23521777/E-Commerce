@@ -1777,14 +1777,16 @@
       "profile": "hồ sơ"
     },
     "kind": {
-      "truck": "xe hàng"
+      "truck": "xe hàng",
+      "shipper": "Shipper"
     },
     "task": {
       "line": "{count} kiện: {from} → {to}",
       "lineWaiting": "{count} kiện: {from} → {to} (chờ bàn giao)"
     },
     "bulk": {
-      "failed": "Lỗi không có thông báo từ máy chủ"
+      "failed": "Lỗi không có thông báo từ máy chủ",
+      "line": "{message} ({count} kiện)"
     },
     "gps": {
       "notDelivering": "Đơn này không còn ở trạng thái đang giao, đã dừng gửi vị trí.",
@@ -1802,6 +1804,115 @@
       "sorting": "Kho phân loại",
       "delivery": "Kho giao hàng",
       "customs": "Hải quan"
+    },
+    "driver": {
+      "unnamed": "Chưa rõ tên",
+      "noPlate": "Chưa có biển số",
+      "sample": "Mẫu",
+      "holding": "đang giữ {held}/{capacity} kiện"
+    },
+    "incoming": {
+      "title": "Sắp tới kho mình",
+      "empty": "Chưa có chuyến nào đang tới.",
+      "noDriver": "Chưa ghi người chở",
+      "line": "Từ {from} · {count} kiện · {eta}",
+      "expected": "dự kiến {time}",
+      "notLeft": "chưa xuất phát"
+    },
+    "parcels": {
+      "title": "Hàng tôi đã nhận",
+      "waiting": "Chờ lấy",
+      "moving": "Đang chở giữa các kho",
+      "emptyWaiting": "Không có kiện nào chờ lấy.",
+      "emptyMoving": "Không có kiện nào trên đường.",
+      "pickedUp": "Đã lấy hàng",
+      "arrived": "Đã tới kho",
+      "action": "{label} ({count} kiện)",
+      "goToHub": "Tới kho nhận hàng, nhân viên kho sẽ bàn giao."
+    },
+    "assign": {
+      "title": "Giao {count} kiện",
+      "auto": "Để hệ thống chọn",
+      "autoHint": "Hỏi người rảnh gần kho nhất trước, không ai nhận thì chuyển tiếp.",
+      "timing": "Người rảnh có 5 phút để trả lời, người đang bận có 2 phút.",
+      "sending": "Đang gửi…",
+      "send": "Gửi đơn",
+      "failed": "Không giao được đơn.",
+      "cannotCarry": "Người bạn chọn không chở được các kiện này."
+    },
+    "transport": {
+      "titleAir": "Chuyến bay cho {count} kiện",
+      "titleSea": "Chuyến tàu cho {count} kiện",
+      "airline": "Hãng bay",
+      "shipLine": "Hãng tàu",
+      "flightNo": "Số hiệu chuyến bay",
+      "shipNo": "Tên hoặc số hiệu tàu",
+      "hint": "Có thể để trống và bổ sung sau, trước khi hàng tới nơi."
+    },
+    "drivers": {
+      "title": "Người chở của kho",
+      "all": "Tất cả",
+      "none": "Kho chưa có người chở, hãy nhờ admin thêm.",
+      "noneInState": "Không có ai ở trạng thái này.",
+      "viewLog": "Xem tin",
+      "assign": "Giao đơn",
+      "offDuty": "Người này đang nghỉ",
+      "pickFirst": "Chọn kiện hàng ở danh sách bên dưới trước"
+    },
+    "channel": {
+      "title": "Kênh với người chở",
+      "loadFailed": "Không tải được tin.",
+      "empty": "Chưa có cập nhật nào."
+    }
+  },
+  "hub": {
+    "eyebrow": "Nhân viên kho",
+    "loadFailed": "Không tải được dữ liệu kho.",
+    "actionFailed": "Thao tác thất bại.",
+    "noHub": "Tài khoản này chưa được gán vào kho nào.",
+    "noData": "Chưa tải được dữ liệu kho.",
+    "summary": "{count} kiện · {free}/{total} người chở đang rảnh",
+    "askingFallback": "người chở của kho khác",
+    "scanDone": "{label}: {done}/{total} kiện",
+    "handedOver": "Đã bàn giao {count} kiện",
+    "confirmTakeBack": "Lấy lại cả lượt {count} kiện chứ không chỉ kiện này?",
+    "confirmCancel": "Huỷ giao cả lượt {count} kiện chứ không chỉ kiện này?",
+    "confirmResend": "Gửi lại từ đầu cả lượt {count} kiện chứ không chỉ kiện này?",
+    "tookBack": "Đã lấy lại các kiện chưa bàn giao",
+    "cancelled": "Đã huỷ lượt giao việc",
+    "resent": "Đã gửi lại đơn từ đầu",
+    "transportSaved": "Đã lưu thông tin chuyến",
+    "sent": "Đã gửi đơn, đang chờ người chở trả lời",
+    "parcelsAtHub": "Kiện hàng tại kho",
+    "searchPlaceholder": "Tìm mã đơn, người nhận, địa chỉ",
+    "all": "Tất cả",
+    "noParcels": "Chưa có kiện hàng nào.",
+    "noMatch": "Không có kiện nào khớp bộ lọc.",
+    "selectAll": "Chọn tất cả kiện đang hiện",
+    "selected": "Đã chọn {count} kiện",
+    "dispatchSelected": "Giao đơn {count} kiện",
+    "handOverSelected": "Bàn giao {count} kiện",
+    "scanSelected": "{label} cho {count} kiện",
+    "sameNext": "Các kiện phải cùng điểm đến kế tiếp.",
+    "mixedSteps": "Các kiện đang ở bước khác nhau. Hãy chọn các kiện cùng trạng thái.",
+    "clearSelection": "Bỏ chọn",
+    "leave": "Rời kho",
+    "save": "Lưu",
+    "row": {
+      "select": "Chọn {id}",
+      "waitingNoOne": "Chưa có ai nhận, đang chờ người rảnh",
+      "asking": "Đang hỏi {who}",
+      "carrier": "Người chở: {who}",
+      "carrierGone": "không còn ở kho nào",
+      "noRecipient": "Chưa có thông tin người nhận",
+      "resend": "Gửi lại",
+      "assign": "Giao đơn",
+      "takeBack": "Lấy lại",
+      "handOver": "Bàn giao",
+      "noteSea": "Ghi chuyến tàu",
+      "noteAir": "Ghi chuyến bay",
+      "waitShipper": "Chờ shipper xác nhận",
+      "waitHub": "Chờ kho khác"
     }
   }
 }

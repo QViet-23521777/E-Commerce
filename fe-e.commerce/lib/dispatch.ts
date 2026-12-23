@@ -115,6 +115,12 @@ export interface BulkResult {
 /** Message of a refused call, or the fallback when there is none. */
 export const errorText = (e: unknown, fallback: string): string => (e as { message?: string })?.message || fallback;
 
+/** The server's message as it came, or the fallback key when there is none. */
+export const errorNotice = (e: unknown, key: string): { text: string } | { key: string } => {
+  const message = (e as { message?: string })?.message;
+  return message ? { text: message } : { key };
+};
+
 const call = async <T>(method: "GET" | "POST" | "PUT" | "PATCH", path: string, body?: unknown): Promise<T> =>
   (await apiRequest<{ success: boolean; data: T }>(path, { method, ...(method === "GET" ? {} : { body: body ?? {} }) })).data;
 const id = encodeURIComponent;
@@ -131,7 +137,7 @@ export async function inParts(orderIds: string[], send: (part: string[]) => Prom
       all.done.push(...r.done);
       all.failed.push(...r.failed);
     } catch (e) {
-      const message = errorText(e, "Thao tác thất bại.");
+      const message = errorText(e, ""); // "" is shown as dispatch.bulk.failed
       all.failed.push(...part.map((orderId) => ({ orderId, message })));
     }
   }

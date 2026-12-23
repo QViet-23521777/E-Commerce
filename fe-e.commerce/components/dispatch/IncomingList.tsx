@@ -1,16 +1,20 @@
 "use client";
 
+import { useTranslations } from "next-intl";
 import type { Incoming } from "@/lib/dispatch";
-import { when } from "./DriverBits";
+import { placeText } from "@/lib/i18nKeys";
+import { useWhen } from "./DriverBits";
 import { CARD } from "./styles";
 
 /** Loads on their way to this hub: who or what brings them, from where, and when. */
 export default function IncomingList({ incoming }: { incoming: Incoming[] }) {
+  const t = useTranslations();
+  const when = useWhen();
   return (
     <section className={CARD}>
-      <h2 className="p-5 border-b border-outline-variant font-semibold text-on-surface">Sắp tới kho mình</h2>
+      <h2 className="p-5 border-b border-outline-variant font-semibold text-on-surface">{t("dispatch.incoming.title")}</h2>
       {incoming.length === 0 ? (
-        <p className="p-5 text-sm text-on-surface-variant">Chưa có chuyến nào đang tới.</p>
+        <p className="p-5 text-sm text-on-surface-variant">{t("dispatch.incoming.empty")}</p>
       ) : (
         <ul className="divide-y divide-outline-variant max-h-[320px] overflow-y-auto">
           {incoming.map((i, n) => (
@@ -18,17 +22,21 @@ export default function IncomingList({ incoming }: { incoming: Incoming[] }) {
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-on-surface">
                   {i.driver
-                    ? `${i.driver.code} · ${i.driver.name ?? "Chưa rõ tên"}`
-                    : [i.company, i.ref].filter(Boolean).join(" · ") || "Chưa ghi người chở"}
+                    ? `${i.driver.code} · ${i.driver.name ?? t("dispatch.driver.unnamed")}`
+                    : [i.company, i.ref].filter(Boolean).join(" · ") || t("dispatch.incoming.noDriver")}
                 </p>
                 {i.driver && (
                   <p className="text-xs text-on-surface-variant">
-                    {[i.driver.vehicleType, i.driver.plate ?? "Chưa có biển số"].filter(Boolean).join(" · ")}
+                    {[i.driver.vehicleType, i.driver.plate ?? t("dispatch.driver.noPlate")].filter(Boolean).join(" · ")}
                   </p>
                 )}
               </div>
               <p className="text-xs text-on-surface-variant">
-                Từ {i.from} · {i.count} kiện · {i.eta ? `dự kiến ${when(i.eta)}` : "chưa xuất phát"}
+                {t("dispatch.incoming.line", {
+                  from: placeText(t, i.from),
+                  count: i.count,
+                  eta: i.eta ? t("dispatch.incoming.expected", { time: when(i.eta) }) : t("dispatch.incoming.notLeft"),
+                })}
               </p>
             </li>
           ))}

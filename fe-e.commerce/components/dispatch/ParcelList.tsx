@@ -1,25 +1,29 @@
 "use client";
 
 import { useState } from "react";
-import { failureText, inParts, reportParcels, type DriverParcel } from "@/lib/dispatch";
+import { useTranslations } from "next-intl";
+import { inParts, reportParcels, type DriverParcel } from "@/lib/dispatch";
 import { groupParcels } from "@/lib/dispatchView";
 import { shortOrderId } from "@/lib/hubList";
+import { placeText } from "@/lib/i18nKeys";
+import { problemText, type Problem } from "./DriverBits";
 import { CARD, PRIMARY } from "./styles";
 
-const LABEL = { picked_up: "Đã lấy hàng", arrived: "Đã tới kho" } as const;
+const LABEL = { picked_up: "dispatch.parcels.pickedUp", arrived: "dispatch.parcels.arrived" } as const;
 
 /** Loads waiting to be handed over and loads on the road between hubs; deliveries to buyers have their own list. */
 export default function ParcelList({ parcels, onChange }: { parcels: DriverParcel[]; onChange: () => void }) {
+  const t = useTranslations();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Problem | null>(null);
   const waiting = parcels.filter((p) => !p.handedOver);
   const moving = parcels.filter((p) => p.handedOver && p.legKind !== "last_mile");
 
   async function report(action: "picked_up" | "arrived", orderIds: string[]) {
     setBusy(true);
-    setError("");
+    setError(null);
     const r = await inParts(orderIds, (part) => reportParcels(action, part));
-    if (r.failed.length > 0) setError(failureText(r.failed));
+    if (r.failed.length > 0) setError({ failed: r.failed });
     setBusy(false);
     onChange();
   }
@@ -38,7 +42,7 @@ export default function ParcelList({ parcels, onChange }: { parcels: DriverParce
             return (
               <li key={r.key} className="rounded-xl border-2 border-deep-navy/15 p-3">
                 <p className="text-sm font-semibold text-deep-navy">
-                  {r.from} → {r.to}
+                  {placeText(t, r.from)} → {placeText(t, r.to)}
                 </p>
                 {r.address && <p className="text-xs text-on-surface mt-0.5">{r.address}</p>}
                 <ul className="mt-1 max-h-40 overflow-y-auto text-xs text-on-surface-variant space-y-0.5">
@@ -59,10 +63,10 @@ export default function ParcelList({ parcels, onChange }: { parcels: DriverParce
                     disabled={busy}
                     className={`${PRIMARY} mt-3`}
                   >
-                    {LABEL[action]} ({r.parcels.length} kiện)
+                    {t("dispatch.parcels.action", { label: t(LABEL[action]), count: r.parcels.length })}
                   </button>
                 ) : (
-                  <p className="text-xs text-on-surface-variant mt-2">Tới kho nhận hàng, nhân viên kho sẽ bàn giao.</p>
+                  <p className="text-xs text-on-surface-variant mt-2">{t("dispatch.parcels.goToHub")}</p>
                 )}
               </li>
             );
@@ -74,10 +78,10 @@ export default function ParcelList({ parcels, onChange }: { parcels: DriverParce
 
   return (
     <section className={`${CARD} p-5 space-y-5`}>
-      <h2 className="font-semibold text-on-surface">Hàng tôi đã nhận</h2>
-      {section("Chờ lấy", waiting, "Không có kiện nào chờ lấy.")}
-      {section("Đang chở giữa các kho", moving, "Không có kiện nào trên đường.")}
-      {error && <p className="text-sm text-error">{error}</p>}
+      <h2 className="font-semibold text-on-surface">{t("dispatch.parcels.title")}</h2>
+      {section(t("dispatch.parcels.waiting"), waiting, t("dispatch.parcels.emptyWaiting"))}
+      {section(t("dispatch.parcels.moving"), moving, t("dispatch.parcels.emptyMoving"))}
+      {error && <p className="text-sm text-error">{problemText(t, error)}</p>}
     </section>
   );
 }

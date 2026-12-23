@@ -1,21 +1,12 @@
 "use client";
 
 import { User } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { parcelActions } from "@/lib/dispatchView";
 import { shortOrderId } from "@/lib/hubList";
-import { SCAN_LABEL, type HubShipment, type ScanType } from "@/lib/tracking";
+import { placeText, translateOr } from "@/lib/i18nKeys";
+import type { HubShipment, ScanType } from "@/lib/tracking";
 import { PRIMARY, SECONDARY } from "./styles";
-
-export const STATUS_LABEL: Record<string, string> = {
-  created: "Chờ lấy hàng",
-  picked_up: "Đã lấy hàng",
-  in_transit: "Đang vận chuyển",
-  in_customs: "Đang thông quan",
-  at_hub: "Tại kho",
-  out_for_delivery: "Đang giao",
-  delivered: "Đã giao",
-  cancelled: "Đã hủy",
-};
 
 const STATUS_TONE: Record<string, string> = {
   created: "bg-amber-50 text-amber-800 border-amber-200",
@@ -53,17 +44,18 @@ export default function HubParcelRow({
   /** This hub; only the one a flight or ship leaves from notes its details. */
   hubName: string;
 } & ParcelHandlers) {
+  const t = useTranslations();
   const can = parcelActions(s);
   const nothing = !can.dispatch && !can.handOver && can.scans.length === 0;
   const d = s.dispatch;
   const searching = d?.status === "offering" || d?.status === "waiting";
   const note =
     d?.status === "waiting"
-      ? "Chưa có ai nhận, đang chờ người rảnh"
+      ? t("hub.row.waitingNoOne")
       : asking
-        ? `Đang hỏi ${asking}`
+        ? t("hub.row.asking", { who: asking })
         : s.carrier
-          ? `Người chở: ${[s.carrier.code ?? "không còn ở kho nào", s.carrier.plate].filter(Boolean).join(" · ")}`
+          ? t("hub.row.carrier", { who: [s.carrier.code ?? t("hub.row.carrierGone"), s.carrier.plate].filter(Boolean).join(" · ") })
           : s.transport && (s.transport.company || s.transport.ref)
             ? [s.transport.company, s.transport.ref].filter(Boolean).join(" · ")
             : null;
@@ -74,7 +66,7 @@ export default function HubParcelRow({
         checked={selected}
         onChange={on.onToggle}
         disabled={nothing}
-        aria-label={`Chọn ${shortOrderId(s.orderId)}`}
+        aria-label={t("hub.row.select", { id: shortOrderId(s.orderId) })}
         className="w-4 h-4 accent-deep-navy disabled:opacity-30"
       />
       <div className="flex-1 min-w-[220px]">
@@ -85,17 +77,17 @@ export default function HubParcelRow({
           <span
             className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${STATUS_TONE[s.status] ?? "bg-slate-50 text-slate-700 border-slate-200"}`}
           >
-            {STATUS_LABEL[s.status] ?? s.status}
+            {translateOr(t, `tracking.status.${s.status}`, s.status)}
           </span>
         </div>
         {s.nextLeg && (
           <p className="text-xs font-semibold text-on-surface mt-0.5">
-            {s.nextLeg.from} → {s.nextLeg.to}
+            {placeText(t, s.nextLeg.from)} → {placeText(t, s.nextLeg.to)}
           </p>
         )}
         <p className="text-xs text-on-surface-variant mt-0.5 flex items-center gap-1">
           <User className="w-3 h-3 shrink-0" />
-          {[s.recipient, s.address].filter(Boolean).join(" · ") || "Chưa có thông tin người nhận"}
+          {[s.recipient, s.address].filter(Boolean).join(" · ") || t("hub.row.noRecipient")}
         </p>
         {note && <p className="text-xs text-violet-700 mt-0.5 tabular-nums">{note}</p>}
       </div>
@@ -103,41 +95,41 @@ export default function HubParcelRow({
         {searching && (
           <>
             <button onClick={on.onRetry} disabled={busy} className={SECONDARY}>
-              Gửi lại
+              {t("hub.row.resend")}
             </button>
             <button onClick={on.onCancel} disabled={busy} className={SECONDARY}>
-              Huỷ
+              {t("common.cancel")}
             </button>
           </>
         )}
         {can.dispatch && (
           <button onClick={on.onDispatch} disabled={busy} className={PRIMARY}>
-            Giao đơn
+            {t("hub.row.assign")}
           </button>
         )}
         {can.handOver && (
           <>
             <button onClick={on.onCancel} disabled={busy} className={SECONDARY}>
-              Lấy lại
+              {t("hub.row.takeBack")}
             </button>
             <button onClick={on.onHandOver} disabled={busy} className={PRIMARY}>
-              {s.status === "created" ? "Đã lấy hàng" : "Bàn giao"}
+              {s.status === "created" ? t("tracking.event.picked_up") : t("hub.row.handOver")}
             </button>
           </>
         )}
         {s.transport && s.nextLeg?.from === hubName && (
           <button onClick={on.onNoteTransport} disabled={busy} className={SECONDARY}>
-            {s.nextLeg?.mode === "sea" ? "Ghi chuyến tàu" : "Ghi chuyến bay"}
+            {s.nextLeg?.mode === "sea" ? t("hub.row.noteSea") : t("hub.row.noteAir")}
           </button>
         )}
         {can.scans.map((a) => (
           <button key={a} onClick={() => on.onScan(a)} disabled={busy} className={PRIMARY}>
-            {SCAN_LABEL[a]}
+            {translateOr(t, `tracking.event.${a}`, a)}
           </button>
         ))}
         {nothing && !searching && (
           <span className="text-xs text-on-surface-variant">
-            {s.status === "out_for_delivery" ? "Chờ shipper xác nhận" : "Chờ kho khác"}
+            {s.status === "out_for_delivery" ? t("hub.row.waitShipper") : t("hub.row.waitHub")}
           </span>
         )}
       </div>

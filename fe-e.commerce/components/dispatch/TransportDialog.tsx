@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 import Modal from "./Modal";
 import { FIELD, PRIMARY, SECONDARY } from "./styles";
 
@@ -20,11 +21,12 @@ export default function TransportDialog({
   onClose: () => void;
   onSubmit: (p: { company: string; ref: string }) => void;
 }) {
+  const t = useTranslations();
   const [company, setCompany] = useState(initial?.company ?? "");
   const [ref, setRef] = useState(initial?.ref ?? "");
   const air = mode === "air";
   return (
-    <Modal title={`${air ? "Chuyến bay" : "Chuyến tàu"} cho ${count} kiện`} onClose={onClose}>
+    <Modal title={t(air ? "dispatch.transport.titleAir" : "dispatch.transport.titleSea", { count })} onClose={onClose}>
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -33,17 +35,17 @@ export default function TransportDialog({
         className="space-y-4"
       >
         <label className="block text-sm font-semibold text-on-surface">
-          {air ? "Hãng bay" : "Hãng tàu"}
+          {t(air ? "dispatch.transport.airline" : "dispatch.transport.shipLine")}
           <input value={company} onChange={(e) => setCompany(e.target.value)} maxLength={80} className={`${FIELD} mt-1 font-normal`} />
         </label>
         <label className="block text-sm font-semibold text-on-surface">
-          {air ? "Số hiệu chuyến bay" : "Tên hoặc số hiệu tàu"}
+          {t(air ? "dispatch.transport.flightNo" : "dispatch.transport.shipNo")}
           <input value={ref} onChange={(e) => setRef(e.target.value)} maxLength={80} className={`${FIELD} mt-1 font-normal`} />
         </label>
-        <p className="text-xs text-on-surface-variant">Có thể để trống và bổ sung sau, trước khi hàng tới nơi.</p>
+        <p className="text-xs text-on-surface-variant">{t("dispatch.transport.hint")}</p>
         <div className="flex justify-end gap-2">
           <button type="button" onClick={onClose} className={SECONDARY}>
-            Đóng
+            {t("common.close")}
           </button>
           <button type="submit" className={PRIMARY}>
             {submitLabel}

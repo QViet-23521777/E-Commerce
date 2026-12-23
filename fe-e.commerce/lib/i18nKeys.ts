@@ -31,6 +31,13 @@ export function tDesc(
   return (t as (key: string, values?: Record<string, string | number>) => string)(desc.key, desc.values);
 }
 
+/** A message kept in state until it is shown: a key to translate, or a server text as given. */
+export type Notice = MsgDesc | { text: string };
+
+export function noticeText(t: (key: never, values?: never) => string, n: Notice): string {
+  return "text" in n ? n.text : tDesc(t, n);
+}
+
 /** Stored place or note text: the translation when it is one of the fixed names, else as stored. */
 export function placeText(
   t: (key: never, values?: never) => string,

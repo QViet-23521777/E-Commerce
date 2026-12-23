@@ -1777,14 +1777,16 @@
       "profile": "profile"
     },
     "kind": {
-      "truck": "truck"
+      "truck": "truck",
+      "shipper": "Shipper"
     },
     "task": {
       "line": "{count, plural, one {# parcel} other {# parcels}}: {from} → {to}",
       "lineWaiting": "{count, plural, one {# parcel} other {# parcels}}: {from} → {to} (waiting for handover)"
     },
     "bulk": {
-      "failed": "Error with no message from the server"
+      "failed": "Error with no message from the server",
+      "line": "{message} ({count, plural, one {# parcel} other {# parcels}})"
     },
     "gps": {
       "notDelivering": "This order is no longer being delivered, location sending stopped.",
@@ -1802,6 +1804,115 @@
       "sorting": "Sorting hub",
       "delivery": "Delivery hub",
       "customs": "Customs"
+    },
+    "driver": {
+      "unnamed": "Name unknown",
+      "noPlate": "No plate yet",
+      "sample": "Sample",
+      "holding": "holding {held}/{capacity} parcels"
+    },
+    "incoming": {
+      "title": "Coming to your hub",
+      "empty": "No trip is on its way.",
+      "noDriver": "No driver noted",
+      "line": "From {from} · {count, plural, one {# parcel} other {# parcels}} · {eta}",
+      "expected": "expected {time}",
+      "notLeft": "not departed yet"
+    },
+    "parcels": {
+      "title": "Parcels I received",
+      "waiting": "Waiting to collect",
+      "moving": "Moving between hubs",
+      "emptyWaiting": "No parcel is waiting to be collected.",
+      "emptyMoving": "No parcel is on the road.",
+      "pickedUp": "Picked up",
+      "arrived": "Arrived at the hub",
+      "action": "{label} ({count, plural, one {# parcel} other {# parcels}})",
+      "goToHub": "Go to the hub to receive them; hub staff will hand them over."
+    },
+    "assign": {
+      "title": "Assign {count, plural, one {# parcel} other {# parcels}}",
+      "auto": "Let the system choose",
+      "autoHint": "Asks the nearest free driver first, and passes it on if no one takes it.",
+      "timing": "A free driver has 5 minutes to answer, a busy driver 2 minutes.",
+      "sending": "Sending…",
+      "send": "Send order",
+      "failed": "Could not assign the order.",
+      "cannotCarry": "The driver you chose cannot carry these parcels."
+    },
+    "transport": {
+      "titleAir": "Flight for {count, plural, one {# parcel} other {# parcels}}",
+      "titleSea": "Ship trip for {count, plural, one {# parcel} other {# parcels}}",
+      "airline": "Airline",
+      "shipLine": "Shipping line",
+      "flightNo": "Flight number",
+      "shipNo": "Ship name or number",
+      "hint": "You can leave these empty and add them later, before the parcels arrive."
+    },
+    "drivers": {
+      "title": "Hub drivers",
+      "all": "All",
+      "none": "The hub has no drivers yet, ask an admin to add some.",
+      "noneInState": "No one is in this state.",
+      "viewLog": "View messages",
+      "assign": "Assign",
+      "offDuty": "This driver is off duty",
+      "pickFirst": "Select parcels in the list below first"
+    },
+    "channel": {
+      "title": "Channel with the driver",
+      "loadFailed": "Could not load the messages.",
+      "empty": "No updates yet."
+    }
+  },
+  "hub": {
+    "eyebrow": "Hub staff",
+    "loadFailed": "Could not load the hub data.",
+    "actionFailed": "The action failed.",
+    "noHub": "This account is not assigned to any hub yet.",
+    "noData": "The hub data is not loaded yet.",
+    "summary": "{count, plural, one {# parcel} other {# parcels}} · {free}/{total} drivers free",
+    "askingFallback": "a driver of another hub",
+    "scanDone": "{label}: {done} of {total, plural, one {# parcel} other {# parcels}}",
+    "handedOver": "Handed over {count, plural, one {# parcel} other {# parcels}}",
+    "confirmTakeBack": "Take back the whole assignment of {count} parcels, not just this parcel?",
+    "confirmCancel": "Cancel the whole assignment of {count} parcels, not just this parcel?",
+    "confirmResend": "Resend the whole assignment of {count} parcels from the start, not just this parcel?",
+    "tookBack": "Took back the parcels not handed over yet",
+    "cancelled": "The assignment was cancelled",
+    "resent": "The order was sent again from the start",
+    "transportSaved": "Trip details saved",
+    "sent": "Order sent, waiting for the driver to answer",
+    "parcelsAtHub": "Parcels at the hub",
+    "searchPlaceholder": "Search order ID, recipient, address",
+    "all": "All",
+    "noParcels": "No parcels yet.",
+    "noMatch": "No parcel matches the filter.",
+    "selectAll": "Select all parcels shown",
+    "selected": "{count, plural, one {# parcel} other {# parcels}} selected",
+    "dispatchSelected": "Assign {count, plural, one {# parcel} other {# parcels}}",
+    "handOverSelected": "Hand over {count, plural, one {# parcel} other {# parcels}}",
+    "scanSelected": "{label} for {count, plural, one {# parcel} other {# parcels}}",
+    "sameNext": "The parcels must share the same next stop.",
+    "mixedSteps": "The parcels are at different steps. Select parcels with the same status.",
+    "clearSelection": "Clear selection",
+    "leave": "Leave the hub",
+    "save": "Save",
+    "row": {
+      "select": "Select {id}",
+      "waitingNoOne": "No one has taken it yet, waiting for a free driver",
+      "asking": "Asking {who}",
+      "carrier": "Driver: {who}",
+      "carrierGone": "no longer at any hub",
+      "noRecipient": "No recipient details yet",
+      "resend": "Resend",
+      "assign": "Assign",
+      "takeBack": "Take back",
+      "handOver": "Hand over",
+      "noteSea": "Note the ship",
+      "noteAir": "Note the flight",
+      "waitShipper": "Waiting for the shipper to confirm",
+      "waitHub": "Waiting for another hub"
     }
   }
 }

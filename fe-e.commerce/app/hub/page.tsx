@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { Loader2, Warehouse, AlertCircle, Search, CheckCircle2 } from "lucide-react";
 import AssignDialog from "@/components/dispatch/AssignDialog";
 import DriverList from "@/components/dispatch/DriverList";
 import DriverLog from "@/components/dispatch/DriverLog";
-import HubParcelRow, { STATUS_LABEL } from "@/components/dispatch/HubParcelRow";
+import { problemText, type Problem } from "@/components/dispatch/DriverBits";
+import HubParcelRow from "@/components/dispatch/HubParcelRow";
 import IncomingList from "@/components/dispatch/IncomingList";
 import TransportDialog from "@/components/dispatch/TransportDialog";
 import { CARD, PRIMARY, SECONDARY, chip } from "@/components/dispatch/styles";
@@ -15,8 +17,7 @@ import { PortalEyebrow } from "@/components/StaffHeader";
 import { isLoggedIn } from "@/lib/auth";
 import {
   cancelDispatch,
-  errorText,
-  failureText,
+  errorNotice,
   fetchHubDrivers,
   handOver,
   inParts,
@@ -29,7 +30,8 @@ import {
 } from "@/lib/dispatch";
 import { canDispatchTogether, clock, parcelActions, remainingMs } from "@/lib/dispatchView";
 import { commonActions, filterHubShipments, statusCounts } from "@/lib/hubList";
-import { fetchMyHub, SCAN_LABEL, type HubShipment, type MyHub, type ScanType } from "@/lib/tracking";
+import { noticeText, placeText, translateOr, type Notice } from "@/lib/i18nKeys";
+import { fetchMyHub, type HubShipment, type MyHub, type ScanType } from "@/lib/tracking";
 
 // Filter chips, in the order a parcel moves through a hub.
 const FILTER_ORDER = ["created", "picked_up", "in_transit", "in_customs", "at_hub", "out_for_delivery"];
@@ -48,14 +50,15 @@ const loadAll = async (): Promise<Loaded> => {
 };
 
 export default function HubPage() {
+  const t = useTranslations();
   const router = useRouter();
   const [loading, setLoading] = useState(true);
   const [data, setData] = useState<Loaded | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<Problem | null>(null);
   // Apart from `error`: the next good reload clears it.
-  const [loadError, setLoadError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [loadError, setLoadError] = useState<Notice | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -71,9 +74,9 @@ export default function HubPage() {
       const next = await loadAll();
       if (n !== asked.current) return;
       setData(next);
-      setLoadError("");
+      setLoadError(null);
     } catch (e) {
-      if (n === asked.current) setLoadError(errorText(e, "Không tải được dữ liệu kho."));
+      if (n === asked.current) setLoadError(errorNotice(e, "hub.loadFailed"));
     }
   }, []);
 
@@ -88,7 +91,7 @@ export default function HubPage() {
         if (n === asked.current) setData(next);
       })
       .catch((e) => {
-        if (n === asked.current) setLoadError(errorText(e, "Không tải được dữ liệu kho."));
+        if (n === asked.current) setLoadError(errorNotice(e, "hub.loadFailed"));
       })
       .finally(() => setLoading(false));
   }, [router]);
@@ -156,28 +159,32 @@ export default function HubPage() {
   }
 
   /** Runs one piece of work, then shows the list as it is now, also after a failure. */
-  async function run(work: () => Promise<{ ok: string; failed?: string }>, touched: string[]) {
+  async function run(work: () => Promise<{ ok: Notice | null; failed?: Problem | null }>, touched: string[]) {
     setBusy(true);
-    setError("");
-    setNotice("");
+    setError(null);
+    setNotice(null);
     try {
       const { ok, failed } = await work();
       if (ok) setNotice(ok);
       if (failed) setError(failed);
     } catch (e) {
-      setError(errorText(e, "Thao tác thất bại."));
+      setError(errorNotice(e, "hub.actionFailed"));
     }
     setSelected((prev) => new Set([...prev].filter((id) => !touched.includes(id))));
     await load();
     setBusy(false);
   }
 
+  const scanLabel = (type: string) => translateOr(t, `tracking.event.${type}`, type);
   const ids = (parcels: HubShipment[]) => parcels.map((s) => s.orderId);
 
   const scanAll = (parcels: HubShipment[], type: ScanType, transport?: { company: string; ref: string }) =>
     run(async () => {
       const r = await inParts(ids(parcels), (part) => scanMany(part, type, transport));
-      return { ok: r.done.length ? `${SCAN_LABEL[type]}: ${r.done.length}/${parcels.length} kiện` : "", failed: failureText(r.failed) };
+      return {
+        ok: r.done.length ? { key: "hub.scanDone", values: { label: scanLabel(type), done: r.done.length, total: parcels.length } } : null,
+        failed: r.failed.length ? { failed: r.failed } : null,
+      };
     }, ids(parcels));
 
   function scan(parcels: HubShipment[], type: ScanType) {
@@ -196,32 +203,35 @@ export default function HubPage() {
         all.done.push(...r.done);
         all.failed.push(...r.failed);
       }
-      return { ok: all.done.length ? `Đã bàn giao ${all.done.length} kiện` : "", failed: failureText(all.failed) };
+      return {
+        ok: all.done.length ? { key: "hub.handedOver", values: { count: all.done.length } } : null,
+        failed: all.failed.length ? { failed: all.failed } : null,
+      };
     }, ids(parcels));
 
   /** A row's button acts on its whole load; say so when that is more than this parcel. */
-  const sure = (s: HubShipment, what: string) => {
+  const sure = (s: HubShipment, key: "hub.confirmTakeBack" | "hub.confirmCancel" | "hub.confirmResend") => {
     const n = s.dispatch!.orderIds.length;
-    return n === 1 || window.confirm(`${what} cả lượt ${n} kiện chứ không chỉ kiện này?`);
+    return n === 1 || window.confirm(t(key, { count: n }));
   };
   const cancel = (s: HubShipment) => {
-    if (!sure(s, s.carrier ? "Lấy lại" : "Huỷ giao")) return;
+    if (!sure(s, s.carrier ? "hub.confirmTakeBack" : "hub.confirmCancel")) return;
     void run(async () => {
       await cancelDispatch(s.dispatch!.id);
-      return { ok: s.carrier ? "Đã lấy lại các kiện chưa bàn giao" : "Đã huỷ lượt giao việc" };
+      return { ok: { key: s.carrier ? "hub.tookBack" : "hub.cancelled" } };
     }, []);
   };
   const retry = (s: HubShipment) => {
-    if (!sure(s, "Gửi lại từ đầu")) return;
+    if (!sure(s, "hub.confirmResend")) return;
     void run(async () => {
       await retryDispatch(s.dispatch!.id);
-      return { ok: "Đã gửi lại đơn từ đầu" };
+      return { ok: { key: "hub.resent" } };
     }, []);
   };
   const saveTransport = (parcels: HubShipment[], p: { company: string; ref: string }) =>
     run(async () => {
       for (const s of parcels) await noteTransport(s.orderId, p);
-      return { ok: "Đã lưu thông tin chuyến" };
+      return { ok: { key: "hub.transportSaved" } };
     }, []);
 
   if (loading) {
@@ -238,9 +248,9 @@ export default function HubPage() {
         <div className="text-center max-w-sm">
           <Warehouse className="w-12 h-12 text-outline mx-auto mb-4" />
           <p className="text-on-surface">
-            {data ? "Tài khoản này chưa được gán vào kho nào." : "Chưa tải được dữ liệu kho."}
+            {data ? t("hub.noHub") : t("hub.noData")}
           </p>
-          {loadError && <p className="text-sm text-error mt-3">{loadError}</p>}
+          {loadError && <p className="text-sm text-error mt-3">{noticeText(t, loadError)}</p>}
         </div>
       </div>
     );
@@ -248,7 +258,7 @@ export default function HubPage() {
 
   const asking = (s: HubShipment): string | null => {
     if (!s.dispatch?.offeredTo || !s.dispatch.expiresAt) return null;
-    const who = driverById.get(s.dispatch.offeredTo)?.code ?? "người chở của kho khác";
+    const who = driverById.get(s.dispatch.offeredTo)?.code ?? t("hub.askingFallback");
     const left = remainingMs(s.dispatch.expiresAt, hub.serverNow, Math.max(0, clockMs - data.at));
     return `${who} (${clock(left)})`;
   };
@@ -259,22 +269,22 @@ export default function HubPage() {
   return (
     <div className="min-h-screen bg-background">
       <div className="max-w-[1100px] mx-auto px-4 sm:px-10 py-12 pb-32">
-        <PortalEyebrow portal="hub">Nhân viên kho</PortalEyebrow>
+        <PortalEyebrow portal="hub">{t("hub.eyebrow")}</PortalEyebrow>
         <div className="flex flex-wrap items-end justify-between gap-3 mb-8">
           <h1 className="text-display-lg-mobile text-on-surface">{hub.hub.name}</h1>
           <p className="text-sm text-on-surface-variant">
-            {items.length} kiện · {free}/{data.drivers.length} người chở đang rảnh
+            {t("hub.summary", { count: items.length, free, total: data.drivers.length })}
           </p>
         </div>
 
         {(error || loadError) && (
           <div role="alert" className="mb-4 flex items-start gap-2 text-sm text-error border-2 border-error/30 bg-error/5 rounded-xl px-4 py-3">
-            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" /> <span>{[error, loadError].filter(Boolean).join(" · ")}</span>
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" /> <span>{[error && problemText(t, error), loadError && noticeText(t, loadError)].filter(Boolean).join(" · ")}</span>
           </div>
         )}
         {notice && (
           <div role="status" className="mb-4 flex items-center gap-2 text-sm text-emerald-800 border-2 border-emerald-200 bg-emerald-50 rounded-xl px-4 py-3">
-            <CheckCircle2 className="w-4 h-4 shrink-0" /> {notice}
+            <CheckCircle2 className="w-4 h-4 shrink-0" /> {noticeText(t, notice)}
           </div>
         )}
 
@@ -290,14 +300,14 @@ export default function HubPage() {
           <section className={CARD}>
             <div className="p-5 border-b border-outline-variant">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-                <h2 className="font-semibold text-on-surface">Kiện hàng tại kho</h2>
+                <h2 className="font-semibold text-on-surface">{t("hub.parcelsAtHub")}</h2>
                 <label className="relative w-full sm:w-72">
                   <Search className="w-4 h-4 text-outline absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="search"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Tìm mã đơn, người nhận, địa chỉ"
+                    placeholder={t("hub.searchPlaceholder")}
                     className="w-full h-9 pl-9 pr-3 border-2 border-deep-navy/20 rounded-xl bg-white text-sm text-on-surface placeholder:text-outline focus:border-primary-container outline-none"
                   />
                 </label>
@@ -305,16 +315,16 @@ export default function HubPage() {
               <div className="flex flex-wrap gap-1.5">
                 {chips.map((k) => (
                   <button key={k} onClick={() => setStatus(k)} aria-pressed={status === k} className={chip(status === k)}>
-                    {k === "all" ? "Tất cả" : (STATUS_LABEL[k] ?? k)} {counts[k] ?? 0}
+                    {k === "all" ? t("hub.all") : translateOr(t, `tracking.status.${k}`, k)} {counts[k] ?? 0}
                   </button>
                 ))}
               </div>
             </div>
 
             {items.length === 0 ? (
-              <p className="p-5 text-sm text-on-surface-variant">Chưa có kiện hàng nào.</p>
+              <p className="p-5 text-sm text-on-surface-variant">{t("hub.noParcels")}</p>
             ) : visible.length === 0 ? (
-              <p className="p-5 text-sm text-on-surface-variant">Không có kiện nào khớp bộ lọc.</p>
+              <p className="p-5 text-sm text-on-surface-variant">{t("hub.noMatch")}</p>
             ) : (
               <>
                 <label className="px-5 py-2 flex items-center gap-3 text-xs text-on-surface-variant border-b border-outline-variant">
@@ -325,7 +335,7 @@ export default function HubPage() {
                     disabled={selectable.length === 0}
                     className="w-4 h-4 accent-deep-navy"
                   />
-                  Chọn tất cả kiện đang hiện
+                  {t("hub.selectAll")}
                 </label>
                 <ul className="divide-y divide-outline-variant">
                   {visible.map((s) => (
@@ -355,31 +365,31 @@ export default function HubPage() {
       {selectedItems.length > 0 && (
         <div className="fixed bottom-0 inset-x-0 z-40 border-t-2 border-deep-navy bg-white/95 backdrop-blur">
           <div className="max-w-[1100px] mx-auto px-4 sm:px-10 py-3 flex flex-wrap items-center gap-3">
-            <span className="text-sm font-semibold text-on-surface">Đã chọn {selectedItems.length} kiện</span>
+            <span className="text-sm font-semibold text-on-surface">{t("hub.selected", { count: selectedItems.length })}</span>
             {together && (
               <button onClick={() => setOpen({ kind: "assign", parcels: selectedItems })} disabled={busy} className={PRIMARY}>
-                Giao đơn {selectedItems.length} kiện
+                {t("hub.dispatchSelected", { count: selectedItems.length })}
               </button>
             )}
             {allHandOver && (
               <button onClick={() => void handOverAll(selectedItems)} disabled={busy} className={PRIMARY}>
-                Bàn giao {selectedItems.length} kiện
+                {t("hub.handOverSelected", { count: selectedItems.length })}
               </button>
             )}
             {commonScans.map((a) => (
               <button key={a} onClick={() => scan(selectedItems, a)} disabled={busy} className={PRIMARY}>
-                {SCAN_LABEL[a]} cho {selectedItems.length} kiện
+                {t("hub.scanSelected", { label: scanLabel(a), count: selectedItems.length })}
               </button>
             ))}
             {!together && !allHandOver && commonScans.length === 0 && (
               <span className="text-xs text-on-surface-variant">
                 {selectedItems.every((s) => s.dispatchable)
-                  ? "Các kiện phải cùng điểm đến kế tiếp."
-                  : "Các kiện đang ở bước khác nhau. Hãy chọn các kiện cùng trạng thái."}
+                  ? t("hub.sameNext")
+                  : t("hub.mixedSteps")}
               </span>
             )}
             <button onClick={() => setSelected(new Set())} disabled={busy} className={`ml-auto ${SECONDARY}`}>
-              Bỏ chọn
+              {t("hub.clearSelection")}
             </button>
             {busy && <Loader2 className="w-4 h-4 animate-spin text-on-surface-variant" />}
           </div>
@@ -389,7 +399,7 @@ export default function HubPage() {
       {open?.kind === "assign" && (
         <AssignDialog
           orderIds={ids(open.parcels)}
-          route={open.parcels[0].nextLeg ? `${open.parcels[0].nextLeg.from} → ${open.parcels[0].nextLeg.to}` : ""}
+          route={open.parcels[0].nextLeg ? `${placeText(t, open.parcels[0].nextLeg.from)} → ${placeText(t, open.parcels[0].nextLeg.to)}` : ""}
           lastMile={open.parcels[0].nextLeg?.mode === "last_mile"}
           drivers={data.drivers}
           initial={open.driverId}
@@ -397,8 +407,8 @@ export default function HubPage() {
           onSent={() => {
             setOpen(null);
             setSelected(new Set());
-            setError("");
-            setNotice("Đã gửi đơn, đang chờ người chở trả lời");
+            setError(null);
+            setNotice({ key: "hub.sent" });
             void load();
           }}
         />
@@ -409,7 +419,7 @@ export default function HubPage() {
           count={open.parcels.length}
           mode={open.parcels[0].nextLeg?.mode === "sea" ? "sea" : "air"}
           initial={open.parcels[0].transport}
-          submitLabel={open.leaving ? "Rời kho" : "Lưu"}
+          submitLabel={open.leaving ? t("hub.leave") : t("hub.save")}
           onClose={() => setOpen(null)}
           onSubmit={(p) => {
             const { parcels, leaving } = open;

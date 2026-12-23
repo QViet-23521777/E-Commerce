@@ -1,7 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { createDispatch, errorText, type DriverCard } from "@/lib/dispatch";
+import { useTranslations } from "next-intl";
+import { createDispatch, errorNotice, type DriverCard } from "@/lib/dispatch";
+import { noticeText, type Notice } from "@/lib/i18nKeys";
 import { DriverLine, StateBadge } from "./DriverBits";
 import Modal from "./Modal";
 import { PRIMARY, SECONDARY } from "./styles";
@@ -25,21 +27,22 @@ export default function AssignDialog({
   onClose: () => void;
   onSent: () => void;
 }) {
+  const t = useTranslations();
   const able = drivers.filter((d) => d.onDuty && (!lastMile || d.kind === "shipper") && d.capacity - d.held >= orderIds.length);
   const [driverId, setDriverId] = useState(initial && able.some((d) => d.userId === initial) ? initial : "");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(
-    initial && !able.some((d) => d.userId === initial) ? "Người bạn chọn không chở được các kiện này." : "",
+  const [error, setError] = useState<Notice | null>(
+    initial && !able.some((d) => d.userId === initial) ? { key: "dispatch.assign.cannotCarry" } : null,
   );
 
   async function send() {
     setBusy(true);
-    setError("");
+    setError(null);
     try {
       await createDispatch(orderIds, driverId || undefined);
       onSent();
     } catch (e) {
-      setError(errorText(e, "Không giao được đơn."));
+      setError(errorNotice(e, "dispatch.assign.failed"));
       setBusy(false);
     }
   }
@@ -63,14 +66,14 @@ export default function AssignDialog({
   );
 
   return (
-    <Modal title={`Giao ${orderIds.length} kiện`} onClose={onClose}>
+    <Modal title={t("dispatch.assign.title", { count: orderIds.length })} onClose={onClose}>
       <p className="text-sm text-on-surface-variant mb-4">{route}</p>
       <div className="space-y-2 max-h-[45vh] overflow-y-auto">
         {option(
           "",
           <div>
-            <p className="text-sm font-semibold text-on-surface">Để hệ thống chọn</p>
-            <p className="text-xs text-on-surface-variant">Hỏi người rảnh gần kho nhất trước, không ai nhận thì chuyển tiếp.</p>
+            <p className="text-sm font-semibold text-on-surface">{t("dispatch.assign.auto")}</p>
+            <p className="text-xs text-on-surface-variant">{t("dispatch.assign.autoHint")}</p>
           </div>,
         )}
         {able.map((d) =>
@@ -84,19 +87,19 @@ export default function AssignDialog({
         )}
       </div>
       <p className="text-xs text-on-surface-variant mt-3">
-        Người rảnh có 5 phút để trả lời, người đang bận có 2 phút.
+        {t("dispatch.assign.timing")}
       </p>
       {error && (
         <p role="alert" className="text-sm text-error mt-3">
-          {error}
+          {noticeText(t, error)}
         </p>
       )}
       <div className="flex justify-end gap-2 mt-4">
         <button onClick={onClose} disabled={busy} className={SECONDARY}>
-          Đóng
+          {t("common.close")}
         </button>
         <button onClick={send} disabled={busy} className={PRIMARY}>
-          {busy ? "Đang gửi…" : "Gửi đơn"}
+          {busy ? t("dispatch.assign.sending") : t("dispatch.assign.send")}
         </button>
       </div>
     </Modal>
