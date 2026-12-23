@@ -16,7 +16,7 @@ export type RealtimeConfig = {
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): RealtimeConfig {
   const jwtSecret = env.JWT_SECRET ?? "";
-  if (!jwtSecret) throw new Error("JWT_SECRET is required");
+  if (!jwtSecret) throw new Error("JWT_SECRET is required"); // i18n-ignore startup
   const internalSecret = env.INTERNAL_SECRET ?? "";
   if (!internalSecret) {
     console.warn("[realtime] INTERNAL_SECRET is empty: calls to media-service will be rejected (401) and live:join will fail");

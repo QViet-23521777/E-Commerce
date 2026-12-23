@@ -3,7 +3,16 @@
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { X, Star, CheckCircle2, MessageSquare, Send } from "lucide-react";
-import { fetchFeedback, updateFeedback, type Feedback } from "@/lib/support";
+import { useTranslations } from "next-intl";
+import { useFormat } from "@/lib/useFormat";
+import { hasValidDate } from "@/lib/analytics";
+import {
+  fetchFeedback,
+  updateFeedback,
+  filterFeedback,
+  type Feedback,
+  type FeedbackTab,
+} from "@/lib/support";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
@@ -20,25 +29,17 @@ function StarRating({ rating }: { rating: number }) {
   );
 }
 
-function fmtDate(iso?: string): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "";
-  return d.toLocaleString("en-US", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-}
-
-type FilterTab = "All" | "Open" | "Resolved";
-const TABS: FilterTab[] = ["All", "Open", "Resolved"];
+const TABS: FeedbackTab[] = ["all", "open", "resolved"];
 
 export default function FeedbackPage() {
+  const t = useTranslations("admin.feedback");
+  const f = useFormat();
+  const fmtDate = (iso?: string) => (iso && hasValidDate(iso) ? f.dateTime(iso) : "—");
+  const statusKey = (item: Feedback) =>
+    item.status === "resolved" ? "resolved" : item.urgent ? "urgent" : "open";
   const [items, setItems] = useState<Feedback[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<FilterTab>("All");
+  const [activeTab, setActiveTab] = useState<FeedbackTab>("all");
   const [selected, setSelected] = useState<Feedback | null>(null);
   const [replyText, setReplyText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -53,16 +54,12 @@ export default function FeedbackPage() {
     })();
   }, []);
 
-  const filtered = items.filter((f) => {
-    if (activeTab === "Open") return f.status === "open";
-    if (activeTab === "Resolved") return f.status === "resolved";
-    return true;
-  });
+  const filtered = filterFeedback(items, activeTab);
 
-  const counts = {
-    All: items.length,
-    Open: items.filter((f) => f.status === "open").length,
-    Resolved: items.filter((f) => f.status === "resolved").length,
+  const counts: Record<FeedbackTab, number> = {
+    all: items.length,
+    open: filterFeedback(items, "open").length,
+    resolved: filterFeedback(items, "resolved").length,
   };
 
   function applyUpdate(updated: Feedback) {
@@ -97,10 +94,10 @@ export default function FeedbackPage() {
       <div className="mb-6">
         <div className="flex items-center gap-2 mb-1">
           <div className="h-px w-5 bg-red-400" />
-          <p className="text-label-caps text-red-500">Support</p>
+          <p className="text-label-caps text-red-500">{t("eyebrow")}</p>
         </div>
-        <h1 className="text-2xl font-bold text-deep-navy tracking-tight">Feedback Management</h1>
-        <p className="text-sm text-on-surface-variant mt-0.5">Review and respond to user feedback and support requests.</p>
+        <h1 className="text-2xl font-bold text-deep-navy tracking-tight">{t("title")}</h1>
+        <p className="text-sm text-on-surface-variant mt-0.5">{t("subtitle")}</p>
       </div>
 
       {/* Toolbar */}
@@ -115,7 +112,7 @@ export default function FeedbackPage() {
                 : "bg-white text-on-surface-variant border-outline-variant hover:border-deep-navy"
             }`}
           >
-            {tab}
+            {t(`tabs.${tab}`)}
             <span className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold ${
               activeTab === tab ? "bg-white/20 text-white" : "bg-surface-container text-on-surface-variant"
             }`}>{counts[tab]}</span>
@@ -129,18 +126,18 @@ export default function FeedbackPage() {
           <table className="w-full">
             <thead>
               <tr className="bg-surface-container-low border-b-2 border-deep-navy">
-                {["Author", "Subject", "Rating", "Status", "Date", ""].map((h) => (
+                {(["author", "subject", "rating", "status", "date", ""] as const).map((h) => (
                   <th key={h} className="text-left text-[10px] font-bold uppercase tracking-widest text-on-surface-variant px-5 py-3 first:pl-6">
-                    {h}
+                    {h && t(`cols.${h}`)}
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant">
               {loading ? (
-                <tr><td colSpan={6} className="px-6 py-10 text-center text-sm text-on-surface-variant">Loading feedback…</td></tr>
+                <tr><td colSpan={6} className="px-6 py-10 text-center text-sm text-on-surface-variant">{t("loading")}</td></tr>
               ) : filtered.length === 0 ? (
-                <tr><td colSpan={6} className="px-6 py-10 text-center text-sm text-on-surface-variant">No feedback in this view.</td></tr>
+                <tr><td colSpan={6} className="px-6 py-10 text-center text-sm text-on-surface-variant">{t("empty")}</td></tr>
               ) : (
                 filtered.map((item) => {
                   const isResolved = item.status === "resolved";
@@ -172,7 +169,7 @@ export default function FeedbackPage() {
                             : "bg-amber-50 text-amber-700 border-amber-200"
                         }`}>
                           {isResolved ? <CheckCircle2 className="w-2.5 h-2.5" /> : <MessageSquare className="w-2.5 h-2.5" />}
-                          {isResolved ? "Resolved" : item.urgent ? "Urgent" : "Open"}
+                          {t(`status.${statusKey(item)}`)}
                         </span>
                       </td>
                       <td className="px-5 py-3.5 text-sm text-on-surface-variant whitespace-nowrap">{fmtDate(item.createdAt)}</td>
@@ -181,7 +178,7 @@ export default function FeedbackPage() {
                           onClick={() => { setSelected(item); setReplyText(""); }}
                           className="flex items-center gap-1 text-xs font-bold text-primary hover:text-deep-navy transition-colors"
                         >
-                          View
+                          {t("view")}
                         </button>
                       </td>
                     </tr>
@@ -214,9 +211,10 @@ export default function FeedbackPage() {
             >
               {/* Panel header */}
               <div className="flex items-center justify-between px-6 py-4 border-b-2 border-deep-navy shrink-0">
-                <h2 className="font-bold text-deep-navy">Feedback Detail</h2>
+                <h2 className="font-bold text-deep-navy">{t("detailTitle")}</h2>
                 <button
                   onClick={() => setSelected(null)}
+                  aria-label={t("closeAria")}
                   className="p-1.5 hover:bg-surface-container rounded-lg text-on-surface-variant hover:text-deep-navy transition-colors"
                 >
                   <X className="w-4 h-4" />
@@ -244,19 +242,19 @@ export default function FeedbackPage() {
                       : "bg-amber-50 text-amber-700 border-amber-200"
                   }`}>
                     {selected.status === "resolved" ? <CheckCircle2 className="w-3 h-3" /> : <MessageSquare className="w-3 h-3" />}
-                    {selected.status === "resolved" ? "Resolved" : selected.urgent ? "Urgent" : "Open"}
+                    {t(`status.${statusKey(selected)}`)}
                   </span>
                 </div>
 
                 {/* Message */}
                 <div className="bg-surface-container-low rounded-xl p-4">
-                  <p className="text-label-caps text-on-surface-variant mb-2">Message</p>
+                  <p className="text-label-caps text-on-surface-variant mb-2">{t("messageLabel")}</p>
                   <p className="text-sm text-on-surface leading-relaxed">{selected.message}</p>
                 </div>
 
                 {/* Reply */}
                 <div>
-                  <p className="text-label-caps text-on-surface-variant mb-2">Reply</p>
+                  <p className="text-label-caps text-on-surface-variant mb-2">{t("replyLabel")}</p>
                   {selected.reply ? (
                     <motion.div
                       initial={{ opacity: 0, y: 4 }}
@@ -270,7 +268,7 @@ export default function FeedbackPage() {
                       <textarea
                         value={replyText}
                         onChange={(e) => setReplyText(e.target.value)}
-                        placeholder="Write a reply to this feedback…"
+                        placeholder={t("replyPlaceholder")}
                         rows={4}
                         className="block w-full px-4 py-3 border-2 border-deep-navy/30 rounded-xl bg-white text-sm focus:border-primary-container outline-none transition-colors resize-none"
                       />
@@ -279,7 +277,7 @@ export default function FeedbackPage() {
                         disabled={!replyText.trim() || busy}
                         className="mt-2 flex items-center gap-2 px-4 h-9 bg-primary-container text-deep-navy text-xs font-bold rounded-xl border-2 border-transparent hover:border-deep-navy disabled:opacity-40 transition-all"
                       >
-                        <Send className="w-3.5 h-3.5" /> Send Reply
+                        <Send className="w-3.5 h-3.5" /> {t("sendReply")}
                       </button>
                     </>
                   )}
@@ -296,7 +294,7 @@ export default function FeedbackPage() {
                   }`}
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  {selected.status === "resolved" ? "Reopen Feedback" : "Mark as Resolved"}
+                  {selected.status === "resolved" ? t("reopen") : t("resolve")}
                 </button>
               </div>
             </motion.div>

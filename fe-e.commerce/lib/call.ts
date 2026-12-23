@@ -28,7 +28,7 @@ const call = (id: string, action: string) => `/api/media/calls/${encodeURICompon
 /** Rings the other party of the conversation. 409 = they are already on a call. */
 export async function startCall(conversationId: string, socketId: string): Promise<CallView> {
   const res = await apiRequest<DataResponse<CallView>>("/api/media/calls", {
-    method: "POST",
+    method: "POST", // i18n-ignore HTTP method
     body: { conversationId, socketId },
   });
   return res.data;
@@ -36,37 +36,37 @@ export async function startCall(conversationId: string, socketId: string): Promi
 
 export async function acceptCall(id: string, socketId: string): Promise<CallView> {
   const res = await apiRequest<DataResponse<CallView>>(call(id, "accept"), {
-    method: "POST",
+    method: "POST", // i18n-ignore HTTP method
     body: { socketId },
   });
   return res.data;
 }
 
 export async function rejectCall(id: string): Promise<void> {
-  await apiRequest(call(id, "reject"), { method: "POST" });
+  await apiRequest(call(id, "reject"), { method: "POST" }); // i18n-ignore HTTP method
 }
 
 export async function cancelCall(id: string): Promise<void> {
-  await apiRequest(call(id, "cancel"), { method: "POST" });
+  await apiRequest(call(id, "cancel"), { method: "POST" }); // i18n-ignore HTTP method
 }
 
 export async function endCall(id: string): Promise<void> {
-  await apiRequest(call(id, "end"), { method: "POST" });
+  await apiRequest(call(id, "end"), { method: "POST" }); // i18n-ignore HTTP method
 }
 
 export async function heartbeat(id: string): Promise<void> {
-  await apiRequest(call(id, "heartbeat"), { method: "POST" });
+  await apiRequest(call(id, "heartbeat"), { method: "POST" }); // i18n-ignore HTTP method
 }
 
 /** The caller's or callee's live (ringing or accepted) call, if any. */
 export async function getActiveCall(): Promise<CallView | null> {
-  const res = await apiRequest<DataResponse<CallView | null>>("/api/media/calls/active", { method: "GET" });
+  const res = await apiRequest<DataResponse<CallView | null>>("/api/media/calls/active", { method: "GET" }); // i18n-ignore HTTP method
   return res.data ?? null;
 }
 
 export async function getIceServers(): Promise<RTCIceServer[]> {
   const res = await apiRequest<DataResponse<{ iceServers: RTCIceServer[] }>>("/api/media/ice-servers", {
-    method: "GET",
+    method: "GET", // i18n-ignore HTTP method
   });
   return res.data?.iceServers ?? [];
 }

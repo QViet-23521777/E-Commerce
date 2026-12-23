@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-const PLACEHOLDER_IMG = "https://placehold.co/96x96/e2e2e2/6a7a7b?text=IMG";
+const PLACEHOLDER_IMG = "https://placehold.co/96x96/e2e2e2/6a7a7b?text=IMG"; // i18n-ignore image URL
 
 export interface ProductLineItemProps {
   /**

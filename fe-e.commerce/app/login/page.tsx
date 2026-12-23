@@ -3,8 +3,10 @@
 import { Eye, EyeOff, ArrowLeft, ShieldCheck, RotateCw } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import Link from "next/link";
+import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import { apiRequest } from "@/lib/api";
 import { saveTokens } from "@/lib/auth";
 import { mergeCartOnLogin } from "@/lib/cart";
@@ -26,6 +28,8 @@ type TwoFAResponse = {
 };
 
 function LoginForm() {
+  const t = useTranslations("auth.login");
+  const tc = useTranslations("auth.common");
   const searchParams = useSearchParams();
   const redirectTo = safeRedirect(searchParams.get("from"));
 
@@ -41,8 +45,8 @@ function LoginForm() {
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
-    const t = setTimeout(() => setResendCooldown((v) => v - 1), 1000);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setResendCooldown((v) => v - 1), 1000);
+    return () => clearTimeout(timer);
   }, [resendCooldown]);
 
   async function handleCredentials(e: React.FormEvent) {
@@ -51,7 +55,7 @@ function LoginForm() {
     setLoading(true);
     try {
       const res = await apiRequest<LoginResponse>("/api/users/login", {
-        method: "POST",
+        method: "POST", // i18n-ignore HTTP method
         body: { email, password },
       });
       // When the account has email verification turned off, login already
@@ -68,7 +72,7 @@ function LoginForm() {
       setResendCooldown(30);
     } catch (err: unknown) {
       const e = err as { message?: string };
-      setError(translateAuthError(e?.message) ?? "Invalid email or password");
+      setError(e?.message || t("fallbackSignIn"));
     } finally {
       setLoading(false);
     }
@@ -77,14 +81,14 @@ function LoginForm() {
   async function handleVerifyOtp(submittedOtp?: string) {
     const code = submittedOtp ?? otp;
     if (code.length !== 6) {
-      setError("Enter the 6-digit code from your email.");
+      setError(tc("enterSixDigitCode"));
       return;
     }
     setError("");
     setLoading(true);
     try {
       const res = await apiRequest<TwoFAResponse>("/api/users/second-factor-auth", {
-        method: "POST",
+        method: "POST", // i18n-ignore HTTP method
         body: { userId, otp: code },
       });
       saveTokens(res.tokens.accessToken, res.tokens.refreshToken);
@@ -94,7 +98,7 @@ function LoginForm() {
       window.location.assign(redirectTo);
     } catch (err: unknown) {
       const e = err as { message?: string };
-      setError(translateAuthError(e?.message) ?? "Verification failed. Try again.");
+      setError(e?.message || t("fallbackVerify"));
       setOtp("");
     } finally {
       setLoading(false);
@@ -107,14 +111,14 @@ function LoginForm() {
     setLoading(true);
     try {
       await apiRequest("/api/users/login", {
-        method: "POST",
+        method: "POST", // i18n-ignore HTTP method
         body: { email, password },
       });
       setResendCooldown(30);
       setOtp("");
     } catch (err: unknown) {
       const e = err as { message?: string };
-      setError(translateAuthError(e?.message) ?? "Couldn't resend code.");
+      setError(e?.message || t("fallbackResend"));
     } finally {
       setLoading(false);
     }
@@ -131,15 +135,19 @@ function LoginForm() {
       <header className="border-b-2 border-deep-navy bg-surface-container-lowest shrink-0">
         <div className="max-w-[1280px] mx-auto px-6 sm:px-10 h-16 flex items-center justify-between">
           <Link href="/" className="text-xl font-bold tracking-tighter text-deep-navy">
+            {/* i18n-ignore store name */}
             ShopIn
           </Link>
-          <Link
-            href="/"
-            className="flex items-center gap-1.5 text-sm font-medium text-on-surface-variant hover:text-deep-navy transition-colors duration-150"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            Back to shop
-          </Link>
+          <div className="flex items-center gap-5">
+            <LanguageSwitcher />
+            <Link
+              href="/"
+              className="flex items-center gap-1.5 text-sm font-medium text-on-surface-variant hover:text-deep-navy transition-colors duration-150"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              {tc("backToShop")}
+            </Link>
+          </div>
         </div>
       </header>
 
@@ -159,26 +167,26 @@ function LoginForm() {
 
                 <div className="px-8 py-10">
                   <div className="mb-8">
-                    <p className="text-label-caps text-primary mb-2">WELCOME BACK</p>
+                    <p className="text-label-caps text-primary mb-2">{t("welcomeBack")}</p>
                     <h1 className="text-[2rem] font-bold leading-tight tracking-tight text-deep-navy mb-2">
-                      Sign In
+                      {t("title")}
                     </h1>
                     <p className="text-sm text-on-surface-variant">
-                      Access your ShopIn account.
+                      {t("subtitle")}
                     </p>
                   </div>
 
                   <form className="flex flex-col gap-5" onSubmit={handleCredentials}>
                     <div>
                       <label className="block text-xs font-bold uppercase tracking-[0.1em] text-deep-navy mb-2">
-                        Email Address
+                        {tc("emailLabel")}
                       </label>
                       <input
                         type="email"
                         required
                         value={email}
                         onChange={(e) => { setEmail(e.target.value); setError(""); }}
-                        placeholder="your@email.com"
+                        placeholder="your@email.com" // i18n-ignore example email
                         className="block w-full h-12 px-4 border-2 border-deep-navy/30 rounded-xl bg-white text-sm text-on-surface placeholder:text-outline focus:border-primary-container outline-none transition-colors duration-150"
                       />
                     </div>
@@ -186,13 +194,13 @@ function LoginForm() {
                     <div>
                       <div className="flex items-center justify-between mb-2">
                         <label className="block text-xs font-bold uppercase tracking-[0.1em] text-deep-navy">
-                          Password
+                          {tc("passwordLabel")}
                         </label>
                         <Link
                           href="/forgot-password"
                           className="text-xs font-semibold text-primary hover:underline underline-offset-2"
                         >
-                          Forgot password?
+                          {t("forgotPassword")}
                         </Link>
                       </div>
                       <div className="relative">
@@ -208,7 +216,7 @@ function LoginForm() {
                           type="button"
                           onClick={() => setShowPassword((v) => !v)}
                           className="absolute right-3.5 top-1/2 -translate-y-1/2 text-outline hover:text-deep-navy transition-colors duration-150 p-0.5"
-                          aria-label={showPassword ? "Hide password" : "Show password"}
+                          aria-label={showPassword ? tc("hidePassword") : tc("showPassword")}
                         >
                           {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                         </button>
@@ -224,27 +232,27 @@ function LoginForm() {
                       disabled={loading}
                       className="w-full h-12 bg-primary-container text-deep-navy text-sm font-bold rounded-xl border-2 border-transparent hover:border-deep-navy active:scale-[0.97] transition-all duration-150 mt-1 disabled:opacity-60"
                     >
-                      {loading ? "Signing in…" : "Continue"}
+                      {loading ? t("submitting") : t("continue")}
                     </button>
                   </form>
 
                   <p className="text-center text-sm text-on-surface-variant mt-6">
-                    New to ShopIn?{" "}
+                    {t("newTo")}{" "}
                     <Link
                       href="/signup"
                       className="font-bold text-deep-navy hover:text-primary transition-colors duration-150 underline underline-offset-4"
                     >
-                      Create account
+                      {t("createAccount")}
                     </Link>
                   </p>
                 </div>
               </div>
 
               <p className="text-center text-xs text-on-surface-variant mt-5">
-                By signing in you agree to our{" "}
-                <span className="underline cursor-pointer">Terms of Service</span>{" "}
-                and{" "}
-                <span className="underline cursor-pointer">Privacy Policy</span>.
+                {t.rich("agreeTerms", {
+                  terms: (chunks) => <span className="underline cursor-pointer">{chunks}</span>,
+                  privacy: (chunks) => <span className="underline cursor-pointer">{chunks}</span>,
+                })}
               </p>
             </motion.div>
           ) : (
@@ -264,14 +272,15 @@ function LoginForm() {
                     <div className="w-12 h-12 bg-primary-container/20 border-2 border-primary-container rounded-2xl flex items-center justify-center mb-5">
                       <ShieldCheck className="w-5 h-5 text-primary" />
                     </div>
-                    <p className="text-label-caps text-primary mb-2">VERIFICATION</p>
+                    <p className="text-label-caps text-primary mb-2">{t("otpEyebrow")}</p>
                     <h1 className="text-[2rem] font-bold leading-tight tracking-tight text-deep-navy mb-2">
-                      Enter Your Code
+                      {t("otpTitle")}
                     </h1>
                     <p className="text-sm text-on-surface-variant">
-                      We sent a 6-digit code to{" "}
-                      <strong className="text-deep-navy break-all">{email}</strong>. It
-                      expires in 5 minutes.
+                      {t.rich("otpSent", {
+                        email,
+                        b: (chunks) => <strong className="text-deep-navy break-all">{chunks}</strong>,
+                      })}
                     </p>
                   </div>
 
@@ -281,7 +290,7 @@ function LoginForm() {
                   >
                     <div>
                       <label className="block text-xs font-bold uppercase tracking-[0.1em] text-deep-navy mb-3">
-                        Verification Code
+                        {tc("verificationCode")}
                       </label>
                       <OtpInput
                         value={otp}
@@ -301,7 +310,7 @@ function LoginForm() {
                       disabled={loading || otp.length !== 6}
                       className="w-full h-12 bg-primary-container text-deep-navy text-sm font-bold rounded-xl border-2 border-transparent hover:border-deep-navy active:scale-[0.97] transition-all duration-150 mt-1 disabled:opacity-60"
                     >
-                      {loading ? "Verifying…" : "Verify & Sign In"}
+                      {loading ? t("verifying") : t("verifySignIn")}
                     </button>
                   </form>
 
@@ -312,7 +321,7 @@ function LoginForm() {
                       className="flex items-center gap-1.5 text-xs font-semibold text-on-surface-variant hover:text-deep-navy transition-colors duration-150"
                     >
                       <ArrowLeft className="w-3.5 h-3.5" />
-                      Change email
+                      {t("changeEmail")}
                     </button>
                     <button
                       type="button"
@@ -322,15 +331,15 @@ function LoginForm() {
                     >
                       <RotateCw className="w-3.5 h-3.5" />
                       {resendCooldown > 0
-                        ? `Resend in ${resendCooldown}s`
-                        : "Resend code"}
+                        ? t("resendIn", { seconds: resendCooldown })
+                        : t("resendCode")}
                     </button>
                   </div>
                 </div>
               </div>
 
               <p className="text-center text-xs text-on-surface-variant mt-5">
-                Didn&apos;t get the email? Check your spam folder.
+                {t("spamHint")}
               </p>
             </motion.div>
           )}
@@ -338,32 +347,6 @@ function LoginForm() {
       </main>
     </div>
   );
-}
-
-function translateAuthError(msg: string | undefined): string | null {
-  if (!msg) return null;
-  switch (msg) {
-    case "INVALID_CREDENTIALS":
-      return "That email or password isn't right.";
-    case "WRONG_PORTAL":
-      return "Tài khoản nhân sự, hãy đăng nhập ở cổng kho hoặc shipper.";
-    case "OTP_EXPIRED":
-      return "That code has expired. Request a new one.";
-    case "OTP_ATTEMPTS_EXCEEDED":
-      return "Too many wrong codes. Request a new one.";
-    case "ACCOUNT_DISABLED":
-      return "This account has been suspended.";
-    case "INVALID_OTP":
-      return "That code doesn't match. Try again.";
-    case "OTP_REQUIRED":
-      return "Enter the 6-digit code from your email.";
-    case "USER_NOT_FOUND":
-      return "Account not found.";
-    case "EMAIL_NOT_VERIFIED":
-      return "Verify your email before signing in.";
-    default:
-      return msg;
-  }
 }
 
 export default function LoginPage() {

@@ -1,5 +1,8 @@
 import { apiRequest } from "./api";
 
+export { filterFeedback } from "./feedbackTabs";
+export type { FeedbackTab } from "./feedbackTabs";
+
 // ── Categories ───────────────────────────────────────────────────────────────
 
 export interface Category {
@@ -20,7 +23,7 @@ interface ListResponse<T> {
 export async function fetchCategories(): Promise<Category[]> {
   const res = await apiRequest<ListResponse<Category[]>>(
     "/api/support/categories",
-    { method: "GET" },
+    { method: "GET" }, // i18n-ignore HTTP method
   );
   return res.data ?? [];
 }
@@ -33,7 +36,7 @@ export async function createCategory(input: {
 }): Promise<Category> {
   const res = await apiRequest<ListResponse<Category>>(
     "/api/support/categories",
-    { method: "POST", body: input },
+    { method: "POST", body: input }, // i18n-ignore HTTP method
   );
   return res.data;
 }
@@ -44,14 +47,14 @@ export async function updateCategory(
 ): Promise<Category> {
   const res = await apiRequest<ListResponse<Category>>(
     `/api/support/categories/${encodeURIComponent(id)}`,
-    { method: "PATCH", body: patch },
+    { method: "PATCH", body: patch }, // i18n-ignore HTTP method
   );
   return res.data;
 }
 
 export async function deleteCategory(id: string): Promise<void> {
   await apiRequest(`/api/support/categories/${encodeURIComponent(id)}`, {
-    method: "DELETE",
+    method: "DELETE", // i18n-ignore HTTP method
   });
 }
 
@@ -82,7 +85,7 @@ export async function submitFeedback(input: {
   email?: string;
 }): Promise<Feedback> {
   const res = await apiRequest<ListResponse<Feedback>>("/api/support/feedback", {
-    method: "POST",
+    method: "POST", // i18n-ignore HTTP method
     body: input,
   });
   return res.data;
@@ -95,7 +98,7 @@ export async function fetchFeedback(
   const qs = status ? `?status=${status}` : "";
   const res = await apiRequest<ListResponse<Feedback[]>>(
     `/api/support/feedback${qs}`,
-    { method: "GET" },
+    { method: "GET" }, // i18n-ignore HTTP method
   );
   return res.data ?? [];
 }
@@ -107,7 +110,7 @@ export async function updateFeedback(
 ): Promise<Feedback> {
   const res = await apiRequest<ListResponse<Feedback>>(
     `/api/support/feedback/${encodeURIComponent(id)}`,
-    { method: "PATCH", body: patch },
+    { method: "PATCH", body: patch }, // i18n-ignore HTTP method
   );
   return res.data;
 }
@@ -124,7 +127,7 @@ export interface SellerBank {
 export async function fetchSellerBank(): Promise<SellerBank> {
   const res = await apiRequest<ListResponse<SellerBank>>(
     "/api/support/seller/bank",
-    { method: "GET" },
+    { method: "GET" }, // i18n-ignore HTTP method
   );
   return res.data;
 }
@@ -135,7 +138,7 @@ export async function saveSellerBank(input: {
 }): Promise<SellerBank> {
   const res = await apiRequest<ListResponse<SellerBank>>(
     "/api/support/seller/bank",
-    { method: "PUT", body: input },
+    { method: "PUT", body: input }, // i18n-ignore HTTP method
   );
   return res.data;
 }

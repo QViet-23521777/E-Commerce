@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Server, Socket } from "socket.io";
 import type { LiveChatMessage, LiveDeps } from "../live/deps";
 import { censor } from "./banned";
+import { localizedError } from "../i18n/catalog";
 
 export const CHAT_MAX_LEN = 200;
 export const CHAT_FLUSH_MS = 2_000;
@@ -58,7 +59,7 @@ export function createLiveChat(io: Server, deps: LiveDeps, opts: LiveChatOptions
         const id = p?.sessionId;
         if (typeof id !== "string" || !SAFE_ID.test(id) || typeof p?.text !== "string") return;
         const userId = socket.data.userId as string | undefined;
-        if (!userId) return void socket.emit("live:error", { message: "Đăng nhập để chat" });
+        if (!userId) return void socket.emit("live:error", localizedError(socket, "Đăng nhập để chat"));
         if (socket.data.liveId !== id || !socket.rooms.has(opts.room(id))) return;
         // NFC first so decomposed input matches the banned list; cut after censoring ("dm" -> "***" grows the text).
         // The raw input is bounded first (4x leaves room for NFD and shrinking replacements) so a huge payload
@@ -70,9 +71,9 @@ export function createLiveChat(io: Server, deps: LiveDeps, opts: LiveChatOptions
         try {
           allowed = await deps.chatRateLimit.allow(userId);
         } catch {
-          return void socket.emit("live:error", { message: "Dịch vụ tạm thời không khả dụng" });
+          return void socket.emit("live:error", localizedError(socket, "Dịch vụ tạm thời không khả dụng"));
         }
-        if (!allowed) return void socket.emit("live:error", { message: "Bạn gửi quá nhanh, chờ chút nhé" });
+        if (!allowed) return void socket.emit("live:error", localizedError(socket, "Bạn gửi quá nhanh, chờ chút nhé"));
         if (socket.data.liveId !== id || !socket.rooms.has(opts.room(id))) return; // left while the limiter was answering
         const message: LiveChatMessage = {
           id: randomUUID(),

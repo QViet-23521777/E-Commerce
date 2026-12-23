@@ -28,7 +28,7 @@ const askActivity = async (path: string): Promise<any> => {
     headers: { "x-internal-secret": process.env.INTERNAL_SECRET ?? "" },
     signal: AbortSignal.timeout(ACTIVITY_TIMEOUT_MS),
   });
-  if (!res.ok) throw new Error(`activity-service answered ${res.status}`);
+  if (!res.ok) throw new Error(`activity-service answered ${res.status}`); // i18n-ignore logged only
   return res.json();
 };
 

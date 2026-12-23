@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
 import { motion, AnimatePresence } from "motion/react";
 import { Search, Send, MessageCircle, ArrowLeft, Loader2 } from "lucide-react";
 import { isLoggedIn } from "@/lib/auth";
@@ -13,18 +14,29 @@ import {
   sendMessage,
   markRead,
   chatInitials,
-  chatTimeLabel,
+  chatTimeLabelFor,
   mergeMessages,
 } from "@/lib/chat";
 import { CallButton } from "@/components/call/CallButton";
 import { CallMessage } from "@/components/call/CallMessage";
 import { useCallControls } from "@/components/call/CallProvider";
 import { useSocketConnected, useSocketEvent } from "@/lib/socket";
+import { useFormat } from "@/lib/useFormat";
+import { useCallPreview } from "@/lib/useCallPreview";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
 export default function ShopMessagesPage() {
   const router = useRouter();
+  const t = useTranslations("shop.messages");
+  const tRoot = useTranslations(); // chat.* and the key chatTimeLabelFor returns
+  const previewText = useCallPreview();
+  const { time, date } = useFormat();
+  // chatTimeLabelFor validates the date before calling the formatters.
+  const timeLabel = (iso: string) => {
+    const label = chatTimeLabelFor(iso, { time, date });
+    return "key" in label ? tRoot(label.key) : label.text;
+  };
   const [ready, setReady] = useState(false);
   const [conversations, setConversations] = useState<ChatConversation[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -145,9 +157,9 @@ export default function ShopMessagesPage() {
       <div className="mb-6">
         <div className="flex items-center gap-2 mb-1">
           <div className="h-px w-5 bg-primary-container" />
-          <p className="text-label-caps text-primary">Inbox</p>
+          <p className="text-label-caps text-primary">{t("eyebrow")}</p>
         </div>
-        <h1 className="text-2xl font-bold text-deep-navy tracking-tight">Messages</h1>
+        <h1 className="text-2xl font-bold text-deep-navy tracking-tight">{t("title")}</h1>
       </div>
 
       {/* Two-pane shell */}
@@ -163,7 +175,7 @@ export default function ShopMessagesPage() {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-on-surface-variant pointer-events-none" />
               <input
                 type="text"
-                placeholder="Search customers…"
+                placeholder={t("searchCustomers")}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="w-full border border-outline-variant rounded-lg pl-8 pr-3 py-2 text-sm bg-transparent text-on-surface placeholder:text-on-surface-variant outline-none focus:border-deep-navy transition-colors"
@@ -174,7 +186,7 @@ export default function ShopMessagesPage() {
             {filtered.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full text-center px-6 gap-2 py-16">
                 <MessageCircle className="w-8 h-8 text-outline-variant" />
-                <p className="text-sm text-on-surface-variant">No customer messages yet.</p>
+                <p className="text-sm text-on-surface-variant">{t("empty")}</p>
               </div>
             ) : (
               filtered.map((conv) => {
@@ -194,12 +206,12 @@ export default function ShopMessagesPage() {
                       <div className="flex items-center justify-between">
                         <p className="font-semibold text-sm text-on-surface truncate">{conv.otherName}</p>
                         <span className="text-[10px] text-on-surface-variant shrink-0 ml-1">
-                          {chatTimeLabel(conv.lastMessageAt)}
+                          {timeLabel(conv.lastMessageAt)}
                         </span>
                       </div>
                       <p className="text-xs text-on-surface-variant truncate mt-0.5">
-                        {conv.lastSenderRole === "shop" ? "You: " : ""}
-                        {conv.lastMessage || "Start the conversation…"}
+                        {conv.lastSenderRole === "shop" ? tRoot("chat.youPrefix") : ""}
+                        {conv.lastMessage ? previewText(conv.lastMessage) : tRoot("chat.startConversation")}
                       </p>
                     </div>
                     {conv.unread > 0 && (
@@ -221,9 +233,9 @@ export default function ShopMessagesPage() {
               <div className="w-14 h-14 rounded-full bg-surface-container border-2 border-deep-navy flex items-center justify-center">
                 <MessageCircle className="w-6 h-6 text-deep-navy" />
               </div>
-              <p className="text-sm font-bold text-deep-navy">Select a conversation</p>
+              <p className="text-sm font-bold text-deep-navy">{tRoot("chat.selectConversation")}</p>
               <p className="text-xs text-on-surface-variant max-w-xs leading-relaxed">
-                Pick a customer on the left to read and reply to their messages.
+                {t("pickHint")}
               </p>
             </div>
           ) : (
@@ -250,7 +262,7 @@ export default function ShopMessagesPage() {
                     <Loader2 className="w-5 h-5 text-primary animate-spin" />
                   </div>
                 ) : messages.length === 0 ? (
-                  <p className="text-center text-xs text-on-surface-variant py-10">No messages yet.</p>
+                  <p className="text-center text-xs text-on-surface-variant py-10">{tRoot("chat.noMessages")}</p>
                 ) : (
                   <AnimatePresence initial={false}>
                     {messages.map((msg) => {
@@ -291,7 +303,7 @@ export default function ShopMessagesPage() {
                             >
                               {msg.text}
                             </div>
-                            <span className="text-[10px] text-on-surface-variant px-1">{chatTimeLabel(msg.createdAt)}</span>
+                            <span className="text-[10px] text-on-surface-variant px-1">{timeLabel(msg.createdAt)}</span>
                           </div>
                         </motion.div>
                       );
@@ -308,7 +320,7 @@ export default function ShopMessagesPage() {
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && handleSend()}
-                  placeholder="Type your reply…"
+                  placeholder={t("replyPlaceholder")}
                   className="flex-1 border border-outline-variant rounded-lg px-3.5 py-2.5 text-sm bg-transparent text-on-surface placeholder:text-on-surface-variant outline-none focus:border-deep-navy transition-colors"
                 />
                 <button
@@ -317,7 +329,7 @@ export default function ShopMessagesPage() {
                   className="h-10 px-4 bg-primary-container text-deep-navy rounded-lg flex items-center gap-1.5 text-sm font-bold disabled:opacity-40 transition-opacity shrink-0 active:scale-[0.97]"
                 >
                   <Send className="w-4 h-4" />
-                  Send
+                  {t("send")}
                 </button>
               </div>
             </>

@@ -37,6 +37,23 @@ type MomoIpnPayload = {
   transId: number;
 };
 
+/** Catalog key payment.failedGeneric; the gateway translates it. */
+export const PAYMENT_FAILED_MESSAGE = "Payment failed, please try again";
+
+/** The buyer-facing error; `originalMessage` keeps MoMo's own text for the DB record. */
+export class PaymentGatewayError extends Error {
+  constructor(readonly originalMessage: string) {
+    super(PAYMENT_FAILED_MESSAGE);
+  }
+}
+
+// Node's fetch reports every network failure as "fetch failed"; the useful part is cause.code.
+const describeFailure = (error: unknown): string => {
+  if (!(error instanceof Error)) return String(error);
+  const code = (error as { cause?: { code?: unknown } }).cause?.code;
+  return typeof code === "string" ? `${error.message} (${code})` : error.message;
+};
+
 const readRequiredEnv = (key: string): string => {
   const value = process.env[key];
   if (!value) {
@@ -96,24 +113,32 @@ export const createMomoPayment = async (
     ...(storeId ? { storeId } : {}),
   };
 
-  const response = await fetch(`${endpoint}${createPath}`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(requestBody),
-  });
+  // MoMo's own wording is not ours to translate: log it, tell the buyer a known sentence.
+  try {
+    const response = await fetch(`${endpoint}${createPath}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(requestBody),
+    });
 
-  const data = (await response.json()) as MomoCreateResponse;
+    const data = (await response.json()) as MomoCreateResponse;
 
-  if (!response.ok) {
-    throw new Error(
-      (typeof data.message === "string" && data.message) ||
-        `MoMo create request failed with status ${response.status}`,
+    if (!response.ok) {
+      throw new Error(
+        (typeof data.message === "string" && data.message) || // i18n-ignore replaced by payment.failedGeneric
+          `MoMo create request failed with status ${response.status}`, // i18n-ignore replaced by payment.failedGeneric
+      );
+    }
+
+    return data;
+  } catch (error) {
+    console.error("[createMomoPayment] MoMo request failed", error);
+    throw new PaymentGatewayError(
+      describeFailure(error),
     );
   }
-
-  return data;
 };
 
 export const verifyMomoIpnSignature = (payload: MomoIpnPayload): boolean => {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
 import { motion, AnimatePresence } from "motion/react";
 import {
   Plus,
@@ -23,11 +24,12 @@ import {
   type Promotion,
   type VoucherInput,
 } from "@/lib/promotions";
+import { useFormat } from "@/lib/useFormat";
+import { computeVoucherStatus, OPEN_ENDED, type VoucherStatus } from "@/lib/voucherStatus";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
 type VoucherType = "percent" | "fixed";
-type VoucherStatus = "active" | "scheduled" | "expired";
 
 interface Voucher {
   id: string;
@@ -42,22 +44,6 @@ interface Voucher {
   usedCount: number;
   status: VoucherStatus;
   liveSessionId: string | null;
-}
-
-// A voucher with no explicit end date is stored with this far-future date
-// (the promotion service requires endDate). We render it as "∞".
-const OPEN_ENDED = "2099-12-31";
-
-function computeStatus(
-  active: boolean,
-  validFrom: string,
-  validUntil: string,
-): VoucherStatus {
-  const now = new Date().toISOString().slice(0, 10);
-  if (!active) return "expired";
-  if (validUntil && validUntil !== OPEN_ENDED && validUntil < now) return "expired";
-  if (validFrom > now) return "scheduled";
-  return "active";
 }
 
 // Backend promotion → the UI's Voucher shape.
@@ -76,7 +62,7 @@ function toVoucher(p: Promotion): Voucher {
     validUntil,
     usageLimit: p.usageLimit ?? null,
     usedCount: p.usedCount ?? 0,
-    status: computeStatus(p.active, validFrom, rawUntil),
+    status: computeVoucherStatus(p.active, validFrom, rawUntil),
     liveSessionId: p.liveSessionId ?? null,
   };
 }
@@ -106,12 +92,13 @@ function toVoucherInput(d: DrawerVoucher): VoucherInput {
   };
 }
 
-type TabId = "active" | "scheduled" | "expired";
-const TABS: { id: TabId; label: string }[] = [
-  { id: "active", label: "Active" },
-  { id: "scheduled", label: "Scheduled" },
-  { id: "expired", label: "Expired" },
-];
+type TabId = VoucherStatus;
+const TAB_IDS: TabId[] = ["active", "scheduled", "expired"];
+
+// Form problems are stored as a code and translated at render; a message
+// from the server is shown as received.
+type FormError = { code: "codeAndValueRequired" | "startRequired" | "codeInUse" | "saveFailed" } | { message: string };
+type LoadError = { code: "loadFailed" } | { message: string };
 
 interface DrawerVoucher {
   id?: string;
@@ -137,19 +124,22 @@ const EMPTY_DRAWER: DrawerVoucher = {
 };
 
 function generateCode() {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // i18n-ignore voucher code alphabet
   return Array.from({ length: 8 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
 }
 
 export default function VouchersPage() {
+  const t = useTranslations("shop.vouchers");
+  const tCommon = useTranslations("common");
+  const f = useFormat();
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<LoadError | null>(null);
   const [activeTab, setActiveTab] = useState<TabId>("active");
   const [showDrawer, setShowDrawer] = useState(false);
   const [drawerVoucher, setDrawerVoucher] = useState<DrawerVoucher>(EMPTY_DRAWER);
   const [drawerSaved, setDrawerSaved] = useState(false);
-  const [drawerError, setDrawerError] = useState<string | null>(null);
+  const [drawerError, setDrawerError] = useState<FormError | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -162,7 +152,7 @@ export default function VouchersPage() {
       setVouchers(promos.map(toVoucher));
     } catch (err) {
       const e = err as { message?: string };
-      setLoadError(e?.message ?? "Couldn't load vouchers.");
+      setLoadError(e?.message ? { message: e.message } : { code: "loadFailed" });
     } finally {
       setLoading(false);
     }
@@ -204,11 +194,11 @@ export default function VouchersPage() {
 
   async function handleSave() {
     if (!drawerVoucher.code || !drawerVoucher.value) {
-      setDrawerError("Code and value are required.");
+      setDrawerError({ code: "codeAndValueRequired" });
       return;
     }
     if (!drawerVoucher.validFrom) {
-      setDrawerError("A start date is required.");
+      setDrawerError({ code: "startRequired" });
       return;
     }
     setDrawerError(null);
@@ -225,10 +215,13 @@ export default function VouchersPage() {
       setTimeout(() => setShowDrawer(false), 700);
     } catch (err) {
       const e = err as { status?: number; message?: string; errors?: string[] };
+      const serverMessage = e?.errors?.[0] ?? e?.message;
       setDrawerError(
         e?.status === 409
-          ? "That code is already in use."
-          : e?.errors?.[0] ?? e?.message ?? "Couldn't save the voucher.",
+          ? { code: "codeInUse" }
+          : serverMessage
+          ? { message: serverMessage }
+          : { code: "saveFailed" },
       );
     } finally {
       setSaving(false);
@@ -251,6 +244,12 @@ export default function VouchersPage() {
 
   const filtered = vouchers.filter((v) => v.status === activeTab);
 
+  const errorText = (e: FormError | LoadError) =>
+    "message" in e ? e.message : t(`errors.${e.code}`);
+
+  // Dates arrive as "YYYY-MM-DD"; anything unparseable is shown as it came.
+  const showDate = (d: string) => (d && !Number.isNaN(new Date(d).getTime()) ? f.date(d) : d);
+
   const tabCounts = (id: TabId) => vouchers.filter((v) => v.status === id).length;
 
   return (
@@ -261,10 +260,10 @@ export default function VouchersPage() {
           <div>
             <div className="flex items-center gap-2 mb-1">
               <div className="h-px w-5 bg-primary-container" />
-              <p className="text-label-caps text-primary">Promotions</p>
+              <p className="text-label-caps text-primary">{t("eyebrow")}</p>
             </div>
             <h1 className="text-2xl font-bold text-deep-navy tracking-tight">
-              Voucher Management
+              {t("title")}
             </h1>
           </div>
           <button
@@ -272,26 +271,26 @@ export default function VouchersPage() {
             className="flex items-center gap-2 h-10 px-5 bg-primary-container text-deep-navy text-sm font-bold rounded-xl border-2 border-transparent hover:border-deep-navy active:scale-[0.97] transition-all"
           >
             <Plus className="w-4 h-4" />
-            Create Voucher
+            {t("create")}
           </button>
         </div>
 
         {/* Tab bar */}
         <div className="flex bg-white border-2 border-deep-navy rounded-xl overflow-hidden mb-5">
-          {TABS.map((tab) => {
-            const count = tabCounts(tab.id);
-            const active = activeTab === tab.id;
+          {TAB_IDS.map((tab) => {
+            const count = tabCounts(tab);
+            const active = activeTab === tab;
             return (
               <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id)}
+                key={tab}
+                onClick={() => setActiveTab(tab)}
                 className={`flex-1 flex items-center justify-center gap-2 py-2.5 text-xs font-bold transition-all duration-150 ${
                   active
                     ? "bg-deep-navy text-white"
                     : "text-on-surface-variant hover:text-deep-navy hover:bg-surface-container-low"
                 }`}
               >
-                {tab.label}
+                {t(`status.${tab}`)}
                 {count > 0 && (
                   <span
                     className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold ${
@@ -310,29 +309,25 @@ export default function VouchersPage() {
         {loading ? (
           <div className="bg-white border-2 border-deep-navy rounded-xl py-16 flex flex-col items-center text-center">
             <Ticket className="w-10 h-10 text-outline mb-3 animate-pulse" />
-            <p className="text-sm text-on-surface-variant">Loading vouchers…</p>
+            <p className="text-sm text-on-surface-variant">{t("loading")}</p>
           </div>
         ) : loadError ? (
           <div className="bg-white border-2 border-error/40 rounded-xl py-16 flex flex-col items-center text-center">
             <Ticket className="w-10 h-10 text-error/60 mb-3" />
-            <p className="font-semibold text-error">{loadError}</p>
+            <p className="font-semibold text-error">{errorText(loadError)}</p>
             <button
               onClick={() => { setLoading(true); loadVouchers(); }}
               className="mt-3 text-sm font-semibold text-primary hover:underline"
             >
-              Try again
+              {tCommon("retry")}
             </button>
           </div>
         ) : filtered.length === 0 ? (
           <div className="bg-white border-2 border-deep-navy rounded-xl py-16 flex flex-col items-center text-center">
             <Ticket className="w-10 h-10 text-outline mb-3" />
-            <p className="font-semibold text-on-surface">No {activeTab} vouchers</p>
+            <p className="font-semibold text-on-surface">{t(`empty.${activeTab}.title`)}</p>
             <p className="text-sm text-on-surface-variant mt-1">
-              {activeTab === "active"
-                ? "Create a voucher to start running promotions"
-                : activeTab === "scheduled"
-                ? "Schedule a voucher to run a future promotion"
-                : "Expired vouchers will appear here"}
+              {t(`empty.${activeTab}.hint`)}
             </p>
           </div>
         ) : (
@@ -378,20 +373,20 @@ export default function VouchersPage() {
                             </div>
                             {voucher.liveSessionId && (
                               <span className="absolute -top-2 -right-2 rounded-full bg-red-600 px-2 py-0.5 text-[10px] font-bold text-white">
-                                Live
+                                {t("live")}
                               </span>
                             )}
                           </div>
                           <div>
                             <p className="text-xl font-bold text-deep-navy tracking-tight">
                               {voucher.type === "percent"
-                                ? `${voucher.value}% OFF`
-                                : `$${voucher.value} OFF`}
+                                ? t("percentOff", { value: f.number(voucher.value) })
+                                : t("fixedOff", { amount: f.price(voucher.value) })}
                             </p>
                             <p className="text-xs text-on-surface-variant">
                               {voucher.minOrder > 0
-                                ? `Min. order $${voucher.minOrder}`
-                                : "No minimum"}
+                                ? t("minOrder", { amount: f.price(voucher.minOrder) })
+                                : t("noMinimum")}
                             </p>
                           </div>
                         </div>
@@ -411,7 +406,7 @@ export default function VouchersPage() {
                                   exit={{ opacity: 0 }}
                                   className="flex items-center gap-1 text-primary"
                                 >
-                                  <Check className="w-3 h-3" /> Copied
+                                  <Check className="w-3 h-3" /> {t("copied")}
                                 </motion.span>
                               ) : (
                                 <motion.span
@@ -421,7 +416,7 @@ export default function VouchersPage() {
                                   exit={{ opacity: 0 }}
                                   className="flex items-center gap-1"
                                 >
-                                  <Copy className="w-3 h-3" /> Copy
+                                  <Copy className="w-3 h-3" /> {t("copy")}
                                 </motion.span>
                               )}
                             </AnimatePresence>
@@ -430,6 +425,8 @@ export default function VouchersPage() {
                           {voucher.status !== "expired" && (
                             <button
                               onClick={() => openEdit(voucher)}
+                              aria-label={t("edit")}
+                              title={t("edit")}
                               className="p-1.5 rounded-lg text-on-surface-variant hover:text-deep-navy hover:bg-surface-container transition-colors"
                             >
                               <Edit2 className="w-3.5 h-3.5" />
@@ -437,6 +434,8 @@ export default function VouchersPage() {
                           )}
                           <button
                             onClick={() => setDeleteId(voucher.id)}
+                            aria-label={t("delete")}
+                            title={t("delete")}
                             className="p-1.5 rounded-lg text-on-surface-variant hover:text-red-600 hover:bg-red-50 transition-colors"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -452,19 +451,23 @@ export default function VouchersPage() {
                         <span className="flex items-center gap-1.5">
                           <ShoppingBag className="w-3.5 h-3.5 text-outline" />
                           {voucher.appliesTo === "all"
-                            ? "All products"
+                            ? t("allProducts")
                             : Array.isArray(voucher.appliesTo)
                             ? (voucher.appliesTo as string[]).join(", ")
                             : voucher.appliesTo}
                         </span>
                         <span className="flex items-center gap-1.5">
                           <Calendar className="w-3.5 h-3.5 text-outline" />
-                          {voucher.validFrom} – {voucher.validUntil || "∞"}
+                          {showDate(voucher.validFrom)} – {voucher.validUntil ? showDate(voucher.validUntil) : "∞"}
                         </span>
                         <span className="flex items-center gap-1.5">
                           <Tag className="w-3.5 h-3.5 text-outline" />
-                          {voucher.usedCount} used
-                          {voucher.usageLimit ? ` / ${voucher.usageLimit}` : " (unlimited)"}
+                          {voucher.usageLimit
+                            ? t("usedOfLimit", {
+                                used: f.number(voucher.usedCount),
+                                limit: f.number(voucher.usageLimit),
+                              })
+                            : t("usedUnlimited", { used: f.number(voucher.usedCount) })}
                         </span>
                       </div>
 
@@ -486,7 +489,7 @@ export default function VouchersPage() {
                             />
                           </div>
                           <p className="text-[10px] text-on-surface-variant mt-1">
-                            {usagePct}% of usage limit reached
+                            {t("usageReached", { percent: f.number(usagePct) })}
                           </p>
                         </div>
                       )}
@@ -520,23 +523,23 @@ export default function VouchersPage() {
               <div className="w-10 h-10 bg-red-50 border border-red-200 rounded-xl flex items-center justify-center mb-4">
                 <Trash2 className="w-5 h-5 text-red-600" />
               </div>
-              <h3 className="font-bold text-deep-navy mb-1">Delete Voucher?</h3>
+              <h3 className="font-bold text-deep-navy mb-1">{t("deleteTitle")}</h3>
               <p className="text-sm text-on-surface-variant mb-5">
-                This voucher will no longer be redeemable. This action cannot be undone.
+                {t("deleteBody")}
               </p>
               <div className="flex gap-3">
                 <button
                   onClick={() => setDeleteId(null)}
                   className="flex-1 h-10 border-2 border-deep-navy/20 rounded-xl text-sm font-semibold text-on-surface-variant hover:border-deep-navy transition-colors"
                 >
-                  Cancel
+                  {tCommon("cancel")}
                 </button>
                 <button
                   onClick={handleDelete}
                   disabled={deleting}
                   className="flex-1 h-10 bg-red-600 text-white text-sm font-bold rounded-xl hover:bg-red-700 active:scale-[0.97] transition-all disabled:opacity-60"
                 >
-                  {deleting ? "Deleting…" : "Delete"}
+                  {deleting ? t("deleting") : t("deleteConfirm")}
                 </button>
               </div>
             </motion.div>
@@ -565,14 +568,15 @@ export default function VouchersPage() {
               <div className="flex items-center justify-between px-6 py-5 border-b-2 border-deep-navy shrink-0">
                 <div>
                   <p className="text-label-caps text-primary mb-0.5">
-                    {drawerVoucher.id ? "Edit" : "Create"}
+                    {drawerVoucher.id ? t("drawer.editEyebrow") : t("drawer.createEyebrow")}
                   </p>
                   <h2 className="font-bold text-deep-navy">
-                    {drawerVoucher.id ? "Edit Voucher" : "New Voucher"}
+                    {drawerVoucher.id ? t("drawer.editTitle") : t("drawer.newTitle")}
                   </h2>
                 </div>
                 <button
                   onClick={() => setShowDrawer(false)}
+                  aria-label={tCommon("close")}
                   className="p-2 rounded-lg text-on-surface-variant hover:text-deep-navy hover:bg-surface-container transition-colors"
                 >
                   <X className="w-5 h-5" />
@@ -583,7 +587,7 @@ export default function VouchersPage() {
                 {/* Code */}
                 <div>
                   <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-on-surface-variant mb-2">
-                    Voucher Code *
+                    {t("drawer.code")}
                   </label>
                   <div className="flex gap-2">
                     <input
@@ -595,7 +599,7 @@ export default function VouchersPage() {
                           code: e.target.value.toUpperCase(),
                         }))
                       }
-                      placeholder="e.g. SAVE20"
+                      placeholder={t("drawer.codePlaceholder")}
                       maxLength={20}
                       className="flex-1 h-11 px-4 border-2 border-deep-navy/20 rounded-xl bg-white text-sm text-on-surface font-mono placeholder:text-outline focus:border-primary-container outline-none transition-colors uppercase"
                     />
@@ -607,7 +611,7 @@ export default function VouchersPage() {
                       className="shrink-0 flex items-center gap-1.5 px-3 h-11 border-2 border-deep-navy/20 rounded-xl text-xs font-semibold text-on-surface-variant hover:border-deep-navy transition-colors"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
-                      Auto
+                      {t("drawer.auto")}
                     </button>
                   </div>
                 </div>
@@ -616,7 +620,7 @@ export default function VouchersPage() {
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-on-surface-variant mb-2">
-                      Discount Type
+                      {t("drawer.type")}
                     </label>
                     <select
                       value={drawerVoucher.type}
@@ -628,17 +632,17 @@ export default function VouchersPage() {
                       }
                       className="block w-full h-11 px-4 border-2 border-deep-navy/20 rounded-xl bg-white text-sm text-on-surface focus:border-primary-container outline-none appearance-none"
                     >
-                      <option value="percent">Percentage (%)</option>
-                      <option value="fixed">Fixed Amount ($)</option>
+                      <option value="percent">{t("drawer.percent")}</option>
+                      <option value="fixed">{t("drawer.fixed")}</option>
                     </select>
                   </div>
                   <div>
                     <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-on-surface-variant mb-2">
-                      Value *
+                      {t("drawer.value")}
                     </label>
                     <div className="relative">
                       <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-outline text-sm font-bold">
-                        {drawerVoucher.type === "percent" ? "%" : "$"}
+                        {drawerVoucher.type === "percent" ? "%" : "₫"}
                       </span>
                       <input
                         type="number"
@@ -658,9 +662,9 @@ export default function VouchersPage() {
                 {/* Min order */}
                 <div>
                   <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-on-surface-variant mb-2">
-                    Minimum Order Amount ($)
+                    {t("drawer.minOrder")}
                     <span className="ml-2 font-normal text-outline normal-case tracking-normal">
-                      0 = no minimum
+                      {t("drawer.minOrderHint")}
                     </span>
                   </label>
                   <input
@@ -677,7 +681,7 @@ export default function VouchersPage() {
                 {/* Applies to */}
                 <div>
                   <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-on-surface-variant mb-2">
-                    Applies To
+                    {t("drawer.appliesTo")}
                   </label>
                   <input
                     type="text"
@@ -685,11 +689,11 @@ export default function VouchersPage() {
                     onChange={(e) =>
                       setDrawerVoucher((p) => ({ ...p, appliesTo: e.target.value }))
                     }
-                    placeholder="all · or product names separated by commas"
+                    placeholder={t("drawer.appliesToPlaceholder")}
                     className="block w-full h-11 px-4 border-2 border-deep-navy/20 rounded-xl bg-white text-sm text-on-surface placeholder:text-outline focus:border-primary-container outline-none transition-colors"
                   />
                   <p className="text-[10px] text-on-surface-variant mt-1.5">
-                    Type "all" for all products, or list product names separated by commas.
+                    {t("drawer.appliesToHint")}
                   </p>
                 </div>
 
@@ -697,7 +701,7 @@ export default function VouchersPage() {
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-on-surface-variant mb-2">
-                      Valid From
+                      {t("drawer.validFrom")}
                     </label>
                     <input
                       type="date"
@@ -710,9 +714,9 @@ export default function VouchersPage() {
                   </div>
                   <div>
                     <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-on-surface-variant mb-2">
-                      Valid Until
+                      {t("drawer.validUntil")}
                       <span className="ml-2 font-normal text-outline normal-case tracking-normal">
-                        optional
+                        {t("drawer.optional")}
                       </span>
                     </label>
                     <input
@@ -729,9 +733,9 @@ export default function VouchersPage() {
                 {/* Usage limit */}
                 <div>
                   <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-on-surface-variant mb-2">
-                    Usage Limit
+                    {t("drawer.usageLimit")}
                     <span className="ml-2 font-normal text-outline normal-case tracking-normal">
-                      leave blank for unlimited
+                      {t("drawer.usageLimitHint")}
                     </span>
                   </label>
                   <input
@@ -741,7 +745,7 @@ export default function VouchersPage() {
                     onChange={(e) =>
                       setDrawerVoucher((p) => ({ ...p, usageLimit: e.target.value }))
                     }
-                    placeholder="∞ Unlimited"
+                    placeholder={t("drawer.usageLimitPlaceholder")}
                     className="block w-full h-11 px-4 border-2 border-deep-navy/20 rounded-xl bg-white text-sm text-on-surface placeholder:text-outline focus:border-primary-container outline-none transition-colors"
                   />
                 </div>
@@ -750,14 +754,14 @@ export default function VouchersPage() {
               {/* Footer */}
               <div className="border-t-2 border-deep-navy px-6 py-4 shrink-0 bg-white">
                 {drawerError && (
-                  <p className="text-xs font-medium text-error mb-3">{drawerError}</p>
+                  <p className="text-xs font-medium text-error mb-3">{errorText(drawerError)}</p>
                 )}
                 <div className="flex gap-3">
                   <button
                     onClick={() => setShowDrawer(false)}
                     className="flex-1 h-11 border-2 border-deep-navy/20 rounded-xl text-sm font-semibold text-on-surface-variant hover:border-deep-navy transition-colors"
                   >
-                    Cancel
+                    {tCommon("cancel")}
                   </button>
                   <motion.button
                     onClick={handleSave}
@@ -780,7 +784,7 @@ export default function VouchersPage() {
                           className="flex items-center justify-center gap-2 text-primary-container"
                         >
                           <Check className="w-4 h-4" />
-                          {drawerVoucher.id ? "Saved!" : "Created!"}
+                          {drawerVoucher.id ? t("drawer.saved") : t("drawer.created")}
                         </motion.span>
                       ) : (
                         <motion.span
@@ -791,10 +795,10 @@ export default function VouchersPage() {
                           className="text-deep-navy"
                         >
                           {saving
-                            ? "Saving…"
+                            ? tCommon("saving")
                             : drawerVoucher.id
-                            ? "Save Changes"
-                            : "Create Voucher"}
+                            ? t("drawer.saveChanges")
+                            : t("create")}
                         </motion.span>
                       )}
                     </AnimatePresence>

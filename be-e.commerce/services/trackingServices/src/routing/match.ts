@@ -88,6 +88,6 @@ export const matchHub = (
     if (closest) return closest;
   }
   const fallback = routable.find((h) => h.code === fallbackCode);
-  if (!fallback) throw new Error(`Fallback hub ${fallbackCode} not found`);
+  if (!fallback) throw new Error(`Fallback hub ${fallbackCode} not found`); // i18n-ignore config error, logged only
   return fallback;
 };

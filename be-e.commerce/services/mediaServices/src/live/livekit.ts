@@ -102,7 +102,7 @@ export async function closeRoom(sessionId: string): Promise<void> {
     await Promise.race([
       client.deleteRoom(roomName(sessionId)),
       new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`timed out after ${deleteRoomTimeoutMs} ms`)), deleteRoomTimeoutMs);
+        timer = setTimeout(() => reject(new Error(`timed out after ${deleteRoomTimeoutMs} ms`)), deleteRoomTimeoutMs); // i18n-ignore logged only
       }),
     ]);
   } catch (e) {

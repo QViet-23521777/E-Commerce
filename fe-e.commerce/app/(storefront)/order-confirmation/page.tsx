@@ -13,8 +13,9 @@ import {
   Smartphone,
 } from "lucide-react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
-import { formatVND } from "@/lib/products";
+import { useFormat } from "@/lib/useFormat";
 import { getOrderSnapshot, fetchOrderSnapshot, type OrderSnapshot } from "@/lib/cart";
 import {
   getPaymentStatus,
@@ -28,32 +29,17 @@ const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
 const STATUS_META: Record<
   PaymentStatus,
-  { label: string; tone: string; icon: typeof CheckCircle2; ring: string; heading: string }
+  { tone: string; icon: typeof CheckCircle2; ring: string }
 > = {
-  paid: {
-    label: "Payment Confirmed",
-    tone: "text-primary",
-    icon: CheckCircle2,
-    ring: "border-primary-container",
-    heading: "Thank you!",
-  },
-  pending: {
-    label: "Awaiting Payment",
-    tone: "text-on-surface-variant",
-    icon: Clock,
-    ring: "border-outline-variant",
-    heading: "Almost there",
-  },
-  failed: {
-    label: "Payment Failed",
-    tone: "text-error",
-    icon: XCircle,
-    ring: "border-error/40",
-    heading: "Payment failed",
-  },
+  paid: { tone: "text-primary", icon: CheckCircle2, ring: "border-primary-container" },
+  pending: { tone: "text-on-surface-variant", icon: Clock, ring: "border-outline-variant" },
+  failed: { tone: "text-error", icon: XCircle, ring: "border-error/40" },
 };
 
 function ConfirmationContent() {
+  const t = useTranslations("orderConfirmation");
+  const tCommon = useTranslations("common");
+  const { price: formatVND } = useFormat();
   const params = useSearchParams();
   const orderId = params.get("orderId");
   const payUrl = params.get("payUrl");
@@ -126,15 +112,15 @@ function ConfirmationContent() {
           <div className="w-20 h-20 border-2 border-deep-navy rounded-2xl flex items-center justify-center mx-auto mb-6 bg-surface-container">
             <Package className="w-9 h-9 text-on-surface-variant" />
           </div>
-          <h1 className="text-headline-md text-deep-navy mb-2">Order not found</h1>
+          <h1 className="text-headline-md text-deep-navy mb-2">{t("notFoundTitle")}</h1>
           <p className="text-sm text-on-surface-variant mb-8">
-            We couldn&apos;t locate this order. It may have expired or never completed.
+            {t("notFoundBody")}
           </p>
           <Link
             href="/"
             className="inline-flex items-center gap-2 bg-primary-container text-deep-navy text-label-caps font-bold px-8 py-3.5 rounded-xl border-2 border-transparent hover:border-deep-navy transition-colors"
           >
-            Back to Shop
+            {t("backToShop")}
           </Link>
         </div>
       </main>
@@ -188,17 +174,15 @@ function ConfirmationContent() {
         >
           <div className="flex items-center justify-center gap-2.5 mb-3">
             <div className="h-px w-8 bg-primary-container flex-shrink-0" />
-            <p className={`text-label-caps ${meta.tone}`}>{meta.label}</p>
+            <p className={`text-label-caps ${meta.tone}`}>{t(`status.${payment.status}.label`)}</p>
             <div className="h-px w-8 bg-primary-container flex-shrink-0" />
           </div>
-          <h1 className="text-display-lg-mobile text-deep-navy">{meta.heading}</h1>
+          <h1 className="text-display-lg-mobile text-deep-navy">{t(`status.${payment.status}.heading`)}</h1>
           <p className="text-on-surface-variant mt-2 text-sm">
-            Order <span className="font-bold text-deep-navy">#{shortId}</span>{" "}
-            {payment.status === "paid"
-              ? "has been placed and paid."
-              : payment.status === "failed"
-              ? "could not be completed."
-              : "is awaiting payment confirmation."}
+            {t.rich(`status.${payment.status}.summary`, {
+              id: shortId,
+              b: (chunks) => <span className="font-bold text-deep-navy">{chunks}</span>,
+            })}
           </p>
         </motion.div>
 
@@ -220,7 +204,7 @@ function ConfirmationContent() {
             ) : (
               <Smartphone className="w-4 h-4" />
             )}
-            {confirming ? "Confirming…" : "Complete payment on MoMo (sandbox)"}
+            {confirming ? t("confirming") : t("completeMomoSandbox")}
           </motion.button>
         )}
         {payment.status === "pending" && payUrl && !mockMomo && (
@@ -234,12 +218,12 @@ function ConfirmationContent() {
             className="flex items-center justify-center gap-2 h-12 mb-6 text-white text-label-caps font-bold rounded-xl"
             style={{ backgroundColor: "#a50064" }}
           >
-            <Smartphone className="w-4 h-4" /> Complete payment on MoMo
+            <Smartphone className="w-4 h-4" /> {t("completeMomo")}
           </motion.a>
         )}
         {payment.status === "pending" && (
           <p className="text-center text-xs text-on-surface-variant -mt-2 mb-6 flex items-center justify-center gap-1.5">
-            <Loader2 className="w-3 h-3 animate-spin" /> Checking status automatically…
+            <Loader2 className="w-3 h-3 animate-spin" /> {t("checking")}
           </p>
         )}
 
@@ -256,7 +240,7 @@ function ConfirmationContent() {
             {lineItems.length > 0 && (
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant mb-3">
-                  Items Ordered
+                  {t("itemsOrdered")}
                 </p>
                 <div className="space-y-3">
                   {lineItems.map((item) => (
@@ -268,13 +252,13 @@ function ConfirmationContent() {
                           alt={item.name}
                           className="w-full h-full object-contain"
                           onError={(e) => {
-                            (e.target as HTMLImageElement).src = "https://placehold.co/56x56/e2e2e2/6a7a7b?text=IMG";
+                            (e.target as HTMLImageElement).src = "https://placehold.co/56x56/e2e2e2/6a7a7b?text=IMG"; // i18n-ignore image placeholder URL
                           }}
                         />
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-bold text-deep-navy truncate">{item.name}</p>
-                        <p className="text-xs text-on-surface-variant">Qty {item.qty}</p>
+                        <p className="text-xs text-on-surface-variant">{tCommon("qty", { qty: item.qty })}</p>
                       </div>
                       <p className="text-sm font-bold text-deep-navy shrink-0">
                         {formatVND(item.price * item.qty)}
@@ -290,12 +274,12 @@ function ConfirmationContent() {
               {snapshot && (
                 <>
                   <div className="flex justify-between text-on-surface-variant">
-                    <span>Subtotal</span>
+                    <span>{tCommon("subtotal")}</span>
                     <span>{formatVND(snapshot.subtotal)}</span>
                   </div>
                   {snapshot.discount > 0 && (
                     <div className="flex justify-between text-primary">
-                      <span>Discount {snapshot.couponCode ? `(${snapshot.couponCode})` : ""}</span>
+                      <span>{tCommon("discount")} {snapshot.couponCode ? `(${snapshot.couponCode})` : ""}</span>
                       <span>-{formatVND(snapshot.discount)}</span>
                     </div>
                   )}
@@ -303,14 +287,14 @@ function ConfirmationContent() {
               )}
               <div className="flex justify-between items-center border-t-2 border-deep-navy pt-3">
                 <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
-                  Amount {payment.status === "paid" ? "Paid" : "Due"}
+                  {payment.status === "paid" ? t("amountPaid") : t("amountDue")}
                 </span>
                 <span className="text-xl font-bold text-deep-navy">{formatVND(payment.amount)}</span>
               </div>
               <div className="flex justify-between text-xs text-on-surface-variant pt-1">
-                <span>Payment Method</span>
+                <span>{t("paymentMethod")}</span>
                 <span className="font-semibold text-deep-navy">
-                  {snapshot?.method === "momo" ? "MoMo" : "Wallet"}
+                  {snapshot?.method === "momo" ? tCommon("momo") : tCommon("wallet")}
                 </span>
               </div>
             </div>
@@ -328,7 +312,7 @@ function ConfirmationContent() {
             href="/profile"
             className="flex-1 flex items-center justify-center gap-2 h-12 bg-primary-container text-deep-navy text-label-caps font-bold rounded-xl border-2 border-transparent hover:border-deep-navy transition-colors active:scale-[0.97]"
           >
-            View Activity
+            {t("viewActivity")}
             <ArrowRight className="w-4 h-4" />
           </Link>
           <Link
@@ -336,7 +320,7 @@ function ConfirmationContent() {
             className="flex-1 flex items-center justify-center gap-2 h-12 border-2 border-deep-navy text-deep-navy text-label-caps font-bold rounded-xl hover:bg-surface-container transition-colors active:scale-[0.97]"
           >
             <Home className="w-4 h-4" />
-            Back to Shop
+            {t("backToShop")}
           </Link>
         </motion.div>
       </div>

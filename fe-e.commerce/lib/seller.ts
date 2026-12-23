@@ -1,5 +1,7 @@
 import { apiRequest } from "./api";
 import { getAccessToken } from "./auth";
+import { currentLang, langHeaders } from "./lang";
+import { toNetworkError } from "./apiError";
 import type { BackendProduct } from "./products";
 
 const _envUrl = process.env.NEXT_PUBLIC_API_URL;
@@ -29,7 +31,7 @@ interface SellerProfileResponse {
 export async function fetchSellerProfile(userId: string): Promise<SellerProfile> {
   const res = await apiRequest<SellerProfileResponse>(
     `/api/sellers/${encodeURIComponent(userId)}`,
-    { method: "GET" },
+    { method: "GET" }, // i18n-ignore HTTP method
   );
   return res.data;
 }
@@ -40,7 +42,7 @@ export async function updateSellerProfile(
 ): Promise<SellerProfile> {
   const res = await apiRequest<SellerProfileResponse>(
     `/api/sellers/${encodeURIComponent(userId)}`,
-    { method: "PUT", body: updates },
+    { method: "PUT", body: updates }, // i18n-ignore HTTP method
   );
   return res.data;
 }
@@ -68,7 +70,7 @@ export async function fetchSellerInventory(
   try {
     const res = await apiRequest<InventoryItem[] | { success: boolean }>(
       `/api/inventory/seller/${encodeURIComponent(sellerId)}`,
-      { method: "GET" },
+      { method: "GET" }, // i18n-ignore HTTP method
     );
     return Array.isArray(res) ? res : [];
   } catch (err) {
@@ -84,13 +86,13 @@ export async function updateInventoryQuantity(
 ): Promise<InventoryItem> {
   return apiRequest<InventoryItem>(
     `/api/inventory/${encodeURIComponent(inventoryId)}/quantity`,
-    { method: "PUT", body: { quantity } },
+    { method: "PUT", body: { quantity } }, // i18n-ignore HTTP method
   );
 }
 
 export async function deleteInventory(inventoryId: string): Promise<void> {
   await apiRequest(`/api/inventory/${encodeURIComponent(inventoryId)}`, {
-    method: "DELETE",
+    method: "DELETE", // i18n-ignore HTTP method
   });
 }
 
@@ -134,23 +136,28 @@ export async function createListing(
 
   const token = getAccessToken();
   // Don't set Content-Type — the browser adds the multipart boundary itself.
-  const res = await fetch(`${BASE}/api/products`, {
-    method: "POST",
-    headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-    body: form,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}/api/products`, {
+      method: "POST", // i18n-ignore HTTP method
+      headers: { ...langHeaders(), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, // i18n-ignore HTTP auth scheme
+      body: form,
+    });
+  } catch {
+    throw toNetworkError(currentLang());
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data?.success) {
+    // An empty message means the server gave none: the caller shows its own text.
     const msg =
       data?.message ||
-      (Array.isArray(data?.errors) ? data.errors.join(", ") : "") ||
-      "Failed to create product";
+      (Array.isArray(data?.errors) ? data.errors.join(", ") : "");
     throw new Error(msg);
   }
   const product = data.data as BackendProduct;
 
   const inventory = await apiRequest<InventoryItem>("/api/inventory", {
-    method: "POST",
+    method: "POST", // i18n-ignore HTTP method
     body: {
       name: input.name,
       productId: product._id,

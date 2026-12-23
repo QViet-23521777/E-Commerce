@@ -2,13 +2,15 @@
 
 import { Search, User, ShoppingBag, Menu, X, Package, LogOut, Snowflake } from "lucide-react";
 import Link from "next/link";
+import { useTranslations } from "next-intl";
+import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, useMemo, useSyncExternalStore, type KeyboardEvent } from "react";
 import { getUser, getAccessToken, clearTokens, subscribeAuth } from "@/lib/auth";
 import { apiRequest } from "@/lib/api";
 import { useCart, cartCount, clearLocalCart } from "@/lib/cart";
 
-const NAV_LINKS: { label: string; href: string }[] = [{ label: "Livestream", href: "/live" }];
+const NAV_LINKS: { labelKey: "live"; href: string }[] = [{ labelKey: "live", href: "/live" }];
 
 // The signed-in user is read from localStorage as an external store instead
 // of setState-in-effect. subscribeAuth fires on login, silent token refresh
@@ -17,6 +19,7 @@ const NAV_LINKS: { label: string; href: string }[] = [{ label: "Livestream", hre
 // no hydration mismatch.
 
 export default function Navbar() {
+  const t = useTranslations("nav");
   const pathname = usePathname();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -28,7 +31,7 @@ export default function Navbar() {
   const count = cartCount(cartItems);
 
   async function handleLogout() {
-    try { await apiRequest("/api/users/logout", { method: "POST" }); } catch {}
+    try { await apiRequest("/api/users/logout", { method: "POST" }); } catch {} // i18n-ignore HTTP method
     clearTokens();
     clearLocalCart();
     router.push("/");
@@ -43,12 +46,12 @@ export default function Navbar() {
 
   return (
     <header className="sticky top-0 z-50 bg-white border-b-2 border-deep-navy">
-      <div className="max-w-[1280px] mx-auto px-10 h-20 flex items-center justify-between">
+      <div className="max-w-[1280px] mx-auto px-4 sm:px-10 h-20 flex items-center justify-between">
         {/* Logo + Nav */}
         <div className="flex items-center gap-12">
           <Link
             href="/"
-            aria-label="ShopIn — home"
+            aria-label={t("homeLabel")}
             className="group flex items-center gap-2.5 select-none"
           >
             <span className="grid place-items-center w-9 h-9 rounded-lg bg-deep-navy border-2 border-deep-navy transition-colors duration-150 group-hover:bg-primary-container">
@@ -58,6 +61,7 @@ export default function Navbar() {
               />
             </span>
             <span className="text-xl font-extrabold tracking-tight text-deep-navy leading-none">
+              {/* i18n-ignore store name */}
               ShopIn
             </span>
           </Link>
@@ -72,19 +76,20 @@ export default function Navbar() {
                     : "text-on-surface-variant hover:text-deep-navy"
                 }`}
               >
-                {item.label}
+                {t(item.labelKey)}
               </Link>
             ))}
           </nav>
         </div>
 
         {/* Actions */}
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2 sm:gap-4">
+          <LanguageSwitcher />
           <div className="hidden md:flex items-center h-10 px-4 border border-deep-navy rounded-xl bg-white gap-2">
             <Search className="w-4 h-4 text-outline shrink-0" />
             <input
               type="text"
-              placeholder="Search..."
+              placeholder={t("searchPlaceholder")}
               className="bg-transparent border-none focus:shadow-none text-sm w-36 placeholder:text-outline"
               onKeyDown={handleSearchKey}
             />
@@ -108,13 +113,13 @@ export default function Navbar() {
                   href="/profile"
                   className="block px-3 py-2 rounded-lg text-sm font-medium text-deep-navy hover:bg-surface-container transition-colors"
                 >
-                  My Profile
+                  {t("profile")}
                 </Link>
                 <button
                   onClick={handleLogout}
                   className="w-full text-left px-3 py-2 rounded-lg text-sm font-medium text-red-600 hover:bg-surface-container transition-colors flex items-center gap-2"
                 >
-                  <LogOut className="w-4 h-4" /> Sign Out
+                  <LogOut className="w-4 h-4" /> {t("signOut")}
                 </button>
               </div>
             </div>
@@ -122,7 +127,7 @@ export default function Navbar() {
             <Link
               href="/login"
               className="p-2 rounded-full hover:bg-ice-blue transition-colors"
-              title="Sign In"
+              title={t("signIn")}
             >
               <User className="w-5 h-5 text-deep-navy" />
             </Link>
@@ -133,14 +138,15 @@ export default function Navbar() {
             className="hidden sm:flex items-center gap-2 border-2 border-deep-navy px-4 py-2 rounded-xl text-label-caps text-deep-navy font-bold hover:bg-surface-container transition-colors duration-150 active:scale-[0.97]"
           >
             <Package className="w-4 h-4" />
-            Orders
+            {t("orders")}
           </Link>
           <Link
             href="/cart"
-            className="relative flex items-center gap-2 bg-primary-container px-5 py-2.5 rounded-xl border-2 border-transparent hover:border-deep-navy transition-colors text-label-caps text-deep-navy font-bold active:scale-[0.97]"
+            aria-label={t("cart")}
+            className="relative flex items-center gap-2 bg-primary-container px-3 sm:px-5 py-2.5 rounded-xl border-2 border-transparent hover:border-deep-navy transition-colors text-label-caps text-deep-navy font-bold active:scale-[0.97]"
           >
             <ShoppingBag className="w-4 h-4" />
-            Cart
+            <span className="hidden sm:inline">{t("cart")}</span>
             {count > 0 && (
               <span className="absolute -top-2 -right-2 min-w-5 h-5 px-1 flex items-center justify-center bg-deep-navy text-primary-container text-[10px] font-bold rounded-full">
                 {count}
@@ -152,7 +158,7 @@ export default function Navbar() {
           <button
             className="lg:hidden p-2"
             onClick={() => setMenuOpen((v) => !v)}
-            aria-label="Toggle menu"
+            aria-label={t("toggleMenu")}
           >
             {menuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
@@ -169,7 +175,7 @@ export default function Navbar() {
               onClick={() => setMenuOpen(false)}
               className="block text-base font-medium text-deep-navy"
             >
-              {item.label}
+              {t(item.labelKey)}
             </Link>
           ))}
           {user && (
@@ -177,14 +183,14 @@ export default function Navbar() {
               onClick={handleLogout}
               className="block w-full text-left text-base font-medium text-red-600"
             >
-              Sign Out
+              {t("signOut")}
             </button>
           )}
           <div className="flex items-center h-10 px-4 border border-deep-navy rounded-xl bg-white gap-2 mt-4">
             <Search className="w-4 h-4 text-outline shrink-0" />
             <input
               type="text"
-              placeholder="Search..."
+              placeholder={t("searchPlaceholder")}
               className="bg-transparent border-none focus:shadow-none text-sm w-full placeholder:text-outline"
               onKeyDown={handleSearchKey}
             />

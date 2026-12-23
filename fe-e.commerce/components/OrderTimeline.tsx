@@ -2,15 +2,11 @@
 
 import type { ReactNode } from "react";
 import { ArrowRight, Check, Circle, Plane, Ship, Truck, Home } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { eventPlace } from "@/lib/eventPlace";
-import { SCAN_LABEL, STATUS_LABEL, type TrackingLeg, type TrackingView } from "@/lib/tracking";
-
-const MODE_LABEL: Record<TrackingLeg["mode"], string> = {
-  road: "Đường bộ",
-  air: "Đường hàng không",
-  sea: "Đường biển",
-  last_mile: "Giao tận nơi",
-};
+import { labelKey, type TrackingLeg, type TrackingView } from "@/lib/tracking";
+import { placeText, translateOr } from "@/lib/i18nKeys";
+import { useFormat } from "@/lib/useFormat";
 
 const MODE_ICON: Record<TrackingLeg["mode"], typeof Truck> = {
   road: Truck,
@@ -19,40 +15,8 @@ const MODE_ICON: Record<TrackingLeg["mode"], typeof Truck> = {
   last_mile: Home,
 };
 
-function fmt(iso?: string | null): string {
-  if (!iso) return "";
-  try {
-    return new Date(iso).toLocaleString("vi-VN", {
-      day: "2-digit",
-      month: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  } catch {
-    return "";
-  }
-}
-
-/** "02:11, 09/12" — time first, since legs of one order mostly share a day. */
-function fmtTime(iso?: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${p(d.getHours())}:${p(d.getMinutes())}, ${p(d.getDate())}/${p(d.getMonth() + 1)}`;
-}
-
-function fmtDay(iso?: string | null): string {
-  if (!iso) return "";
-  try {
-    return new Date(iso).toLocaleDateString("vi-VN", {
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-    });
-  } catch {
-    return "";
-  }
+function validDate(iso?: string | null): iso is string {
+  return !!iso && !Number.isNaN(new Date(iso).getTime());
 }
 
 export default function OrderTimeline({
@@ -67,6 +31,8 @@ export default function OrderTimeline({
   onSelectLeg?: (seq: number) => void;
   selectedSeq?: number | null;
 }) {
+  const t = useTranslations();
+  const { date, dateTime } = useFormat();
   if (!tracking) return null;
 
   const currentSeq =
@@ -79,13 +45,16 @@ export default function OrderTimeline({
 
   return (
     <div className="border-2 border-deep-navy rounded-xl p-6 bg-surface-container-lowest">
-      <h2 className="font-semibold text-on-surface mb-1">Hành trình đơn hàng</h2>
+      <h2 className="font-semibold text-on-surface mb-1">{t("tracking.title")}</h2>
       {tracking.status === "in_customs" && (
-        <p className="text-sm font-medium text-on-surface mb-1">{STATUS_LABEL.in_customs}</p>
+        <p className="text-sm font-medium text-on-surface mb-1">{t("tracking.status.in_customs")}</p>
       )}
       {tracking.eta && tracking.status !== "delivered" && tracking.status !== "cancelled" && (
         <p className="text-sm text-on-surface-variant mb-4">
-          Dự kiến giao: <span className="font-semibold text-on-surface">{fmtDay(tracking.eta)}</span>
+          {t.rich("tracking.eta", {
+            date: validDate(tracking.eta) ? date(tracking.eta) : "",
+            b: (chunks) => <span className="font-semibold text-on-surface">{chunks}</span>,
+          })}
         </p>
       )}
 
@@ -99,13 +68,13 @@ export default function OrderTimeline({
             const Icon = MODE_ICON[leg.mode];
             const isLast = i === tracking.legs.length - 1;
             const selected = selectedSeq === leg.seq;
-            const when = leg.arrivedAt
-              ? `Đã đến ${fmtTime(leg.arrivedAt)}`
-              : leg.departedAt
-                ? `Xuất phát ${fmtTime(leg.departedAt)}`
+            const when = validDate(leg.arrivedAt)
+              ? t("tracking.arrivedAt", { time: dateTime(leg.arrivedAt) })
+              : validDate(leg.departedAt)
+                ? t("tracking.departedAt", { time: dateTime(leg.departedAt) })
                 : current
-                  ? "Đang chờ xuất phát"
-                  : "Chưa bắt đầu";
+                  ? t("tracking.waitingDeparture")
+                  : t("tracking.notStarted");
             return (
               <li key={leg.seq} className="flex gap-3">
                 {/* The rail: dot plus the line down to the next leg, never covered by the row highlight. */}
@@ -163,20 +132,20 @@ export default function OrderTimeline({
                         done || current ? "text-on-surface" : "text-on-surface-variant"
                       }`}
                     >
-                      <span className="font-semibold">{leg.from}</span>
-                      <ArrowRight className="inline w-3.5 h-3.5 mx-1.5 -mt-0.5 text-outline" aria-label="đến" />
-                      <span className="font-semibold">{leg.to}</span>
+                      <span className="font-semibold">{placeText(t, leg.from)}</span>
+                      <ArrowRight className="inline w-3.5 h-3.5 mx-1.5 -mt-0.5 text-outline" aria-label={t("tracking.to")} />
+                      <span className="font-semibold">{placeText(t, leg.to)}</span>
                     </p>
                     {current && (
                       <span className="shrink-0 text-xs font-semibold text-deep-navy bg-primary-container px-2 py-0.5 rounded-full">
-                        Hiện tại
+                        {t("tracking.current")}
                       </span>
                     )}
                   </div>
                   <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-on-surface-variant">
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-surface-container px-2 py-0.5 font-medium text-on-surface">
                       <Icon className="w-3.5 h-3.5" />
-                      {MODE_LABEL[leg.mode]}
+                      {t(`tracking.vehicle.${leg.mode}`)}
                     </span>
                     <span>{when}</span>
                   </div>
@@ -189,20 +158,26 @@ export default function OrderTimeline({
 
       {events.length > 0 && (
         <div className="mt-6 pt-4 border-t border-outline-variant">
-          <h3 className="text-sm font-semibold text-on-surface mb-3">Cập nhật mới nhất</h3>
+          <h3 className="text-sm font-semibold text-on-surface mb-3">{t("tracking.latestUpdates")}</h3>
           <ul className="space-y-3">
-            {events.map((ev, i) => (
-              <li key={`${ev.occurredAt}-${ev.type}-${i}`} className="text-sm">
-                <p className="text-on-surface">
-                  <span className="font-medium">{SCAN_LABEL[ev.type] ?? ev.type}</span>
-                  {eventPlace(ev) && <span className="text-on-surface-variant"> · {eventPlace(ev)}</span>}
-                </p>
-                <p className="text-xs text-on-surface-variant">
-                  {fmt(ev.occurredAt)}
-                  {ev.note ? ` · ${ev.note}` : ""}
-                </p>
-              </li>
-            ))}
+            {events.map((ev, i) => {
+              const key = labelKey("event", ev.type);
+              const place = eventPlace(ev);
+              return (
+                <li key={`${ev.occurredAt}-${ev.type}-${i}`} className="text-sm">
+                  <p className="text-on-surface">
+                    <span className="font-medium">{key ? translateOr(t, key, ev.type) : ev.type}</span>
+                    {place && (
+                      <span className="text-on-surface-variant"> · {t(place.key as Parameters<typeof t>[0], place.params)}</span>
+                    )}
+                  </p>
+                  <p className="text-xs text-on-surface-variant">
+                    {validDate(ev.occurredAt) ? dateTime(ev.occurredAt) : ""}
+                    {ev.note ? ` · ${placeText(t, ev.note)}` : ""}
+                  </p>
+                </li>
+              );
+            })}
           </ul>
         </div>
       )}

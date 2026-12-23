@@ -98,7 +98,7 @@ const GATEWAY_COLUMNS = {
   returnUrl: "gwReturnUrl",
   transactionId: "gwTransactionId",
   resultCode: "gwResultCode",
-  message: "gwMessage",
+  message: "gwMessage", // i18n-ignore database column name
   createRequest: "gwCreateRequest",
   createResponse: "gwCreateResponse",
   callbackPayload: "gwCallbackPayload",

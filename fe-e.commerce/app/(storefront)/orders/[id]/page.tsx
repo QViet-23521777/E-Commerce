@@ -17,12 +17,13 @@ import {
   Loader2,
   AlertCircle,
 } from "lucide-react";
-import { formatVND } from "@/lib/products";
+import { useTranslations } from "next-intl";
+import { useFormat } from "@/lib/useFormat";
+import { translateOr } from "@/lib/i18nKeys";
 import {
   fetchOrderById,
   cancelOrder,
   isCancellable,
-  FULFILLMENT_LABEL,
   type Order,
 } from "@/lib/orders";
 import { getOrderSnapshot, fetchOrderSnapshot, type OrderSnapshot } from "@/lib/cart";
@@ -76,21 +77,7 @@ function effectiveStatus(
 }
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
-const PLACEHOLDER_IMG = "https://placehold.co/80x80/e2e2e2/6a7a7b?text=IMG";
-
-function fmt(iso?: string | null): string {
-  if (!iso) return "";
-  try {
-    return new Date(iso).toLocaleString("en-US", {
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-    });
-  } catch {
-    return "";
-  }
-}
+const PLACEHOLDER_IMG = "https://placehold.co/80x80/e2e2e2/6a7a7b?text=IMG"; // i18n-ignore image URL
 
 type Step = {
   label: string;
@@ -100,40 +87,42 @@ type Step = {
   icon: typeof CheckCircle2;
 };
 
-function buildSteps(order: Order): Step[] {
+type OrdersT = ReturnType<typeof useTranslations<"orders">>;
+
+function buildSteps(order: Order, t: OrdersT, fmt: (iso?: string | null) => string): Step[] {
   const fs = order.fulfillmentStatus;
   const reached = (s: Order["fulfillmentStatus"][]) => s.includes(fs);
   const paid = order.status === "paid";
   return [
     {
-      label: "Order Placed",
+      label: t("steps.placed"),
       date: fmt(order.createdAt),
       done: true,
       icon: CheckCircle2,
     },
     {
-      label: "Payment Confirmed",
-      date: paid ? fmt(order.paidAt) || "Paid" : "Pending",
+      label: t("steps.paymentConfirmed"),
+      date: paid ? fmt(order.paidAt) || t("stepDate.paid") : t("stepDate.pending"),
       done: paid,
       icon: CheckCircle2,
     },
     {
-      label: "Processing",
-      date: reached(["processing", "shipped", "delivered"]) ? "Confirmed" : "",
+      label: t("steps.processing"),
+      date: reached(["processing", "shipped", "delivered"]) ? t("stepDate.confirmed") : "",
       done: reached(["processing", "shipped", "delivered"]),
       active: fs === "processing",
       icon: Clock,
     },
     {
-      label: "Shipped",
-      date: order.trackingNo ? `Tracking ${order.trackingNo}` : "",
+      label: t("steps.shipped"),
+      date: order.trackingNo ? t("stepDate.tracking", { no: order.trackingNo }) : "",
       done: reached(["shipped", "delivered"]),
       active: fs === "shipped",
       icon: Truck,
     },
     {
-      label: "Delivered",
-      date: fs === "delivered" ? "Completed" : "",
+      label: t("steps.delivered"),
+      date: fs === "delivered" ? t("stepDate.completed") : "",
       done: fs === "delivered",
       active: fs === "delivered",
       icon: MapPin,
@@ -145,13 +134,21 @@ export default function OrderDetailPage() {
   const params = useParams<{ id: string }>();
   const orderId = params?.id ?? "";
   const router = useRouter();
+  const t = useTranslations("orders");
+  const tc = useTranslations("common");
+  const { price, dateTime } = useFormat();
+  const fmt = (iso?: string | null): string => {
+    if (!iso || Number.isNaN(new Date(iso).getTime())) return "";
+    return dateTime(iso);
+  };
 
   const [order, setOrder] = useState<Order | null>(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [shop, setShop] = useState<PublicShop | null>(null);
   const [cancelling, setCancelling] = useState(false);
-  const [actionError, setActionError] = useState("");
+  // Raw backend message (shown as received); empty means use our own text.
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Snapshot gives instant line items while the live order loads. Local-first,
   // with a server fallback so the basket is recoverable on another device.
@@ -257,15 +254,13 @@ export default function OrderDetailPage() {
 
   const handleCancel = async () => {
     if (!order) return;
-    setActionError("");
+    setActionError(null);
     setCancelling(true);
     try {
       const updated = await cancelOrder(order.orderId);
       setOrder(updated);
     } catch (e) {
-      setActionError(
-        (e as { message?: string })?.message || "Failed to cancel order.",
-      );
+      setActionError((e as { message?: string })?.message || "");
     } finally {
       setCancelling(false);
     }
@@ -288,16 +283,16 @@ export default function OrderDetailPage() {
           <div className="text-center max-w-sm">
             <Package className="w-12 h-12 text-outline mx-auto mb-4" />
             <h1 className="text-headline-md text-deep-navy mb-2">
-              Order not found
+              {t("notFoundTitle")}
             </h1>
             <p className="text-sm text-on-surface-variant mb-8">
-              We couldn&apos;t find this order on your account.
+              {t("notFoundBody")}
             </p>
             <Link
               href="/orders"
               className="inline-flex items-center gap-2 bg-primary-container text-deep-navy text-label-caps font-bold px-8 py-3.5 rounded-xl border-2 border-transparent hover:border-deep-navy transition-colors"
             >
-              Back to Orders
+              {t("backToOrders")}
             </Link>
           </div>
         </main>
@@ -309,7 +304,7 @@ export default function OrderDetailPage() {
     order.items && order.items.length > 0 ? order.items : snapshot?.items ?? [];
   const status = effectiveStatus(order.fulfillmentStatus, tracking);
   const isCancelled = status === "cancelled";
-  const steps = buildSteps({ ...order, fulfillmentStatus: status });
+  const steps = buildSteps({ ...order, fulfillmentStatus: status }, t, fmt);
   const progressPct = Math.round(
     (steps.filter((s) => s.done).length / steps.length) * 100,
   );
@@ -324,19 +319,19 @@ export default function OrderDetailPage() {
           className="inline-flex items-center gap-1.5 text-sm text-on-surface-variant hover:text-on-surface mb-6 transition-colors duration-150"
         >
           <ChevronLeft className="w-4 h-4" />
-          Back to Orders
+          {t("backToOrders")}
         </Link>
 
         <div className="flex items-start justify-between flex-wrap gap-4 mb-8">
           <div>
             <p className="text-label-caps text-primary mb-1">
-              Order #{order.orderId.slice(0, 8)}
+              {t("orderNo", { id: order.orderId.slice(0, 8) })}
             </p>
             <h1 className="text-display-lg-mobile text-on-surface">
-              Order Details
+              {t("detailTitle")}
             </h1>
             <p className="text-on-surface-variant mt-1">
-              Placed on {fmt(order.createdAt)}
+              {t("placedOn", { date: fmt(order.createdAt) })}
             </p>
           </div>
           <div className="flex gap-2 flex-wrap">
@@ -351,7 +346,7 @@ export default function OrderDetailPage() {
                 ) : (
                   <XCircle className="w-4 h-4" />
                 )}
-                Cancel Order
+                {t("cancelOrder")}
               </button>
             )}
             {status === "delivered" && (
@@ -360,15 +355,15 @@ export default function OrderDetailPage() {
                 className="flex items-center gap-2 bg-primary-container text-deep-navy px-4 py-2.5 rounded-lg text-button border-2 border-transparent hover:border-deep-navy transition-all duration-150 active:scale-[0.97]"
               >
                 <Star className="w-4 h-4" />
-                Write Review
+                {t("writeReview")}
               </Link>
             )}
           </div>
         </div>
 
-        {actionError && (
+        {actionError !== null && (
           <div className="mb-6 flex items-center gap-2 text-sm text-error border-2 border-error/30 bg-error/5 rounded-xl px-4 py-3">
-            <AlertCircle className="w-4 h-4 shrink-0" /> {actionError}
+            <AlertCircle className="w-4 h-4 shrink-0" /> {actionError || t("cancelFailed")}
           </div>
         )}
 
@@ -392,16 +387,16 @@ export default function OrderDetailPage() {
                   </div>
                   <div className="flex-1">
                     <p className="font-semibold text-on-surface">
-                      Order Cancelled
+                      {t("cancelledTitle")}
                     </p>
                     <p className="text-xs text-on-surface-variant">
                       {order.refundedAt
-                        ? `Refunded on ${fmt(order.refundedAt)}`
-                        : "This order was cancelled."}
+                        ? t("refundedOn", { date: fmt(order.refundedAt) })
+                        : t("wasCancelled")}
                     </p>
                   </div>
                   <span className="text-label-caps border border-error/30 text-error bg-error/5 px-2 py-0.5 rounded-full">
-                    Cancelled
+                    {t("status.cancelled")}
                   </span>
                 </div>
               ) : (
@@ -412,16 +407,16 @@ export default function OrderDetailPage() {
                     </div>
                     <div className="flex-1">
                       <p className="font-semibold text-on-surface">
-                        {FULFILLMENT_LABEL[status]}
+                        {translateOr(t, `status.${status}`, status)}
                       </p>
                       <p className="text-xs text-on-surface-variant">
                         {order.status === "paid"
-                          ? "Payment confirmed"
-                          : "Awaiting payment"}
+                          ? t("paymentConfirmed")
+                          : t("awaitingPayment")}
                       </p>
                     </div>
                     <span className="text-label-caps border border-tertiary/30 text-tertiary bg-tertiary/5 px-2 py-0.5 rounded-full">
-                      {FULFILLMENT_LABEL[status]}
+                      {translateOr(t, `status.${status}`, status)}
                     </span>
                   </div>
 
@@ -486,7 +481,7 @@ export default function OrderDetailPage() {
                               {step.label}
                               {isActive && (
                                 <span className="ml-2 text-label-caps text-primary-container bg-deep-navy px-1.5 py-0.5 rounded">
-                                  Current
+                                  {t("current")}
                                 </span>
                               )}
                             </p>
@@ -528,7 +523,7 @@ export default function OrderDetailPage() {
               className="border-2 border-deep-navy rounded-xl p-6 bg-surface-container-lowest"
             >
               <h2 className="font-semibold text-on-surface mb-4">
-                Items Ordered
+                {t("itemsOrdered")}
               </h2>
               <div className="space-y-4">
                 {items.map((item, idx) => {
@@ -559,12 +554,12 @@ export default function OrderDetailPage() {
                       infoClassName="flex-1"
                       details={
                         <p className="text-sm text-on-surface-variant mt-1">
-                          Qty: {qty}
+                          {tc("qty", { qty })}
                         </p>
                       }
                       aside={
                         <p className="font-bold text-on-surface">
-                          {formatVND(line)}
+                          {price(line)}
                         </p>
                       }
                     />
@@ -586,22 +581,22 @@ export default function OrderDetailPage() {
               className="border-2 border-deep-navy rounded-xl p-5 bg-surface-container-lowest"
             >
               <h3 className="font-semibold text-on-surface mb-4">
-                Order Summary
+                {t("summary")}
               </h3>
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between text-on-surface-variant">
-                  <span>Payment</span>
+                  <span>{t("payment")}</span>
                   <span>
-                    {order.partnerCode === "WALLET" ? "Wallet" : "MoMo"}
+                    {order.partnerCode === "WALLET" ? tc("wallet") : tc("momo")}
                   </span>
                 </div>
                 <div className="flex justify-between text-on-surface-variant">
-                  <span>Status</span>
-                  <span className="capitalize">{order.status}</span>
+                  <span>{t("paymentState")}</span>
+                  <span className="capitalize">{translateOr(t, `paymentStatus.${order.status}`, order.status)}</span>
                 </div>
                 <div className="border-t border-outline-variant pt-2 flex justify-between font-bold text-on-surface">
-                  <span>Total</span>
-                  <span>{formatVND(order.amount)}</span>
+                  <span>{tc("total")}</span>
+                  <span>{price(order.amount)}</span>
                 </div>
               </div>
             </motion.div>
@@ -617,7 +612,7 @@ export default function OrderDetailPage() {
                 className="border-2 border-deep-navy rounded-xl p-5 bg-surface-container-lowest"
               >
                 <h3 className="font-semibold text-on-surface mb-3">
-                  Delivery Address
+                  {t("deliveryAddress")}
                 </h3>
                 <div className="text-sm text-on-surface-variant space-y-0.5">
                   {addr.fullName && (
@@ -647,7 +642,7 @@ export default function OrderDetailPage() {
                 className="border-2 border-deep-navy rounded-xl p-5 bg-surface-container-lowest"
               >
                 <h3 className="font-semibold text-on-surface mb-3">
-                  Tracking Number
+                  {t("trackingNumber")}
                 </h3>
                 <p className="text-sm font-mono text-primary bg-primary/5 px-3 py-2 rounded border border-primary/20 break-all">
                   {order.trackingNo}
@@ -665,7 +660,7 @@ export default function OrderDetailPage() {
                 }}
                 className="border-2 border-deep-navy rounded-xl p-5 bg-surface-container-lowest"
               >
-                <h3 className="font-semibold text-on-surface mb-3">Sold by</h3>
+                <h3 className="font-semibold text-on-surface mb-3">{t("soldBy")}</h3>
                 <div className="flex items-center gap-3">
                   <div className="w-9 h-9 bg-deep-navy rounded-lg flex items-center justify-center text-xs font-bold text-primary-container shrink-0 uppercase">
                     {shop.name.slice(0, 2)}

@@ -1,6 +1,9 @@
 import { apiRequest } from "./api";
 import type { StaffRole } from "./staff";
 
+export { isStaffRole, isAdminRole, filterAccounts } from "./accountTabs";
+export type { AccountTab } from "./accountTabs";
+
 // Roles as stored by the user service. "user" is a buyer in the UI.
 export type AccountRole = "user" | "seller" | "admin" | "superadmin" | "hub_staff" | "shipper";
 

@@ -1,4 +1,4 @@
-import { Context, Hono, Next } from "hono";
+import { Hono } from "hono";
 import { internalAuth } from "../middleware/internalAuth";
 import {
   ScanError,
@@ -15,28 +15,10 @@ import { assignShipper, completeDelivery, listShipperJobs, listStaff, removeShip
 import { accountRole } from "../lookup/role";
 import { acceptLocation } from "../gps/location";
 import { startSimulation } from "../sim/runner";
-
-const fail = (c: Context, status: number, message: string) =>
-  c.json({ success: false, message }, status as 400);
-
-const handleError = (c: Context, e: unknown) => {
-  if (e instanceof ScanError) return fail(c, e.status, e.message);
-  console.error("[tracking] unexpected error:", e instanceof Error ? e.message : e);
-  return fail(c, 500, "Lỗi hệ thống");
-};
-
-const requireUser = async (c: Context, next: Next) => {
-  if (!c.req.header("x-user-id")) return fail(c, 401, "Bạn cần đăng nhập");
-  await next();
-};
-
-const requireAdmin = async (c: Context, next: Next) => {
-  const role = c.req.header("x-user-role");
-  if (role !== "admin" && role !== "superadmin") return fail(c, 403, "Bạn không có quyền thực hiện");
-  await next();
-};
-
-const userId = (c: Context) => c.req.header("x-user-id")!;
+import { MAX_CAPACITY } from "../dispatch/config";
+import { driverCard, driverParcels } from "../dispatch/views";
+import dispatchRoutes from "./dispatch.routes";
+import { fail, handleError, requireAdmin, requireUser, userId } from "./http";
 
 /** Only an account made for the job may get it; throws before anything is written. */
 const requireAccountRole = async (id: string, expected: "hub_staff" | "shipper") => {
@@ -47,6 +29,7 @@ const requireAccountRole = async (id: string, expected: "hub_staff" | "shipper")
 
 const trackingRoutes = new Hono();
 trackingRoutes.use("*", requireUser);
+trackingRoutes.route("/", dispatchRoutes);
 
 trackingRoutes.get("/orders/:orderId", async (c) => {
   try {
@@ -82,7 +65,18 @@ trackingRoutes.post("/hub/scan", async (c) => {
     ) {
       return fail(c, 400, "Mã shipper không hợp lệ");
     }
-    const data = await scan({ orderId: body.orderId, type: body.type, actorId: userId(c), note, shipperId });
+    const transport: unknown = body.transport;
+    if (transport !== undefined && (typeof transport !== "object" || transport === null || Array.isArray(transport))) {
+      return fail(c, 400, "Hãng và số hiệu không hợp lệ");
+    }
+    const data = await scan({
+      orderId: body.orderId,
+      type: body.type,
+      actorId: userId(c),
+      note,
+      shipperId,
+      transport: transport as { company?: string; ref?: string } | undefined,
+    });
     return c.json({ success: true, data });
   } catch (e) {
     return handleError(c, e);
@@ -93,7 +87,8 @@ trackingRoutes.get("/shipper/me", async (c) => {
   try {
     const data = await listShipperJobs(userId(c));
     if (!data) return fail(c, 403, "Bạn không phải shipper của kho nào");
-    return c.json({ success: true, data });
+    const [profile, parcels] = await Promise.all([driverCard(userId(c)), driverParcels(userId(c))]);
+    return c.json({ success: true, data: { ...data, profile, parcels } });
   } catch (e) {
     return handleError(c, e);
   }
@@ -169,8 +164,13 @@ trackingRoutes.put("/admin/shippers/:userId", requireAdmin, async (c) => {
   try {
     const body = await c.req.json().catch(() => null);
     if (!body || typeof body.hubCode !== "string") return fail(c, 400, "Thiếu mã kho");
+    const { kind, capacity } = body;
+    if (kind !== undefined && kind !== "shipper" && kind !== "truck") return fail(c, 400, "Loại người chở không hợp lệ");
+    if (capacity !== undefined && !(Number.isInteger(capacity) && capacity >= 1 && capacity <= MAX_CAPACITY)) {
+      return fail(c, 400, `Sức chở cần từ 1 đến ${MAX_CAPACITY} kiện`);
+    }
     await requireAccountRole(c.req.param("userId")!, "shipper");
-    await assignShipper(c.req.param("userId")!, body.hubCode);
+    await assignShipper(c.req.param("userId")!, body.hubCode, { kind, capacity });
     return c.json({ success: true, data: { userId: c.req.param("userId")!, hubCode: body.hubCode } });
   } catch (e) {
     return handleError(c, e);

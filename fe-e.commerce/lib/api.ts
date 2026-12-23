@@ -1,5 +1,7 @@
 import { getAccessToken, getRefreshToken, saveTokens, clearTokens, currentKind } from "./auth";
-import { isCredentialRequest, refreshPath } from "./authPaths";
+import { currentLang, langHeaders } from "./lang";
+import { toNetworkError } from "./apiError";
+import { endsSession, isCredentialRequest, refreshPath } from "./authPaths";
 
 const LOGIN_BY_KIND = {
   user: "/login",
@@ -8,6 +10,23 @@ const LOGIN_BY_KIND = {
   hub: "/hub/login",
   shipper: "/shipper/login",
 } as const;
+
+// No hooks here, and importing messages/*.json would ship both whole catalogs
+// to the browser, so these two strings live in a small local table.
+const ERROR_TEXT = {
+  vi: {
+    sessionExpired: "Phiên đăng nhập đã hết hạn", // i18n-ignore translation table
+    serverBusy: "Máy chủ đang bận, bạn vui lòng thử lại sau vài giây.", // i18n-ignore translation table
+  },
+  en: {
+    sessionExpired: "Your session has expired", // i18n-ignore translation table
+    serverBusy: "The server is busy. Please try again in a few seconds.", // i18n-ignore translation table
+  },
+} as const;
+
+function errorText(key: keyof (typeof ERROR_TEXT)["vi"]): string {
+  return ERROR_TEXT[currentLang()][key];
+}
 
 const _envUrl = process.env.NEXT_PUBLIC_API_URL;
 const BASE = _envUrl && _envUrl.startsWith("http") ? _envUrl : "http://localhost:3000";
@@ -46,11 +65,14 @@ async function doRefresh(): Promise<string | null> {
   if (!refresh) return null;
   try {
     const res = await fetch(`${BASE}${refreshPath(currentKind())}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
+      method: "POST", // i18n-ignore HTTP method
+      headers: { ...langHeaders(), "Content-Type": "application/json" },
       body: JSON.stringify({ refreshToken: refresh }),
     });
-    if (!res.ok) { clearTokens(); return null; }
+    if (!res.ok) {
+      if (endsSession(res.status)) clearTokens();
+      return null;
+    }
     const data = await res.json();
     const newAccess: string = data.data?.accessToken ?? data.accessToken ?? data.token;
     const newRefresh: string = data.data?.refreshToken ?? data.refreshToken ?? refresh;
@@ -69,27 +91,35 @@ export async function apiRequest<T = unknown>(
   const { redirectOn401 = true, ...init } = options;
   const token = getAccessToken();
   const headers: Record<string, string> = {
+    ...langHeaders(),
     "Content-Type": "application/json",
     ...(init.headers as Record<string, string>),
   };
   // A caller may bring its own token (an account just made, not signed in yet).
-  if (token && !headers["Authorization"]) headers["Authorization"] = `Bearer ${token}`;
+  if (token && !headers["Authorization"]) headers["Authorization"] = `Bearer ${token}`; // i18n-ignore HTTP header
 
-  const res = await fetch(`${BASE}${path}`, {
-    ...init,
-    headers,
-    body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      ...init,
+      headers,
+      body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+    });
+  } catch {
+    throw toNetworkError(currentLang());
+  }
 
   if (res.status === 401 && _retry && !isCredentialRequest(path)) {
     const newToken = await refreshAccessToken();
     if (newToken) return apiRequest<T>(path, options, false);
-    if (!redirectOn401) throw new Error("Session expired");
+    if (!redirectOn401) throw new Error(errorText("sessionExpired"));
+    // The refresh token is still here: the server could not answer, it did not refuse.
+    if (token && getRefreshToken()) throw { status: 503, message: errorText("serverBusy") };
     clearTokens();
     if (typeof window !== "undefined") {
       window.location.href = LOGIN_BY_KIND[currentKind()];
     }
-    throw new Error("Session expired");
+    throw new Error(errorText("sessionExpired"));
   }
 
   const data = await res.json().catch(() => ({}));

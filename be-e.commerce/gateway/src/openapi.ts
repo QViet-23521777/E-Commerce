@@ -1,3 +1,4 @@
+import { dispatchPaths } from "./openapi.dispatch";
 export const openapiSpec = {
   openapi: "3.0.3",
   info: {
@@ -17,6 +18,7 @@ export const openapiSpec = {
     { name: "Inventory" },
     { name: "Sellers" },
     { name: "Permissions" },
+    { name: "Tracking", description: "Deliveries, for admins" },
     { name: "Hub", description: "Hub workers only (role hub_staff)" },
     { name: "Shipper", description: "Shippers only (role shipper)" },
   ],
@@ -121,7 +123,7 @@ export const openapiSpec = {
             enum: ["picked_up", "arrived_hub", "departed_hub", "customs_cleared", "out_for_delivery", "delivered", "failed_attempt"],
             example: "picked_up",
           },
-          shipperId: { type: "string", description: "Who delivers it; used with out_for_delivery" },
+          shipperId: { type: "string", description: "Optional with out_for_delivery; must be the shipper who accepted" },
           note: { type: "string" },
         },
       },
@@ -235,6 +237,7 @@ export const openapiSpec = {
     },
   },
   paths: {
+    ...dispatchPaths,
     "/health": {
       get: {
         tags: ["Health"],

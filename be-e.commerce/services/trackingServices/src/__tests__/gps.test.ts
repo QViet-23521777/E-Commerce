@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { seedHubs } from "../db/seed";
 import { setupTestDb, resetTables, teardownTestDb } from "./helpers/db";
+import { giveTo } from "./helpers/dispatch";
 import { setSellerAddressLookup } from "../lookup/seller";
 import {
   OrderProcessing,
@@ -68,7 +69,8 @@ const outForDelivery = async (orderId = "o1") => {
   }
   await assignShipper(SHIPPER, "HN-CG");
   await assignHubStaff(STAFF, "HN-CG");
-  await scan({ orderId, type: "out_for_delivery", actorId: STAFF, shipperId: SHIPPER });
+  await giveTo(SHIPPER, [orderId], STAFF, "HN-CG");
+  await scan({ orderId, type: "out_for_delivery", actorId: STAFF });
 };
 
 before(async () => {
@@ -277,18 +279,18 @@ test("a removed shipper loses GPS and delivery rights, and the parcel is release
 test("a shipper removed after a failed attempt does not keep the parcel", async () => {
   await outForDelivery();
   await completeDelivery("o1", SHIPPER, "failed", "Không liên lạc được");
-  assert.equal((await rows(`SELECT shipper_id FROM shipments`))[0].shipper_id, SHIPPER);
+  assert.equal((await rows(`SELECT shipper_id FROM shipments`))[0].shipper_id, null);
   await removeShipper(SHIPPER);
   assert.equal((await rows(`SELECT shipper_id FROM shipments`))[0].shipper_id, null);
   await assertScanFails();
 });
 
-test("re-dispatch without a shipperId is refused when the old shipper has no row", async () => {
+test("re-dispatch is refused until another shipper accepts", async () => {
   await outForDelivery();
   await completeDelivery("o1", SHIPPER, "failed");
   await getDb().execute(sql`DELETE FROM shippers WHERE user_id = ${SHIPPER}`);
   await assertScanFails();
-  await assignShipper("ship2", "HN-CG");
+  await giveTo("ship2", ["o1"], STAFF, "HN-CG");
   const v = await scan({ orderId: "o1", type: "out_for_delivery", actorId: STAFF, shipperId: "ship2" });
   assert.equal(v.status, "out_for_delivery");
 });
@@ -296,7 +298,7 @@ test("re-dispatch without a shipperId is refused when the old shipper has no row
 const assertScanFails = () =>
   assert.rejects(
     () => scan({ orderId: "o1", type: "out_for_delivery", actorId: STAFF }),
-    is(400, "Hãy chọn shipper để giao đơn này"),
+    is(400, "Hãy giao đơn cho shipper trước"),
   );
 
 test("a shipments row naming a user without a shippers row is 403 'không còn là shipper'", async () => {

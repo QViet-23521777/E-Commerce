@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   bigserial,
+  boolean,
   check,
   doublePrecision,
   index,
@@ -10,6 +11,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -37,6 +39,12 @@ export const SCAN_TYPES = [
   "delivered",
   "failed_attempt",
 ] as const;
+export const DRIVER_KINDS = ["shipper", "truck"] as const;
+export const LEG_KINDS = ["pickup", "transfer", "last_mile"] as const;
+export const DISPATCH_STATUSES = ["offering", "waiting", "accepted", "cancelled"] as const;
+export const OFFER_STATUSES = ["open", "accepted", "declined", "expired", "cancelled"] as const;
+export const REQUEST_TYPES = ["kind", "capacity"] as const;
+export const REQUEST_STATUSES = ["pending", "approved", "rejected", "withdrawn"] as const;
 
 export type ShipmentStatus = (typeof SHIPMENT_STATUSES)[number];
 export type LegMode = (typeof LEG_MODES)[number];
@@ -135,8 +143,16 @@ export const shipmentLegs = pgTable(
     departedAt: timestamp("departed_at", { withTimezone: true }),
     arrivedAt: timestamp("arrived_at", { withTimezone: true }),
     polyline: text("polyline"),
+    // Who accepted to carry this leg, and when their part of it ended (they
+    // reported arriving, or the hub scanned it). Hub staff may scan later.
+    carrierId: text("carrier_id"),
+    carrierDoneAt: timestamp("carrier_done_at", { withTimezone: true }),
+    // Air and sea legs: airline or shipping line, and the flight or vessel number.
+    transportCompany: text("transport_company"),
+    transportRef: text("transport_ref"),
   },
   (t) => [
+    index("shipment_legs_carrier_idx").on(t.carrierId).where(sql`carrier_done_at IS NULL`),
     unique("shipment_legs_shipment_seq_unique").on(t.shipmentId, t.seq),
     check("shipment_legs_mode_valid", inList("mode", LEG_MODES)),
     check("shipment_legs_status_valid", inList("status", LEG_STATUSES)),
@@ -173,12 +189,144 @@ export const hubStaff = pgTable("hub_staff", {
     .references(() => hubs.id),
 });
 
-export const shippers = pgTable("shippers", {
-  userId: text("user_id").primaryKey(),
-  hubId: uuid("hub_id")
-    .notNull()
-    .references(() => hubs.id),
-});
+// A driver: a shipper on a bike or a truck. Every column after hub_id is
+// nullable or has a default, so an older image can still insert rows.
+export const shippers = pgTable(
+  "shippers",
+  {
+    userId: text("user_id").primaryKey(),
+    hubId: uuid("hub_id")
+      .notNull()
+      .references(() => hubs.id),
+    kind: text("kind").$type<"shipper" | "truck">().notNull().default("shipper"),
+    code: text("code").unique(),
+    plate: text("plate"),
+    vehicleType: text("vehicle_type"),
+    capacity: integer("capacity").notNull().default(30),
+    // Parcels held right after the last accepted dispatch; "free" is measured against it.
+    loadBase: integer("load_base").notNull().default(0),
+    onDuty: boolean("on_duty").notNull().default(false),
+    // Sample account with nobody behind it: accepts offers by itself.
+    autoAccept: boolean("auto_accept").notNull().default(false),
+    lastOfferedAt: timestamp("last_offered_at", { withTimezone: true }),
+  },
+  () => [check("shippers_kind_valid", inList("kind", DRIVER_KINDS))],
+);
+
+// One hub asking for someone to carry parcels that share the same next leg.
+export const dispatches = pgTable(
+  "dispatches",
+  {
+    id: id(),
+    hubId: uuid("hub_id")
+      .notNull()
+      .references(() => hubs.id),
+    toHubId: uuid("to_hub_id").references(() => hubs.id), // null = customer
+    legKind: text("leg_kind").$type<(typeof LEG_KINDS)[number]>().notNull(),
+    status: text("status").$type<(typeof DISPATCH_STATUSES)[number]>().notNull(),
+    // "Ask again from the start" opens a new round; earlier answers stop counting.
+    round: integer("round").notNull().default(1),
+    firstDriverId: text("first_driver_id"),
+    driverId: text("driver_id"),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("dispatches_open_idx").on(t.createdAt).where(sql`status IN ('offering', 'waiting')`),
+    index("dispatches_hub_idx").on(t.hubId, t.createdAt),
+    check("dispatches_leg_kind_valid", inList("leg_kind", LEG_KINDS)),
+    check("dispatches_status_valid", inList("status", DISPATCH_STATUSES)),
+  ],
+);
+
+export const dispatchItems = pgTable(
+  "dispatch_items",
+  {
+    id: id(),
+    dispatchId: uuid("dispatch_id")
+      .notNull()
+      .references(() => dispatches.id, { onDelete: "cascade" }),
+    shipmentId: uuid("shipment_id")
+      .notNull()
+      .references(() => shipments.id, { onDelete: "cascade" }),
+    legSeq: integer("leg_seq").notNull(),
+    active: boolean("active").notNull().default(true),
+  },
+  (t) => [
+    index("dispatch_items_dispatch_idx").on(t.dispatchId),
+    uniqueIndex("dispatch_items_active_shipment").on(t.shipmentId).where(sql`active`),
+  ],
+);
+
+export const dispatchOffers = pgTable(
+  "dispatch_offers",
+  {
+    id: id(),
+    dispatchId: uuid("dispatch_id")
+      .notNull()
+      .references(() => dispatches.id, { onDelete: "cascade" }),
+    round: integer("round").notNull(),
+    driverId: text("driver_id").notNull(),
+    // Busy people and other hubs' drivers; they get less time and are limited per round.
+    wasBusy: boolean("was_busy").notNull(),
+    status: text("status").$type<(typeof OFFER_STATUSES)[number]>().notNull().default("open"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("dispatch_offers_dispatch_idx").on(t.dispatchId),
+    uniqueIndex("dispatch_offers_open_dispatch").on(t.dispatchId).where(sql`status = 'open'`),
+    uniqueIndex("dispatch_offers_open_driver").on(t.driverId).where(sql`status = 'open'`),
+    check("dispatch_offers_status_valid", inList("status", OFFER_STATUSES)),
+  ],
+);
+
+// What happened, for the hub-driver channel and the admin feed. dispatch_id and
+// driver_id are plain values: a foreign key would lock rows out of order.
+export const dispatchLog = pgTable(
+  "dispatch_log",
+  {
+    id: id(),
+    hubId: uuid("hub_id")
+      .notNull()
+      .references(() => hubs.id),
+    driverId: text("driver_id"),
+    dispatchId: uuid("dispatch_id"),
+    type: text("type").notNull(),
+    data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("dispatch_log_created_idx").on(t.createdAt),
+    index("dispatch_log_driver_idx").on(t.driverId, t.createdAt),
+  ],
+);
+
+// Changes a driver may only ask for; an admin decides.
+export const changeRequests = pgTable(
+  "change_requests",
+  {
+    id: id(),
+    driverId: text("driver_id").notNull(),
+    type: text("type").$type<(typeof REQUEST_TYPES)[number]>().notNull(),
+    fromValue: text("from_value").notNull(),
+    toValue: text("to_value").notNull(),
+    reason: text("reason").notNull(),
+    status: text("status").$type<(typeof REQUEST_STATUSES)[number]>().notNull().default("pending"),
+    decidedBy: text("decided_by"),
+    decisionNote: text("decision_note"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("change_requests_pending_driver").on(t.driverId).where(sql`status = 'pending'`),
+    index("change_requests_driver_idx").on(t.driverId, t.createdAt),
+    check("change_requests_type_valid", inList("type", REQUEST_TYPES)),
+    check("change_requests_status_valid", inList("status", REQUEST_STATUSES)),
+  ],
+);
 
 export const shipperLocations = pgTable(
   "shipper_locations",

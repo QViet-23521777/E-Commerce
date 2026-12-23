@@ -23,7 +23,7 @@ export interface HomeRecommendations {
 export async function fetchHomeRecommendations(limit = 12): Promise<HomeRecommendations> {
   try {
     const res = await apiRequest<HomeResponse>(`/api/recommendations/home?limit=${limit}`, {
-      method: "GET",
+      method: "GET", // i18n-ignore HTTP method
       // Optional content: an expired session must not throw the visitor off
       // the public home page.
       redirectOn401: false,
@@ -42,7 +42,7 @@ export async function fetchAlsoBought(productId: string, limit = 8): Promise<UIP
   try {
     const res = await apiRequest<{ data?: BackendProduct[] }>(
       `/api/recommendations/also-bought/${encodeURIComponent(productId)}?limit=${limit}`,
-      { method: "GET", redirectOn401: false },
+      { method: "GET", redirectOn401: false }, // i18n-ignore HTTP method
     );
     return (res.data ?? []).map(toUIProduct);
   } catch {

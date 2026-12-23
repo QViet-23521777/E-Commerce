@@ -1,6 +1,11 @@
-import { and, asc, desc, eq, notInArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, notInArray } from "drizzle-orm";
 import { getDb } from "../db/client";
-import { hubStaff, hubs, shipmentLegs, shipments, shippers } from "../db/schema";
+import { dispatchItems, hubStaff, hubs, shipmentLegs, shipments, shippers } from "../db/schema";
+import { DEFAULT_CAPACITY } from "../dispatch/config";
+import { releaseDriver } from "../dispatch/custody";
+import { checkDriverChange, heldLegs, lockDriver, nextCode } from "../dispatch/drivers";
+import { addLog } from "../dispatch/log";
+import type { DriverKind } from "../dispatch/rules";
 import { ScanError, TrackingView, applyScan } from "./shipments";
 
 export type ShipperJob = {
@@ -11,23 +16,72 @@ export type ShipperJob = {
   eta: string | null;
 };
 
-export const assignShipper = async (userId: string, hubCode: string): Promise<void> => {
+/**
+ * Gives a user a hub as a driver, or changes the hub, kind or capacity of an
+ * existing one. Code, plate and duty stay as the driver left them.
+ */
+export const assignShipper = async (
+  userId: string,
+  hubCode: string,
+  opts: { kind?: DriverKind; capacity?: number } = {},
+): Promise<void> => {
   const db = getDb();
   const [hub] = await db.select({ id: hubs.id }).from(hubs).where(eq(hubs.code, hubCode));
   if (!hub) throw new ScanError(404, "Không tìm thấy kho");
-  await db
-    .insert(shippers)
-    .values({ userId, hubId: hub.id })
-    .onConflictDoUpdate({ target: shippers.userId, set: { hubId: hub.id } });
+
+  const created = await db.transaction(async (tx) => {
+    const [existing] = await tx.select({ userId: shippers.userId }).from(shippers).where(eq(shippers.userId, userId));
+    if (existing) return false;
+    const kind = opts.kind ?? "shipper";
+    const inserted = await tx
+      .insert(shippers)
+      .values({ userId, hubId: hub.id, kind, code: await nextCode(tx, kind), capacity: opts.capacity ?? DEFAULT_CAPACITY[kind] })
+      .onConflictDoNothing({ target: shippers.userId })
+      .returning({ userId: shippers.userId });
+    if (inserted.length === 0) return false;
+    await addLog(tx, { type: "driver_assigned", hubId: hub.id, driverId: userId, data: { hub: hubCode, kind } });
+    return true;
+  });
+  if (created) return;
+
+  await lockDriver(userId, async (tx, driver) => {
+    // Moving gives parcels back first; a refusal below undoes that too.
+    if (driver.hubId !== hub.id) await releaseDriver(tx, userId);
+    await checkDriverChange(tx, driver, opts);
+    await tx
+      .update(shippers)
+      .set({ hubId: hub.id, kind: opts.kind ?? driver.kind, capacity: opts.capacity ?? driver.capacity })
+      .where(eq(shippers.userId, userId));
+    await addLog(tx, {
+      type: "driver_assigned",
+      hubId: hub.id,
+      driverId: userId,
+      notifyHubIds: [driver.hubId],
+      data: { hub: hubCode, kind: opts.kind ?? driver.kind, capacity: opts.capacity ?? driver.capacity },
+    });
+  });
 };
 
 export const removeShipper = async (userId: string): Promise<void> => {
-  await getDb().transaction(async (tx) => {
+  const [exists] = await getDb().select({ userId: shippers.userId }).from(shippers).where(eq(shippers.userId, userId));
+  if (!exists) return;
+  await lockDriver(userId, async (tx, driver) => {
+    await releaseDriver(tx, userId);
+    // Parcels out with them go back to hub staff; those between hubs keep the name.
+    const last = (await heldLegs(tx, [userId])).filter((h) => h.leg.mode === "last_mile");
+    if (last.length > 0) {
+      await tx.update(shipmentLegs).set({ carrierId: null }).where(inArray(shipmentLegs.id, last.map((h) => h.leg.id)));
+      await tx
+        .update(dispatchItems)
+        .set({ active: false })
+        .where(and(inArray(dispatchItems.shipmentId, last.map((h) => h.shipment.id)), eq(dispatchItems.active, true)));
+    }
     await tx.delete(shippers).where(eq(shippers.userId, userId));
     await tx
       .update(shipments)
       .set({ shipperId: null })
       .where(and(eq(shipments.shipperId, userId), notInArray(shipments.status, ["delivered", "cancelled"])));
+    await addLog(tx, { type: "driver_removed", hubId: driver.hubId, driverId: userId, data: { code: driver.code } });
   });
 };
 

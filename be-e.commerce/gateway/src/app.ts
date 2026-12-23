@@ -25,6 +25,7 @@ import mediaRoutes from "./routes/media.route";
 import { openapiSpec } from "./openapi";
 import { swaggerHtml } from "./utils/swaggerHtml";
 import adminRoutes from "./routes/admin.route";
+import { localize } from "./middleware/localize";
 import { stripIdentityHeaders } from "./middleware/stripIdentityHeaders";
 import {
   generalLimiter,
@@ -39,6 +40,7 @@ export const createApp = () => {
   app.use("*", stripIdentityHeaders);
   app.use("*", secureHeaders());
   app.use("*", compress());
+  app.use("*", localize());
 
   const allowedOrigins = (
     process.env.ALLOWED_ORIGINS ?? "http://localhost:3100"
@@ -52,7 +54,7 @@ export const createApp = () => {
     cors({
       origin: allowedOrigins,
       credentials: true,
-      allowHeaders: ["Content-Type", "Authorization"],
+      allowHeaders: ["Content-Type", "Authorization", "Accept-Language"],
       allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     }),
   );

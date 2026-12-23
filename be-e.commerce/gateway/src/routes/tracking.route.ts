@@ -68,4 +68,20 @@ router.post(
     Request(c, `${base()}/admin/shipments/${param(c, "orderId")}/simulate`, "POST"),
 );
 
+for (const list of ["drivers", "legs", "log"]) {
+  router.get(`/admin/${list}`, ...adminChain, (c) => Request(c, `${base()}/admin/${list}`, "GET"));
+}
+
+router.get("/admin/requests", ...adminChain, (c) => {
+  const status = c.req.query("status");
+  const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+  return Request(c, `${base()}/admin/requests${qs}`, "GET");
+});
+
+for (const action of ["approve", "reject"]) {
+  router.post(`/admin/requests/:id/${action}`, ...adminChain, validId("id"), (c) =>
+    Request(c, `${base()}/admin/requests/${param(c, "id")}/${action}`, "POST"),
+  );
+}
+
 export default router;

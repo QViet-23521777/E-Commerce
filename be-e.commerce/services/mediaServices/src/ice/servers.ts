@@ -32,9 +32,9 @@ async function fetchProvider(
       `https://${app}.metered.live/api/v1/turn/credentials?apiKey=${encodeURIComponent(apiKey)}`,
       { signal },
     );
-    if (!res.ok) throw new Error(`metered responded ${res.status}`);
+    if (!res.ok) throw new Error(`metered responded ${res.status}`); // i18n-ignore logged only
     const body = await res.json();
-    if (!Array.isArray(body)) throw new Error("metered returned unexpected body");
+    if (!Array.isArray(body)) throw new Error("metered returned unexpected body"); // i18n-ignore logged only
     return { servers: body, ttl: HOUR };
   }
   if (provider === "cloudflare") {
@@ -47,9 +47,9 @@ async function fetchProvider(
         signal,
       },
     );
-    if (!res.ok) throw new Error(`cloudflare responded ${res.status}`);
+    if (!res.ok) throw new Error(`cloudflare responded ${res.status}`); // i18n-ignore logged only
     const body = (await res.json()) as { iceServers?: RTCIceServerLike[] };
-    if (!Array.isArray(body.iceServers)) throw new Error("cloudflare returned unexpected body");
+    if (!Array.isArray(body.iceServers)) throw new Error("cloudflare returned unexpected body"); // i18n-ignore logged only
     return { servers: body.iceServers, ttl: 23 * HOUR };
   }
   return null;

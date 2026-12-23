@@ -5,7 +5,7 @@ import type { Order } from "./orders";
 // order's items to the seller's own lines and adds `sellerSubtotal`, so revenue
 // is simply the sum of that across paid orders. Amounts are integer VND.
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]; // i18n-ignore fallback only; pages translate by monthIndex
 
 /** Per-order revenue contribution for this seller. */
 const orderRevenue = (o: Order): number =>
@@ -18,12 +18,12 @@ const isCancelled = (o: Order): boolean =>
   o.fulfillmentStatus === "cancelled" || !!o.cancelledAt;
 
 /** Revenue per month for the trailing 6 months (cancelled orders excluded). */
-export function monthlyRevenue(orders: Order[]): { month: string; value: number }[] {
+export function monthlyRevenue(orders: Order[]): { month: string; monthIndex: number; value: number }[] {
   const now = new Date();
-  const buckets: { month: string; value: number; key: string }[] = [];
+  const buckets: { month: string; monthIndex: number; value: number; key: string }[] = [];
   for (let i = 5; i >= 0; i--) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    buckets.push({ month: MONTHS[d.getMonth()], value: 0, key: `${d.getFullYear()}-${d.getMonth()}` });
+    buckets.push({ month: MONTHS[d.getMonth()], monthIndex: d.getMonth(), value: 0, key: `${d.getFullYear()}-${d.getMonth()}` });
   }
   const index = new Map(buckets.map((b, i) => [b.key, i]));
   for (const o of orders) {
@@ -33,7 +33,7 @@ export function monthlyRevenue(orders: Order[]): { month: string; value: number 
     const i = index.get(key);
     if (i !== undefined) buckets[i].value += orderRevenue(o);
   }
-  return buckets.map(({ month, value }) => ({ month, value }));
+  return buckets.map(({ month, monthIndex, value }) => ({ month, monthIndex, value }));
 }
 
 export interface RevenueSummary {
@@ -81,7 +81,7 @@ export type TransactionType = "payout" | "refund";
 export interface DerivedTransaction {
   id: string;
   type: TransactionType;
-  label: string;
+  short: string; // "#12345678", shown inside the translated label
   amount: number; // positive = inflow, negative = outflow
   date: string;
   status: "completed" | "pending";
@@ -98,7 +98,7 @@ export function ordersToTransactions(orders: Order[]): DerivedTransaction[] {
         txns.push({
           id: `${o.orderId}-refund`,
           type: "refund",
-          label: `Refund issued · ${short}`,
+          short,
           amount: -orderRevenue(o),
           date: o.cancelledAt || o.refundedAt || o.createdAt || "",
           status: "completed",
@@ -109,7 +109,7 @@ export function ordersToTransactions(orders: Order[]): DerivedTransaction[] {
     txns.push({
       id: `${o.orderId}-payout`,
       type: "payout",
-      label: `Order payout · ${short}`,
+      short,
       amount: orderRevenue(o),
       date: o.paidAt || o.createdAt || "",
       status: o.fulfillmentStatus === "delivered" ? "completed" : "pending",
@@ -120,10 +120,7 @@ export function ordersToTransactions(orders: Order[]): DerivedTransaction[] {
   );
 }
 
-/** Short human date for the transaction feed. */
-export function shortDate(iso: string): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+/** True when a transaction date can be formatted ("" and garbage cannot). */
+export function hasValidDate(iso: string): boolean {
+  return !!iso && !isNaN(new Date(iso).getTime());
 }

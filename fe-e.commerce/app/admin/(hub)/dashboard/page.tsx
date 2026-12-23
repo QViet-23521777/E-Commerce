@@ -13,27 +13,31 @@ import {
   Star,
 } from "lucide-react";
 import Link from "next/link";
+import { useLocale, useTranslations } from "next-intl";
 import TwoFactorToggle from "@/components/TwoFactorToggle";
 import { fetchAdminUserStats, fetchProductStats } from "@/lib/admin";
 import { fetchFeedback, type Feedback } from "@/lib/support";
 import { fetchModerationProducts, type ModerationProduct } from "@/lib/moderation";
+import { useFormat } from "@/lib/useFormat";
+import { intlLocale, type Lang } from "@/lib/lang";
+import { translateOr } from "@/lib/i18nKeys";
+import { hasValidDate } from "@/lib/analytics";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
-const today = new Date().toLocaleDateString("en-US", {
-  weekday: "long",
-  month: "long",
-  day: "numeric",
-});
-
-function fmtDate(iso?: string): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
-
 export default function AdminDashboardPage() {
+  const t = useTranslations("admin.dashboard");
+  const tMonth = useTranslations("common.monthsShort");
+  const f = useFormat();
+  const locale = intlLocale(useLocale() as Lang);
+  const today = new Intl.DateTimeFormat(locale, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    timeZone: "Asia/Ho_Chi_Minh", // i18n-ignore time zone id
+  }).format(new Date());
+  const fmtDate = (iso?: string): string => (iso && hasValidDate(iso) ? f.date(iso) : "—");
+
   const [totalUsers, setTotalUsers] = useState<number | null>(null);
   const [signups, setSignups] = useState<{ month: string; value: number }[]>([]);
   const [products, setProducts] = useState<{ total: number; pending: number } | null>(null);
@@ -79,36 +83,43 @@ export default function AdminDashboardPage() {
       ? Math.round(((thisMonthSignups - lastMonthSignups) / lastMonthSignups) * 100)
       : null;
 
+  const signupText =
+    signupPct === null ? null : `${signupPct >= 0 ? "+" : ""}${f.number(signupPct)}%`;
+
   const STATS = [
     {
-      label: "Total Users",
-      value: totalUsers === null ? "…" : totalUsers.toLocaleString(),
-      sub: signupPct === null ? "—" : `${signupPct >= 0 ? "+" : ""}${signupPct}% this month`,
-      up: (signupPct ?? 0) > 0,
+      id: "totalUsers",
+      label: t("stats.totalUsers"),
+      value: totalUsers === null ? "…" : f.number(totalUsers),
+      delta: (signupPct ?? 0) > 0 ? signupText : null,
+      sub: signupText === null ? "—" : t("thisMonthPct", { pct: signupText }),
       icon: Users,
       accent: "text-green-600",
     },
     {
-      label: "Total Products",
-      value: products === null ? "…" : products.total.toLocaleString(),
-      sub: `${products?.pending ?? 0} pending review`,
-      up: false,
+      id: "totalProducts",
+      label: t("stats.totalProducts"),
+      value: products === null ? "…" : f.number(products.total),
+      delta: null,
+      sub: t("pendingReview", { count: products?.pending ?? 0 }),
       icon: Package,
       accent: "text-on-surface-variant",
     },
     {
-      label: "Pending Approvals",
-      value: products === null ? "…" : String(products.pending),
-      sub: "Needs attention",
-      up: false,
+      id: "pendingApprovals",
+      label: t("stats.pendingApprovals"),
+      value: products === null ? "…" : f.number(products.pending),
+      delta: null,
+      sub: t("needsAttention"),
       icon: Clock,
       accent: "text-amber-600",
     },
     {
-      label: "Open Feedback",
-      value: String(openFeedback.length),
-      sub: `${urgentCount} marked urgent`,
-      up: false,
+      id: "openFeedback",
+      label: t("stats.openFeedback"),
+      value: f.number(openFeedback.length),
+      delta: null,
+      sub: t("markedUrgent", { count: urgentCount }),
       icon: MessageSquare,
       accent: "text-red-500",
     },
@@ -120,10 +131,10 @@ export default function AdminDashboardPage() {
       <div className="mb-8">
         <div className="flex items-center gap-2 mb-1">
           <div className="h-px w-5 bg-red-400" />
-          <p className="text-label-caps text-red-500">Platform Overview</p>
+          <p className="text-label-caps text-red-500">{t("eyebrow")}</p>
         </div>
-        <h1 className="text-2xl font-bold text-deep-navy tracking-tight">Admin Dashboard</h1>
-        <p className="text-sm text-on-surface-variant mt-0.5">ShopIn Platform · {today}</p>
+        <h1 className="text-2xl font-bold text-deep-navy tracking-tight">{t("title")}</h1>
+        <p className="text-sm text-on-surface-variant mt-0.5">{t("subtitle", { date: today })}</p>
       </div>
 
       {/* KPI cards */}
@@ -132,7 +143,7 @@ export default function AdminDashboardPage() {
           const Icon = stat.icon;
           return (
             <motion.div
-              key={stat.label}
+              key={stat.id}
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.35, ease: EASE, delay: i * 0.06 }}
@@ -142,10 +153,10 @@ export default function AdminDashboardPage() {
                 <div className="w-9 h-9 bg-surface-container-low border border-outline-variant rounded-lg flex items-center justify-center">
                   <Icon className="w-4 h-4 text-deep-navy" />
                 </div>
-                {stat.up && (
+                {stat.delta && (
                   <span className="text-[11px] font-bold text-green-600 flex items-center gap-0.5">
                     <ArrowUpRight className="w-3 h-3" />
-                    {stat.sub.split(" ")[0]}
+                    {stat.delta}
                   </span>
                 )}
               </div>
@@ -167,8 +178,8 @@ export default function AdminDashboardPage() {
         >
           <div className="flex items-center justify-between mb-6">
             <div>
-              <p className="text-label-caps text-primary mb-0.5">Growth</p>
-              <h2 className="font-bold text-deep-navy">New User Registrations</h2>
+              <p className="text-label-caps text-primary mb-0.5">{t("growth")}</p>
+              <h2 className="font-bold text-deep-navy">{t("newRegistrations")}</h2>
             </div>
             {signupPct !== null && (
               <span className={`text-sm font-bold flex items-center gap-1 border px-2.5 py-1 rounded-full ${
@@ -177,7 +188,7 @@ export default function AdminDashboardPage() {
                   : "text-red-600 bg-red-50 border-red-200"
               }`}>
                 <ArrowUpRight className="w-3.5 h-3.5" />
-                {signupPct >= 0 ? "+" : ""}{signupPct}%
+                {signupText}
               </span>
             )}
           </div>
@@ -200,15 +211,15 @@ export default function AdminDashboardPage() {
                     />
                   </div>
                   <span className={`text-[10px] font-medium ${isLatest ? "text-deep-navy font-bold" : "text-on-surface-variant"}`}>
-                    {bar.month}
+                    {translateOr(tMonth, bar.month.toLowerCase(), bar.month)}
                   </span>
                 </div>
               );
             })}
           </div>
           <div className="mt-4 pt-4 border-t border-outline-variant flex justify-between text-xs text-on-surface-variant">
-            <span>Trailing 6 months</span>
-            <span className="font-bold text-deep-navy">{thisMonthSignups} new users this month</span>
+            <span>{t("trailing6")}</span>
+            <span className="font-bold text-deep-navy">{t("newUsersThisMonth", { count: thisMonthSignups })}</span>
           </div>
         </motion.div>
 
@@ -224,13 +235,13 @@ export default function AdminDashboardPage() {
               <Clock className="w-3.5 h-3.5 text-amber-600" />
             </div>
             <div>
-              <h2 className="font-bold text-deep-navy text-sm">Pending Approvals</h2>
-              <p className="text-[10px] text-on-surface-variant">Products awaiting review</p>
+              <h2 className="font-bold text-deep-navy text-sm">{t("pendingTitle")}</h2>
+              <p className="text-[10px] text-on-surface-variant">{t("awaitingReview")}</p>
             </div>
           </div>
           <div className="space-y-3">
             {pendingList.length === 0 ? (
-              <p className="text-sm text-on-surface-variant py-4">No products awaiting review.</p>
+              <p className="text-sm text-on-surface-variant py-4">{t("noPending")}</p>
             ) : (
               pendingList.map((p) => (
                 <div key={p._id} className="py-2 border-b border-outline-variant last:border-0">
@@ -244,7 +255,7 @@ export default function AdminDashboardPage() {
             href="/admin/products"
             className="mt-4 flex items-center gap-1 text-xs font-bold text-primary hover:text-deep-navy transition-colors"
           >
-            Review all <ChevronRight className="w-3 h-3" />
+            {t("reviewAll")} <ChevronRight className="w-3 h-3" />
           </Link>
         </motion.div>
       </div>
@@ -259,59 +270,59 @@ export default function AdminDashboardPage() {
         <div className="flex items-center justify-between px-6 py-4 border-b-2 border-deep-navy">
           <div className="flex items-center gap-2">
             <MessageSquare className="w-4 h-4 text-deep-navy" />
-            <h2 className="font-bold text-deep-navy">Recent Feedback</h2>
+            <h2 className="font-bold text-deep-navy">{t("recentFeedback")}</h2>
           </div>
           <Link
             href="/admin/feedback"
             className="text-xs font-bold text-primary hover:text-deep-navy transition-colors flex items-center gap-1"
           >
-            View all <ChevronRight className="w-3 h-3" />
+            {t("viewAll")} <ChevronRight className="w-3 h-3" />
           </Link>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full">
             <thead>
               <tr className="bg-surface-container-low border-b border-outline-variant">
-                {["Author", "Subject", "Rating", "Status", "Date"].map((h) => (
+                {(["author", "subject", "rating", "status", "date"] as const).map((h) => (
                   <th key={h} className="text-left text-[10px] font-bold uppercase tracking-widest text-on-surface-variant px-5 py-3 first:pl-6">
-                    {h}
+                    {t(`columns.${h}`)}
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody className="divide-y divide-outline-variant">
               {recentFeedback.length === 0 ? (
-                <tr><td colSpan={5} className="px-6 py-8 text-center text-sm text-on-surface-variant">No feedback yet.</td></tr>
+                <tr><td colSpan={5} className="px-6 py-8 text-center text-sm text-on-surface-variant">{t("noFeedback")}</td></tr>
               ) : (
-                recentFeedback.map((f) => (
-                  <tr key={f.id} className="hover:bg-surface-container-low transition-colors">
+                recentFeedback.map((fb) => (
+                  <tr key={fb.id} className="hover:bg-surface-container-low transition-colors">
                     <td className="px-6 py-3.5">
                       <div className="flex items-center gap-3">
                         <div className="w-7 h-7 bg-surface-container rounded-full flex items-center justify-center text-[10px] font-bold text-deep-navy shrink-0">
-                          {(f.author || "?").split(" ").map((n) => n[0]).join("").slice(0, 2)}
+                          {(fb.author || "?").split(" ").map((n) => n[0]).join("").slice(0, 2)}
                         </div>
-                        <span className="text-sm font-semibold text-deep-navy">{f.author}</span>
+                        <span className="text-sm font-semibold text-deep-navy">{fb.author}</span>
                       </div>
                     </td>
-                    <td className="px-5 py-3.5 text-sm text-on-surface-variant max-w-[220px] truncate">{f.subject}</td>
+                    <td className="px-5 py-3.5 text-sm text-on-surface-variant max-w-[220px] truncate">{fb.subject}</td>
                     <td className="px-5 py-3.5">
                       <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-600">
-                        <Star className="w-3 h-3 fill-amber-400 text-amber-400" /> {f.rating}
+                        <Star className="w-3 h-3 fill-amber-400 text-amber-400" /> {fb.rating}
                       </span>
                     </td>
                     <td className="px-5 py-3.5">
                       <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                        f.status === "resolved"
+                        fb.status === "resolved"
                           ? "bg-primary/10 text-primary border-primary/20"
-                          : f.urgent
+                          : fb.urgent
                           ? "bg-red-50 text-red-500 border-red-200"
                           : "bg-amber-50 text-amber-700 border-amber-200"
                       }`}>
-                        {f.status === "resolved" && <CheckCircle2 className="w-2.5 h-2.5" />}
-                        {f.status === "resolved" ? "Resolved" : f.urgent ? "Urgent" : "Open"}
+                        {fb.status === "resolved" && <CheckCircle2 className="w-2.5 h-2.5" />}
+                        {fb.status === "resolved" ? t("status.resolved") : fb.urgent ? t("status.urgent") : t("status.open")}
                       </span>
                     </td>
-                    <td className="px-5 py-3.5 text-sm text-on-surface-variant">{fmtDate(f.createdAt)}</td>
+                    <td className="px-5 py-3.5 text-sm text-on-surface-variant">{fmtDate(fb.createdAt)}</td>
                   </tr>
                 ))
               )}

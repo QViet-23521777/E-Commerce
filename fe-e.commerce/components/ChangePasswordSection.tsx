@@ -2,13 +2,9 @@
 
 import { Check, Eye, EyeOff, ShieldCheck, X } from "lucide-react";
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 import { apiRequest } from "@/lib/api";
 import { getAccessToken, saveTokens } from "@/lib/auth";
-
-const ERROR_TEXT: Record<string, string> = {
-  OLD_PASSWORD_INCORRECT: "Your current password is not correct.",
-  PASSWORD_SAME_AS_OLD: "Choose a password different from your current one.",
-};
 
 function PasswordField({
   label,
@@ -29,6 +25,7 @@ function PasswordField({
   invalid?: boolean;
   children?: React.ReactNode;
 }) {
+  const t = useTranslations("auth.common");
   return (
     <div>
       <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-on-surface-variant mb-2.5">
@@ -48,7 +45,7 @@ function PasswordField({
           type="button"
           tabIndex={-1}
           onClick={onToggleVisible}
-          aria-label={visible ? "Hide password" : "Show password"}
+          aria-label={visible ? t("hidePassword") : t("showPassword")}
           className="absolute right-0 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-outline hover:text-deep-navy transition-colors"
         >
           {visible ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -61,6 +58,8 @@ function PasswordField({
 
 /** Change the password of whoever is signed in here: a buyer, a seller or an admin. */
 export default function ChangePasswordSection() {
+  const t = useTranslations("auth.changePassword");
+  const tCommon = useTranslations("common");
   const [cpCurrent, setCpCurrent] = useState("");
   const [cpNew, setCpNew] = useState("");
   const [cpConfirm, setCpConfirm] = useState("");
@@ -80,7 +79,7 @@ export default function ChangePasswordSection() {
     setCpError("");
     setCpSuccess("");
     if (cpNew !== cpConfirm) {
-      setCpError("New passwords do not match");
+      setCpError(t("newMismatch"));
       return;
     }
     setCpLoading(true);
@@ -88,7 +87,7 @@ export default function ChangePasswordSection() {
       const res = await apiRequest<{ tokens?: { accessToken: string; refreshToken: string } }>(
         "/api/users/change-password",
         {
-          method: "POST",
+          method: "POST", // i18n-ignore HTTP method
           body: {
             token: getAccessToken(),
             oldPassword: cpCurrent,
@@ -101,8 +100,8 @@ export default function ChangePasswordSection() {
       if (res.tokens) saveTokens(res.tokens.accessToken, res.tokens.refreshToken);
       setCpSuccess(
         res.tokens
-          ? "Password changed. Other devices will have to sign in again."
-          : "Password changed successfully.",
+          ? t("successOthers")
+          : t("success"),
       );
       setCpCurrent("");
       setCpNew("");
@@ -110,7 +109,7 @@ export default function ChangePasswordSection() {
       setShow({ current: false, next: false, confirm: false });
     } catch (err: unknown) {
       const e = err as { message?: string };
-      setCpError(ERROR_TEXT[e?.message ?? ""] ?? e?.message ?? "Failed to change password.");
+      setCpError(e?.message || t("failed"));
     } finally {
       setCpLoading(false);
     }
@@ -122,17 +121,17 @@ export default function ChangePasswordSection() {
       <div className="pb-5 border-b-2 border-deep-navy">
         <div className="flex items-center gap-2.5 mb-1.5">
           <div className="w-5 h-px bg-primary-container flex-shrink-0" />
-          <p className="text-label-caps text-primary">Security</p>
+          <p className="text-label-caps text-primary">{t("eyebrow")}</p>
         </div>
-        <h2 className="text-headline-md text-deep-navy leading-tight">Change Password</h2>
+        <h2 className="text-headline-md text-deep-navy leading-tight">{t("title")}</h2>
         <p className="text-sm text-on-surface-variant mt-1">
-          Choose a strong password you don&apos;t reuse on other sites.
+          {t("hint")}
         </p>
       </div>
 
       <form className="space-y-7" onSubmit={handleChangePassword}>
         <PasswordField
-          label="Current Password"
+          label={t("current")}
           value={cpCurrent}
           onChange={(v) => { setCpCurrent(v); setCpError(""); setCpSuccess(""); }}
           visible={show.current}
@@ -141,7 +140,7 @@ export default function ChangePasswordSection() {
         />
 
         <PasswordField
-          label="New Password"
+          label={t("new")}
           value={cpNew}
           onChange={(v) => { setCpNew(v); setCpError(""); setCpSuccess(""); }}
           visible={show.next}
@@ -159,13 +158,13 @@ export default function ChangePasswordSection() {
                 longEnough ? "text-primary" : "text-on-surface-variant"
               }`}
             >
-              At least 8 characters
+              {t("minLength")}
             </span>
           </div>
         </PasswordField>
 
         <PasswordField
-          label="Confirm New Password"
+          label={t("confirmNew")}
           value={cpConfirm}
           onChange={(v) => { setCpConfirm(v); setCpError(""); setCpSuccess(""); }}
           visible={show.confirm}
@@ -178,12 +177,12 @@ export default function ChangePasswordSection() {
               {matches ? (
                 <>
                   <Check className="w-3 h-3 text-primary" />
-                  <span className="text-[11px] font-medium text-primary">Passwords match</span>
+                  <span className="text-[11px] font-medium text-primary">{t("match")}</span>
                 </>
               ) : (
                 <>
                   <X className="w-3 h-3 text-error" />
-                  <span className="text-[11px] font-medium text-error">Passwords don&apos;t match yet</span>
+                  <span className="text-[11px] font-medium text-error">{t("noMatchYet")}</span>
                 </>
               )}
             </div>
@@ -198,9 +197,9 @@ export default function ChangePasswordSection() {
             className="w-4 h-4 mt-0.5 accent-deep-navy"
           />
           <span className="text-sm text-deep-navy">
-            Sign out of other devices
+            {t("logoutOthers")}
             <span className="block text-xs text-on-surface-variant mt-0.5">
-              Choose this if someone else may know your password. It can take up to a day to reach every device.
+              {t("logoutOthersHint")}
             </span>
           </span>
         </label>
@@ -224,7 +223,7 @@ export default function ChangePasswordSection() {
             disabled={!canSubmit}
             className="h-11 px-8 bg-primary-container text-deep-navy text-label-caps font-bold rounded-xl border-2 border-transparent hover:border-deep-navy transition-colors duration-150 active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:border-transparent"
           >
-            {cpLoading ? "Saving…" : "Update Password"}
+            {cpLoading ? tCommon("saving") : t("submit")}
           </button>
         </div>
       </form>

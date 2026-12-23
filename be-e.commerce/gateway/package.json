@@ -8,6 +8,7 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "test": "npm run build && node --test dist/__tests__/*.test.js",
+    "i18n:missing": "npm run build && node dist/i18n/missing.js",
     "type-check": "tsc --noEmit"
   },
   "keywords": [],

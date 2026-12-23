@@ -35,7 +35,7 @@ export async function replyToReview(
 ): Promise<void> {
   await apiRequest(
     `/api/products/${encodeURIComponent(productId)}/reviews/${encodeURIComponent(reviewId)}/reply`,
-    { method: "POST", body: { body } },
+    { method: "POST", body: { body } }, // i18n-ignore HTTP method
   );
 }
 
@@ -46,7 +46,7 @@ export async function reportReview(
 ): Promise<void> {
   await apiRequest(
     `/api/products/${encodeURIComponent(productId)}/reviews/${encodeURIComponent(reviewId)}/report`,
-    { method: "POST" },
+    { method: "POST" }, // i18n-ignore HTTP method
   );
 }
 
@@ -58,7 +58,7 @@ export async function moderateReview(
 ): Promise<void> {
   await apiRequest(
     `/api/products/${encodeURIComponent(productId)}/reviews/${encodeURIComponent(reviewId)}/moderate`,
-    { method: "PATCH", body: { hidden } },
+    { method: "PATCH", body: { hidden } }, // i18n-ignore HTTP method
   );
 }
 
@@ -67,7 +67,7 @@ export async function fetchSellerReviews(): Promise<SellerReviewRow[]> {
   try {
     const res = await apiRequest<{ success: boolean; data: SellerReviewRow[] }>(
       `/api/products/reviews/seller`,
-      { method: "GET" },
+      { method: "GET" }, // i18n-ignore HTTP method
     );
     return Array.isArray(res.data) ? res.data : [];
   } catch {
@@ -80,7 +80,7 @@ export async function fetchReportedReviews(): Promise<SellerReviewRow[]> {
   try {
     const res = await apiRequest<{ success: boolean; data: SellerReviewRow[] }>(
       `/api/products/reviews/reported`,
-      { method: "GET" },
+      { method: "GET" }, // i18n-ignore HTTP method
     );
     return Array.isArray(res.data) ? res.data : [];
   } catch {

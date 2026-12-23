@@ -2,6 +2,7 @@ import { apiRequest } from "./api";
 import { getUser } from "./auth";
 
 export { callMessageLabel } from "./callLabel";
+export { chatTimeLabelFor, type ChatTimeFormat } from "./chatTime";
 
 export type ChatPerspective = "buyer" | "shop";
 
@@ -66,11 +67,11 @@ export function currentUserId(): string | null {
   return getUser()?.userId ?? null;
 }
 
-/** Display name the buyer presents to the shop (name → email local-part → "Customer"). */
-export function currentDisplayName(): string {
+/** Display name the buyer presents to the shop (name → email local-part → `fallback`). */
+export function currentDisplayName(fallback: string): string {
   const u = getUser();
-  if (!u) return "Customer";
-  return u.name || u.email?.split("@")[0] || "Customer";
+  if (!u) return fallback;
+  return u.name || u.email?.split("@")[0] || fallback;
 }
 
 export async function listConversations(): Promise<ChatConversation[]> {
@@ -107,13 +108,13 @@ export async function sendMessage(
   const res = await apiRequest<{
     success: boolean;
     data: { conversationId: string; message: ChatMessage };
-  }>("/api/chat/messages", { method: "POST", body: payload });
+  }>("/api/chat/messages", { method: "POST", body: payload }); // i18n-ignore HTTP method
   return res.data;
 }
 
 export async function markRead(conversationId: string): Promise<void> {
   await apiRequest(`/api/chat/conversations/${conversationId}/read`, {
-    method: "POST",
+    method: "POST", // i18n-ignore HTTP method
   });
 }
 
@@ -147,19 +148,4 @@ export function chatInitials(name: string): string {
   if (parts.length === 0) return "?";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
-}
-
-export function chatTimeLabel(iso: string): string {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  const now = new Date();
-  const sameDay = d.toDateString() === now.toDateString();
-  if (sameDay) {
-    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  }
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
-  return d.toLocaleDateString([], { month: "short", day: "numeric" });
 }

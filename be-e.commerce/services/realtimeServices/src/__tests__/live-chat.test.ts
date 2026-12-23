@@ -58,7 +58,7 @@ test("a guest chatting gets a login error", async () => {
   await join(g);
   const err = once(g, "live:error");
   g.emit("live:chat", { sessionId: "s1", text: "hi" });
-  assert.deepEqual(await err, { message: "Đăng nhập để chat" });
+  assert.deepEqual(await err, { message: "Đăng nhập để chat", code: "socket.loginToChat" });
 });
 
 test("an authed user's chat reaches another socket in the room, with the pinned shape", async () => {
@@ -100,7 +100,7 @@ test("a second message within 2 s is rate limited", async () => {
   await first;
   const err = once(a, "live:error");
   a.emit("live:chat", { sessionId: "s1", text: "two" });
-  assert.deepEqual(await err, { message: "Bạn gửi quá nhanh, chờ chút nhé" });
+  assert.deepEqual(await err, { message: "Bạn gửi quá nhanh, chờ chút nhé", code: "socket.rateLimited" });
 });
 
 test("censor replaces banned words case-insensitively", () => {

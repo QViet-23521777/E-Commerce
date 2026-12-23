@@ -6,7 +6,6 @@ import {
   appendChat,
   canSend,
   liveReducer,
-  viewersLabel,
   shouldReviveGuestSocket,
   shouldRecycleSocket,
   CHAT_INTERVAL_MS,
@@ -41,12 +40,6 @@ test("appendChat default max is 200", () => {
   for (let i = 0; i < 205; i++) list = appendChat(list, msg(String(i)));
   assert.equal(list.length, 200);
   assert.equal(list[0].id, "5");
-});
-
-test("viewersLabel formats the count", () => {
-  assert.equal(viewersLabel(0), "Đang xem: 0");
-  assert.equal(viewersLabel(12), "Đang xem: 12");
-  assert.equal(viewersLabel(-3), "Đang xem: 0");
 });
 
 test("canSend enforces one message per interval", () => {
@@ -112,6 +105,27 @@ test("serverError 'đã kết thúc' ends the room", () => {
     const s = liveReducer({ ...initialLiveState, status }, { type: "serverError", message: "Buổi live đã kết thúc" });
     assert.equal(s.status, "ended");
   }
+});
+
+test("serverError with code socket.liveEnded ends the room whatever the language of the message", () => {
+  for (const status of ["scheduled", "live"] as const) {
+    const s = liveReducer(
+      { ...initialLiveState, status },
+      { type: "serverError", message: "This live stream has ended", code: "socket.liveEnded" },
+    );
+    assert.equal(s.status, "ended");
+  }
+});
+
+test("serverError without a code and the old Vietnamese message still ends the room", () => {
+  const s = liveReducer({ ...initialLiveState, status: "live" }, { type: "serverError", message: "Buổi live đã kết thúc" });
+  assert.equal(s.status, "ended");
+});
+
+test("serverError with an unknown code leaves the state alone", () => {
+  const before = { ...initialLiveState, status: "live" as const };
+  const s = liveReducer(before, { type: "serverError", message: "Something else", code: "socket.other" });
+  assert.equal(s, before);
 });
 
 test("serverError 'chưa bắt đầu' only keeps scheduled, never downgrades", () => {

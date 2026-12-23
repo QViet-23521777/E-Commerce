@@ -16,6 +16,7 @@
     "lucide-react": "^1.14.0",
     "motion": "^12.38.0",
     "next": "16.1.6",
+    "next-intl": "^4.17.4",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "react-leaflet": "^5.0.0",

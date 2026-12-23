@@ -1,11 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { studioErrorText, voucherPayload, CAPTURE_720P } from "../lib/liveStudio.ts";
+import { studioErrorText, studioFailure, voucherPayload, CAPTURE_720P } from "../lib/liveStudio.ts";
 
-test("studioErrorText maps 503 to the not-configured copy", () => {
-  assert.equal(studioErrorText({ status: 503, message: "x" }, "f"), "Livestream chưa được cấu hình");
-  assert.equal(studioErrorText({ status: 409, message: "Buổi live đã kết thúc" }, "f"), "Buổi live đã kết thúc");
-  assert.equal(studioErrorText(null, "f"), "f");
+test("studioFailure keeps the server message, even for a 503", () => {
+  const tr = (k: string) => `T:${k}`;
+  assert.equal(studioErrorText(studioFailure({ status: 503, message: "Livestream is not configured" }, "startFailed"), tr), "Livestream is not configured");
+  assert.equal(studioErrorText(studioFailure({ status: 409, message: "Buổi live đã kết thúc" }, "startFailed"), tr), "Buổi live đã kết thúc");
+});
+
+test("studioFailure falls back to the key only when there is no message", () => {
+  const tr = (k: string) => `T:${k}`;
+  assert.equal(studioErrorText(studioFailure({ status: 503 }, "startFailed"), tr), "T:startFailed");
+  assert.equal(studioErrorText(studioFailure(null, "endFailed"), tr), "T:endFailed");
+  assert.equal(studioErrorText(studioFailure({ message: "" }, "endFailed"), tr), "T:endFailed");
 });
 
 test("voucherPayload validates and maps the form", () => {

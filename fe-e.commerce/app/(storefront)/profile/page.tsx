@@ -31,6 +31,9 @@ import { motion, AnimatePresence } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useRef, useEffect, useCallback } from "react";
+import { useTranslations } from "next-intl";
+import { useFormat } from "@/lib/useFormat";
+import { translateOr } from "@/lib/i18nKeys";
 import { clearTokens, getUser } from "@/lib/auth";
 import { clearLocalCart } from "@/lib/cart";
 import { fetchMyProfile, updateMyProfile, type UserProfileData } from "@/lib/user";
@@ -42,10 +45,9 @@ import {
   type PointsSummary,
 } from "@/lib/wallet";
 import { fetchActivityHistory, type ActivityRecord } from "@/lib/activity";
-import { formatVND, fetchProductById, type UIProduct } from "@/lib/products";
+import { fetchProductById, type UIProduct } from "@/lib/products";
 import {
   fetchMyOrders,
-  FULFILLMENT_LABEL,
   type Order,
   type FulfillmentStatus,
 } from "@/lib/orders";
@@ -64,14 +66,18 @@ type TabId =
   | "settings"
   | "change-password";
 
-const TABS: { id: TabId; label: string; icon: React.ReactNode }[] = [
-  { id: "overview", label: "Overview", icon: <LayoutDashboard className="w-4 h-4" /> },
-  { id: "activity", label: "Activity", icon: <History className="w-4 h-4" /> },
-  { id: "wishlist", label: "Wishlist", icon: <Heart className="w-4 h-4" /> },
-  { id: "rewards", label: "Rewards", icon: <Gift className="w-4 h-4" /> },
-  { id: "vouchers", label: "Vouchers", icon: <Ticket className="w-4 h-4" /> },
-  { id: "settings", label: "Settings", icon: <Settings className="w-4 h-4" /> },
-  { id: "change-password", label: "Security", icon: <Settings className="w-4 h-4" /> },
+const TABS: {
+  id: TabId;
+  labelKey: "overview" | "activity" | "wishlist" | "rewards" | "vouchers" | "settings" | "security";
+  icon: React.ReactNode;
+}[] = [
+  { id: "overview", labelKey: "overview", icon: <LayoutDashboard className="w-4 h-4" /> },
+  { id: "activity", labelKey: "activity", icon: <History className="w-4 h-4" /> },
+  { id: "wishlist", labelKey: "wishlist", icon: <Heart className="w-4 h-4" /> },
+  { id: "rewards", labelKey: "rewards", icon: <Gift className="w-4 h-4" /> },
+  { id: "vouchers", labelKey: "vouchers", icon: <Ticket className="w-4 h-4" /> },
+  { id: "settings", labelKey: "settings", icon: <Settings className="w-4 h-4" /> },
+  { id: "change-password", labelKey: "security", icon: <Settings className="w-4 h-4" /> },
 ];
 
 function initialsFromName(name?: string): string {
@@ -82,11 +88,9 @@ function initialsFromName(name?: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-function formatMemberSince(iso?: string): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString("en-US", { month: "short", year: "numeric" });
+// A date shown as text, or "—" when missing or not a real date.
+function safeDate(iso: string | undefined, date: (v: string) => string): string {
+  return iso && !Number.isNaN(new Date(iso).getTime()) ? date(iso) : "—";
 }
 
 // ── Order display helpers ─────────────────────────────────────────────────────
@@ -106,17 +110,6 @@ function isActiveOrder(o: Order): boolean {
   return s === "to_confirm" || s === "processing" || s === "shipped";
 }
 
-function formatOrderDate(iso?: string): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-}
-
 // ── Address Book ──────────────────────────────────────────────────────────────
 
 const EMPTY_ADDR = {
@@ -126,19 +119,19 @@ const EMPTY_ADDR = {
   line2: "",
   city: "",
   zip: "",
-  country: "Norway",
+  country: "Norway", // i18n-ignore existing default stored with the address
   phone: "",
 };
 
 const ADDR_FIELDS = [
-  { key: "label" as const, label: "Label (e.g. Home)", span: 1 },
-  { key: "name" as const, label: "Full Name", span: 1 },
-  { key: "line1" as const, label: "Street Address", span: 2 },
-  { key: "line2" as const, label: "Apt / Suite (optional)", span: 2 },
-  { key: "city" as const, label: "City", span: 1 },
-  { key: "zip" as const, label: "ZIP / Postal Code", span: 1 },
-  { key: "country" as const, label: "Country", span: 1 },
-  { key: "phone" as const, label: "Phone Number", span: 1 },
+  { key: "label" as const, span: 1 },
+  { key: "name" as const, span: 1 },
+  { key: "line1" as const, span: 2 },
+  { key: "line2" as const, span: 2 },
+  { key: "city" as const, span: 1 },
+  { key: "zip" as const, span: 1 },
+  { key: "country" as const, span: 1 },
+  { key: "phone" as const, span: 1 },
 ] as const;
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -152,10 +145,14 @@ function PersonalInfoSection({
   profile: UserProfileData | null;
   onSaved: (p: UserProfileData) => void;
 }) {
+  const t = useTranslations("profile");
+  const tCommon = useTranslations("common");
+  const { date } = useFormat();
   const [name, setName] = useState(profile?.name ?? "");
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
+  // Raw error: "empty" (our own message) or a backend message ("" = fallback).
+  const [error, setError] = useState<{ kind: "empty" } | { kind: "server"; message: string } | null>(null);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -164,9 +161,9 @@ function PersonalInfoSection({
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    setError("");
+    setError(null);
     if (!name.trim()) {
-      setError("Name can't be empty.");
+      setError({ kind: "empty" });
       return;
     }
     setSaving(true);
@@ -177,7 +174,7 @@ function PersonalInfoSection({
       if (saveTimer.current) clearTimeout(saveTimer.current);
       saveTimer.current = setTimeout(() => setSaved(false), 2500);
     } catch (err: unknown) {
-      setError((err as { message?: string })?.message ?? "Couldn't save changes.");
+      setError({ kind: "server", message: (err as { message?: string })?.message ?? "" });
     } finally {
       setSaving(false);
     }
@@ -185,7 +182,7 @@ function PersonalInfoSection({
 
   function handleReset() {
     setName(profile?.name ?? "");
-    setError("");
+    setError(null);
     setSaved(false);
   }
 
@@ -197,15 +194,15 @@ function PersonalInfoSection({
       <div className="pb-5 border-b-2 border-deep-navy">
         <div className="flex items-center gap-2.5 mb-1.5">
           <div className="w-5 h-px bg-primary-container flex-shrink-0" />
-          <p className="text-label-caps text-primary">Account</p>
+          <p className="text-label-caps text-primary">{t("account")}</p>
         </div>
         <div className="flex items-end justify-between gap-4">
           <div>
-            <h2 className="text-headline-md text-deep-navy leading-tight">Personal Information</h2>
-            <p className="text-sm text-on-surface-variant mt-1">Update the name shown across your account.</p>
+            <h2 className="text-headline-md text-deep-navy leading-tight">{t("personalTitle")}</h2>
+            <p className="text-sm text-on-surface-variant mt-1">{t("personalSubtitle")}</p>
           </div>
           <span className="text-[10px] font-bold uppercase tracking-widest text-outline shrink-0 pb-0.5">
-            Member since {formatMemberSince(profile?.createdAt)}
+            {t("memberSince", { date: safeDate(profile?.createdAt, date) })}
           </span>
         </div>
       </div>
@@ -227,19 +224,19 @@ function PersonalInfoSection({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-10 gap-y-7">
         <div className="sm:col-span-2">
           <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-on-surface-variant mb-2.5">
-            Full Name
+            {t("fullName")}
           </label>
           <input
             type="text"
             value={name}
-            onChange={(e) => { setName(e.target.value); setError(""); }}
+            onChange={(e) => { setName(e.target.value); setError(null); }}
             className="w-full h-11 px-0 bg-transparent border-b-2 border-deep-navy/20 text-sm font-medium text-deep-navy placeholder:text-outline focus:border-primary-container outline-none transition-colors duration-200 rounded-none"
           />
         </div>
         <div>
           <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-on-surface-variant mb-2.5">
-            Email Address
-            <span className="ml-2 font-normal text-outline normal-case tracking-normal">read-only</span>
+            {t("emailAddress")}
+            <span className="ml-2 font-normal text-outline normal-case tracking-normal">{t("readOnly")}</span>
           </label>
           <input
             type="email"
@@ -250,7 +247,11 @@ function PersonalInfoSection({
         </div>
       </div>
 
-      {error && <p className="text-xs font-medium text-error">{error}</p>}
+      {error && (
+        <p className="text-xs font-medium text-error">
+          {error.kind === "empty" ? t("nameEmpty") : error.message || t("saveFailed")}
+        </p>
+      )}
 
       {/* Actions */}
       <div className="flex items-center gap-3 pt-2 border-t border-deep-navy/10">
@@ -271,7 +272,7 @@ function PersonalInfoSection({
                 transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
                 className="flex items-center gap-1.5 text-white"
               >
-                <Check className="w-3.5 h-3.5" /> Saved
+                <Check className="w-3.5 h-3.5" /> {t("saved")}
               </motion.span>
             ) : (
               <motion.span
@@ -281,7 +282,7 @@ function PersonalInfoSection({
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
               >
-                {saving ? "Saving…" : "Save Changes"}
+                {saving ? tCommon("saving") : t("saveChanges")}
               </motion.span>
             )}
           </AnimatePresence>
@@ -291,7 +292,7 @@ function PersonalInfoSection({
           onClick={handleReset}
           className="h-11 px-8 border-2 border-deep-navy/30 text-deep-navy text-label-caps font-bold rounded-xl hover:border-deep-navy hover:bg-surface-container transition-colors duration-150 active:scale-[0.97]"
         >
-          Reset
+          {t("reset")}
         </button>
       </div>
     </form>
@@ -302,30 +303,45 @@ function PersonalInfoSection({
 
 const ACTIVITY_META: Record<
   ActivityRecord["activity"],
-  { label: string; icon: React.ReactNode; color: string }
+  { labelKey: "viewed" | "searched" | "clicked" | "purchased"; icon: React.ReactNode; color: string }
 > = {
-  view: { label: "Viewed a product", icon: <Eye className="w-4 h-4" />, color: "text-secondary" },
-  search: { label: "Searched", icon: <SearchIcon className="w-4 h-4" />, color: "text-primary" },
-  click: { label: "Clicked a product", icon: <ChevronRight className="w-4 h-4" />, color: "text-tertiary" },
-  buy: { label: "Purchased", icon: <ShoppingBag className="w-4 h-4" />, color: "text-primary" },
+  view: { labelKey: "viewed", icon: <Eye className="w-4 h-4" />, color: "text-secondary" },
+  search: { labelKey: "searched", icon: <SearchIcon className="w-4 h-4" />, color: "text-primary" },
+  click: { labelKey: "clicked", icon: <ChevronRight className="w-4 h-4" />, color: "text-tertiary" },
+  buy: { labelKey: "purchased", icon: <ShoppingBag className="w-4 h-4" />, color: "text-primary" },
 };
 
-function relativeTime(iso?: string): string {
-  if (!iso) return "";
+// How long ago an activity happened, as raw data (translated where it is shown).
+function ageOf(
+  iso?: string,
+):
+  | { unit: "justNow" | "date"; count: 0 }
+  | { unit: "minutesAgo" | "hoursAgo" | "daysAgo"; count: number }
+  | null {
+  if (!iso) return null;
   const then = new Date(iso).getTime();
-  if (isNaN(then)) return "";
-  const diff = Date.now() - then;
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "Just now";
-  if (mins < 60) return `${mins}m ago`;
+  if (isNaN(then)) return null;
+  const mins = Math.floor((Date.now() - then) / 60000);
+  if (mins < 1) return { unit: "justNow", count: 0 };
+  if (mins < 60) return { unit: "minutesAgo", count: mins };
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
+  if (hrs < 24) return { unit: "hoursAgo", count: hrs };
   const days = Math.floor(hrs / 24);
-  if (days < 30) return `${days}d ago`;
-  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  if (days < 30) return { unit: "daysAgo", count: days };
+  return { unit: "date", count: 0 };
 }
 
 function ActivityTab({ records, loading }: { records: ActivityRecord[]; loading: boolean }) {
+  const t = useTranslations("profile.activityTab");
+  const { date } = useFormat();
+
+  function relativeTime(iso?: string): string {
+    const age = ageOf(iso);
+    if (!age) return "";
+    if (age.unit === "date") return date(iso as string);
+    return age.unit === "justNow" ? t("justNow") : t(age.unit, { count: age.count });
+  }
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20 text-on-surface-variant">
@@ -337,9 +353,9 @@ function ActivityTab({ records, loading }: { records: ActivityRecord[]; loading:
     return (
       <div className="text-center py-16 border-2 border-dashed border-outline-variant rounded-2xl">
         <History className="w-10 h-10 text-outline mx-auto mb-3" />
-        <p className="text-sm font-bold text-on-surface">No activity yet</p>
+        <p className="text-sm font-bold text-on-surface">{t("emptyTitle")}</p>
         <p className="text-xs text-on-surface-variant mt-1">
-          Browse and search products — your recent activity will show up here.
+          {t("emptyBody")}
         </p>
       </div>
     );
@@ -355,12 +371,12 @@ function ActivityTab({ records, loading }: { records: ActivityRecord[]; loading:
                 {meta.icon}
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-deep-navy">{meta.label}</p>
+                <p className="text-sm font-semibold text-deep-navy">{t(meta.labelKey)}</p>
                 <p className="text-xs text-on-surface-variant truncate">
                   {r.activity === "search"
                     ? `“${r.keyword ?? ""}”`
                     : r.productId
-                    ? `Product ${r.productId}`
+                    ? t("product", { id: r.productId })
                     : "—"}
                 </p>
               </div>
@@ -375,19 +391,6 @@ function ActivityTab({ records, loading }: { records: ActivityRecord[]; loading:
 
 // ── Vouchers ──────────────────────────────────────────────────────────────────
 
-// Headline label for a promotion, e.g. "25% OFF" or "₫50,000 OFF".
-function promoDiscountLabel(p: Promotion): string {
-  return p.discountType === "percentage"
-    ? `${p.discountValue}% OFF`
-    : `${formatVND(p.discountValue)} OFF`;
-}
-
-function promoConditionLabel(p: Promotion): string {
-  return p.minOrderAmount > 0
-    ? `Min. order ${formatVND(p.minOrderAmount)}`
-    : "All items";
-}
-
 function RewardsTab({
   summary,
   loading,
@@ -397,10 +400,20 @@ function RewardsTab({
   loading: boolean;
   onRedeem: (points: number) => Promise<void>;
 }) {
+  const t = useTranslations("profile.rewardsTab");
+  const tt = useTranslations("profile.tiers");
+  const { price, number, date } = useFormat();
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  // Raw error/success data, translated at render so a language switch updates them.
+  const [error, setError] = useState<
+    | { kind: "tooMany" }
+    | { kind: "min" }
+    | { kind: "notEnough" }
+    | { kind: "server"; message: string }
+    | null
+  >(null);
+  const [success, setSuccess] = useState<{ points: number; vnd: number } | null>(null);
 
   if (loading) {
     return (
@@ -412,7 +425,8 @@ function RewardsTab({
 
   const balance = summary?.points ?? 0;
   const lifetime = summary?.lifetimePoints ?? 0;
-  const tier = summary?.tier ?? "Member";
+  const tierCode = summary?.tier ?? DEFAULT_TIER;
+  const tier = translateOr(tt, TIER_KEY[tierCode] ?? tierCode, tierCode);
   const rate = summary?.pointValueVnd ?? 10;
   const minRedeem = summary?.minRedeem ?? 100;
   const step = summary?.redeemStep ?? 100;
@@ -428,27 +442,23 @@ function RewardsTab({
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    setError("");
-    setSuccess("");
+    setError(null);
+    setSuccess(null);
     if (!valid) {
-      setError(
-        parsed > balance
-          ? "You don't have that many points."
-          : `Redeem at least ${minRedeem} points, in multiples of ${step}.`,
-      );
+      setError(parsed > balance ? { kind: "tooMany" } : { kind: "min" });
       return;
     }
     setBusy(true);
     try {
       await onRedeem(parsed);
-      setSuccess(`Redeemed ${parsed.toLocaleString()} points for ${formatVND(parsed * rate)} wallet credit.`);
+      setSuccess({ points: parsed, vnd: parsed * rate });
       setAmount("");
     } catch (err: unknown) {
       const status = (err as { status?: number })?.status;
       setError(
         status === 402
-          ? "You don't have enough points."
-          : (err as { message?: string })?.message ?? "Couldn't redeem points.",
+          ? { kind: "notEnough" }
+          : { kind: "server", message: (err as { message?: string })?.message ?? "" },
       );
     } finally {
       setBusy(false);
@@ -462,21 +472,21 @@ function RewardsTab({
         <div className="bg-deep-navy text-white rounded-2xl p-6">
           <div className="flex items-center gap-2 text-ice-blue/60">
             <Star className="w-4 h-4" />
-            <p className="text-label-caps uppercase tracking-widest text-xs">Points Balance</p>
+            <p className="text-label-caps uppercase tracking-widest text-xs">{t("pointsBalance")}</p>
           </div>
-          <p className="text-4xl font-bold mt-2">{balance.toLocaleString()}</p>
+          <p className="text-4xl font-bold mt-2">{number(balance)}</p>
           <p className="text-xs text-ice-blue/60 mt-1">
-            Worth {formatVND(balance * rate)} in wallet credit
+            {t("worth", { amount: price(balance * rate) })}
           </p>
         </div>
         <div className="bg-white border-2 border-deep-navy rounded-2xl p-6">
           <div className="flex items-center gap-2 text-primary">
             <Gift className="w-4 h-4" />
-            <p className="text-label-caps uppercase tracking-widest text-xs">Tier</p>
+            <p className="text-label-caps uppercase tracking-widest text-xs">{t("tier")}</p>
           </div>
           <p className="text-2xl font-bold text-deep-navy mt-2">{tier}</p>
           <p className="text-xs text-on-surface-variant mt-1">
-            {lifetime.toLocaleString()} points earned all-time
+            {t("earnedAllTime", { points: number(lifetime) })}
           </p>
         </div>
       </div>
@@ -485,41 +495,50 @@ function RewardsTab({
       <div>
         <div className="flex items-center gap-2.5 pb-4 border-b-2 border-deep-navy mb-5">
           <div className="w-5 h-px bg-primary-container flex-shrink-0" />
-          <p className="text-label-caps text-primary">Redeem</p>
+          <p className="text-label-caps text-primary">{t("redeem")}</p>
         </div>
         <form onSubmit={submit} className="bg-white border-2 border-deep-navy/10 rounded-2xl p-6 space-y-4">
           <p className="text-sm text-on-surface-variant">
-            Convert points into wallet credit. Each point is worth {formatVND(rate)};
-            redeem from {minRedeem.toLocaleString()} points in steps of {step}.
+            {t("redeemIntro", { value: price(rate), min: number(minRedeem), step: number(step) })}
           </p>
           <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
             <div className="flex-1">
-              <label className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">Points to redeem</label>
+              <label className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">{t("pointsToRedeem")}</label>
               <input
                 type="number"
                 min={minRedeem}
                 step={step}
                 value={amount}
-                onChange={(e) => { setAmount(e.target.value); setError(""); setSuccess(""); }}
+                onChange={(e) => { setAmount(e.target.value); setError(null); setSuccess(null); }}
                 placeholder={String(minRedeem)}
                 className="mt-1 w-full h-11 px-3 border-2 border-deep-navy/15 focus:border-deep-navy rounded-xl outline-none text-sm font-bold text-deep-navy bg-white transition-colors"
               />
             </div>
             <div className="text-sm font-bold text-deep-navy sm:pb-3 sm:w-32">
-              = {formatVND(previewVnd)}
+              = {price(previewVnd)}
             </div>
             <button
               type="submit"
               disabled={busy || !valid}
               className="h-11 px-6 bg-deep-navy text-primary-container font-bold text-sm uppercase tracking-widest rounded-xl hover:bg-primary hover:text-deep-navy transition-colors duration-200 disabled:opacity-40 disabled:cursor-not-allowed active:scale-[0.97] shrink-0"
             >
-              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : "Redeem"}
+              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : t("redeem")}
             </button>
           </div>
-          {error && <p className="text-xs font-bold text-error">{error}</p>}
+          {error && (
+            <p className="text-xs font-bold text-error">
+              {error.kind === "tooMany"
+                ? t("errTooMany")
+                : error.kind === "min"
+                ? t("errMin", { min: number(minRedeem), step: number(step) })
+                : error.kind === "notEnough"
+                ? t("errNotEnough")
+                : error.message || t("errFallback")}
+            </p>
+          )}
           {success && (
             <p className="text-xs font-bold text-primary flex items-center gap-1.5">
-              <Check className="w-3.5 h-3.5" /> {success}
+              <Check className="w-3.5 h-3.5" /> {t("success", { points: number(success.points), amount: price(success.vnd) })}
             </p>
           )}
         </form>
@@ -529,29 +548,29 @@ function RewardsTab({
       <div>
         <div className="flex items-center gap-2.5 pb-4 border-b-2 border-deep-navy mb-5">
           <div className="w-5 h-px bg-primary-container flex-shrink-0" />
-          <p className="text-label-caps text-primary">History</p>
+          <p className="text-label-caps text-primary">{t("history")}</p>
         </div>
         {history.length === 0 ? (
           <div className="text-center py-12 border-2 border-dashed border-outline-variant rounded-2xl">
             <Star className="w-10 h-10 text-outline mx-auto mb-3" />
-            <p className="text-sm font-bold text-on-surface">No points activity yet</p>
-            <p className="text-xs text-on-surface-variant mt-1">Earn points on your next purchase.</p>
+            <p className="text-sm font-bold text-on-surface">{t("noPointsTitle")}</p>
+            <p className="text-xs text-on-surface-variant mt-1">{t("noPointsBody")}</p>
           </div>
         ) : (
           <div className="space-y-2">
-            {history.map((t) => {
-              const earn = t.type === "earn";
+            {history.map((txn) => {
+              const earn = txn.type === "earn";
               return (
-                <div key={t.id} className="flex items-center gap-4 p-4 bg-white border border-deep-navy/15 rounded-xl">
+                <div key={txn.id} className="flex items-center gap-4 p-4 bg-white border border-deep-navy/15 rounded-xl">
                   <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${earn ? "bg-primary-container/20 text-primary" : "bg-secondary/10 text-secondary"}`}>
                     {earn ? <Star className="w-4 h-4" /> : <Wallet className="w-4 h-4" />}
                   </div>
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-bold text-deep-navy">{earn ? "Points earned" : "Redeemed for credit"}</p>
-                    <p className="text-xs text-on-surface-variant truncate">{formatOrderDate(t.createdAt)}{!earn && t.valueVnd ? ` · ${formatVND(t.valueVnd)} credit` : ""}</p>
+                    <p className="text-sm font-bold text-deep-navy">{earn ? t("earned") : t("redeemedForCredit")}</p>
+                    <p className="text-xs text-on-surface-variant truncate">{safeDate(txn.createdAt, date)}{!earn && txn.valueVnd ? ` · ${t("creditAmount", { amount: price(txn.valueVnd) })}` : ""}</p>
                   </div>
                   <span className={`text-sm font-bold shrink-0 ${earn ? "text-primary" : "text-secondary"}`}>
-                    {earn ? "+" : "−"}{t.points.toLocaleString()}
+                    {earn ? "+" : "−"}{number(txn.points)}
                   </span>
                 </div>
               );
@@ -564,6 +583,8 @@ function RewardsTab({
 }
 
 function VouchersTab() {
+  const t = useTranslations("profile.vouchersTab");
+  const { price, date } = useFormat();
   const [copied, setCopied] = useState<string | null>(null);
   const [promos, setPromos] = useState<Promotion[]>([]);
   const [loading, setLoading] = useState(true);
@@ -603,17 +624,17 @@ function VouchersTab() {
       <div>
         <div className="flex items-center gap-2.5 pb-4 border-b-2 border-deep-navy mb-5">
           <div className="w-5 h-px bg-primary-container flex-shrink-0" />
-          <p className="text-label-caps text-primary">Available</p>
+          <p className="text-label-caps text-primary">{t("available")}</p>
           <span className="ml-auto text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
-            {promos.length} voucher{promos.length !== 1 ? "s" : ""}
+            {t("voucherCount", { count: promos.length })}
           </span>
         </div>
 
         {promos.length === 0 ? (
           <div className="text-center py-12 border-2 border-dashed border-outline-variant rounded-2xl">
             <Ticket className="w-10 h-10 text-outline mx-auto mb-3" />
-            <p className="text-sm font-bold text-on-surface">No active vouchers</p>
-            <p className="text-xs text-on-surface-variant mt-1">Check back later for new offers.</p>
+            <p className="text-sm font-bold text-on-surface">{t("noneTitle")}</p>
+            <p className="text-xs text-on-surface-variant mt-1">{t("noneBody")}</p>
           </div>
         ) : (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -632,7 +653,9 @@ function VouchersTab() {
                 </div>
 
                 <div className="p-5 pb-0">
-                  <p className="text-2xl font-bold text-deep-navy tracking-tight">{promoDiscountLabel(v)}</p>
+                  <p className="text-2xl font-bold text-deep-navy tracking-tight">{v.discountType === "percentage"
+                      ? t("offPercent", { value: v.discountValue })
+                      : t("offAmount", { amount: price(v.discountValue) })}</p>
                   <p className="text-xs text-on-surface-variant mt-0.5 mb-5">{v.description || v.title}</p>
                 </div>
 
@@ -655,7 +678,7 @@ function VouchersTab() {
                             transition={{ duration: 0.15 }}
                             className="flex items-center gap-1 text-primary"
                           >
-                            <Check className="w-3 h-3" /> Copied
+                            <Check className="w-3 h-3" /> {t("copied")}
                           </motion.span>
                         ) : (
                           <motion.span
@@ -666,7 +689,7 @@ function VouchersTab() {
                             transition={{ duration: 0.15 }}
                             className="flex items-center gap-1"
                           >
-                            <Copy className="w-3 h-3" /> Copy
+                            <Copy className="w-3 h-3" /> {t("copy")}
                           </motion.span>
                         )}
                       </AnimatePresence>
@@ -674,8 +697,12 @@ function VouchersTab() {
                   </div>
 
                   <div className="flex items-center justify-between text-[10px] text-on-surface-variant font-semibold">
-                    <span>{promoConditionLabel(v)}</span>
-                    <span>Expires {formatOrderDate(v.endDate)}</span>
+                    <span>
+                      {v.minOrderAmount > 0
+                        ? t("minOrder", { amount: price(v.minOrderAmount) })
+                        : t("allItems")}
+                    </span>
+                    <span>{t("expires", { date: safeDate(v.endDate, date) })}</span>
                   </div>
                 </div>
               </motion.div>
@@ -689,6 +716,15 @@ function VouchersTab() {
 
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Loyalty tier names the backend sends -> keys under profile.tiers.
+const DEFAULT_TIER = "Member"; // i18n-ignore backend tier code
+const TIER_KEY: Record<string, string> = {
+  Member: "member",
+  "Silver Status": "silver",
+  "Gold Status": "gold",
+  "Elite Status": "elite",
+};
+
 const staggerList = {
   hidden: {},
   show: { transition: { staggerChildren: 0.06 } },
@@ -700,6 +736,11 @@ const fadeUp = {
 
 export default function ProfilePage() {
   const router = useRouter();
+  const t = useTranslations("profile");
+  const tCommon = useTranslations("common");
+  const tOrders = useTranslations("orders");
+  const tTiers = useTranslations("profile.tiers");
+  const { price, number, date } = useFormat();
   const [activeTab, setActiveTab] = useState<TabId>("overview");
 
   // ── Wishlist (server-backed) ──
@@ -718,6 +759,7 @@ export default function ProfilePage() {
   // ── Loyalty points (server-backed) ──
   const [points, setPoints] = useState<PointsSummary | null>(null);
   const [pointsLoading, setPointsLoading] = useState(true);
+  const tierCode = points?.tier ?? DEFAULT_TIER;
 
   // ── Activity history ──
   const [activity, setActivity] = useState<ActivityRecord[]>([]);
@@ -920,12 +962,12 @@ export default function ProfilePage() {
               <User className="w-8 h-8 text-deep-navy" />
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-label-caps text-ice-blue/60 uppercase tracking-widest">Welcome back</p>
+              <p className="text-label-caps text-ice-blue/60 uppercase tracking-widest">{t("welcomeBack")}</p>
               <h1 className="text-display-lg-mobile text-white capitalize">
-                {loadingAccount ? "…" : profile?.name || "Your account"}
+                {loadingAccount ? "…" : profile?.name || t("yourAccount")}
               </h1>
               <p className="text-sm text-ice-blue/70 mt-0.5">
-                {profile?.email || "—"} · Member since {formatMemberSince(profile?.createdAt)}
+                {profile?.email || "—"} · {t("memberSince", { date: safeDate(profile?.createdAt, date) })}
               </p>
             </div>
             <button
@@ -933,7 +975,7 @@ export default function ProfilePage() {
               className="flex items-center gap-2 h-10 px-4 border border-white/20 hover:border-white/50 hover:bg-white/10 text-white/70 hover:text-white text-xs font-bold uppercase tracking-widest rounded-xl transition-all duration-150 active:scale-[0.97] shrink-0"
             >
               <LogOut className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Sign Out</span>
+              <span className="hidden sm:inline">{t("signOut")}</span>
             </button>
           </div>
         </div>
@@ -952,7 +994,7 @@ export default function ProfilePage() {
                 }`}
               >
                 {tab.icon}
-                <span className="hidden sm:block">{tab.label}</span>
+                <span className="hidden sm:block">{t(`tabs.${tab.labelKey}`)}</span>
               </button>
             ))}
           </div>
@@ -986,16 +1028,16 @@ export default function ProfilePage() {
                         <Wallet className="w-5 h-5" />
                       </div>
                       <div className="min-w-0">
-                        <p className="text-label-caps text-ice-blue/60 uppercase tracking-widest text-xs">Wallet Balance</p>
+                        <p className="text-label-caps text-ice-blue/60 uppercase tracking-widest text-xs">{t("walletBalance")}</p>
                         <p className="text-2xl font-bold text-white mt-0.5 truncate">
-                          {loadingAccount ? "…" : formatVND(wallet?.balance ?? 0)}
+                          {loadingAccount ? "…" : price(wallet?.balance ?? 0)}
                         </p>
-                        <p className="text-xs text-ice-blue/50 mt-0.5">ShopIn Wallet</p>
+                        <p className="text-xs text-ice-blue/50 mt-0.5">{t("walletName")}</p>
                       </div>
                     </div>
                     <div className="mt-4 flex items-center gap-1.5 h-9 px-3 border border-ice-blue/20 rounded-xl text-[10px] font-medium text-ice-blue/60">
                       <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                      Top-ups are added by an administrator.
+                      {t("topUpNote")}
                     </div>
                   </motion.div>
 
@@ -1007,9 +1049,9 @@ export default function ProfilePage() {
                       <Package className="w-5 h-5" />
                     </div>
                     <div>
-                      <p className="text-label-caps text-on-surface-variant uppercase tracking-widest text-xs">Active Orders</p>
+                      <p className="text-label-caps text-on-surface-variant uppercase tracking-widest text-xs">{t("activeOrders")}</p>
                       <p className="text-2xl font-bold text-deep-navy mt-0.5">{ordersLoading ? "…" : activeOrderCount}</p>
-                      <p className="text-xs text-on-surface-variant mt-0.5">In progress</p>
+                      <p className="text-xs text-on-surface-variant mt-0.5">{t("inProgress")}</p>
                     </div>
                   </motion.div>
 
@@ -1023,10 +1065,10 @@ export default function ProfilePage() {
                       <Star className="w-5 h-5" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-label-caps text-on-surface-variant uppercase tracking-widest text-xs">Loyalty Points</p>
-                      <p className="text-2xl font-bold text-deep-navy mt-0.5">{pointsLoading ? "…" : (points?.points ?? 0).toLocaleString()}</p>
+                      <p className="text-label-caps text-on-surface-variant uppercase tracking-widest text-xs">{t("loyaltyPoints")}</p>
+                      <p className="text-2xl font-bold text-deep-navy mt-0.5">{pointsLoading ? "…" : number(points?.points ?? 0)}</p>
                       <p className="text-xs text-primary font-bold mt-0.5 flex items-center gap-1">
-                        {points?.tier ?? "Member"}
+                        {translateOr(tTiers, TIER_KEY[tierCode] ?? "", tierCode)}
                         <ArrowRight className="w-3 h-3 opacity-0 -translate-x-1 group-hover:opacity-100 group-hover:translate-x-0 transition-all" />
                       </p>
                     </div>
@@ -1036,9 +1078,9 @@ export default function ProfilePage() {
                 {/* Recent orders */}
                 <div>
                   <div className="flex items-center justify-between mb-5 pb-4 border-b-2 border-deep-navy">
-                    <h2 className="text-sm font-bold uppercase tracking-widest text-deep-navy">Recent Orders</h2>
+                    <h2 className="text-sm font-bold uppercase tracking-widest text-deep-navy">{t("recentOrders")}</h2>
                     <Link href="/orders" className="text-xs font-bold text-primary hover:underline underline-offset-4">
-                      View All
+                      {tCommon("seeAll")}
                     </Link>
                   </div>
                   {ordersLoading ? (
@@ -1048,9 +1090,9 @@ export default function ProfilePage() {
                   ) : orders.length === 0 ? (
                     <div className="text-center py-12 border-2 border-dashed border-outline-variant rounded-2xl">
                       <Package className="w-10 h-10 text-outline mx-auto mb-3" />
-                      <p className="text-sm font-bold text-on-surface">No orders yet</p>
+                      <p className="text-sm font-bold text-on-surface">{t("noOrdersTitle")}</p>
                       <p className="text-xs text-on-surface-variant mt-1">
-                        When you place an order it will appear here.
+                        {t("noOrdersBody")}
                       </p>
                     </div>
                   ) : (
@@ -1076,16 +1118,16 @@ export default function ProfilePage() {
                             <div className="flex-1 min-w-0">
                               <div className="flex items-start justify-between gap-2">
                                 <div className="min-w-0">
-                                  <p className="text-sm font-bold text-deep-navy">Order #{order.orderId.slice(-6)}</p>
+                                  <p className="text-sm font-bold text-deep-navy">{t("orderNo", { id: order.orderId.slice(-6) })}</p>
                                   <p className="text-xs text-on-surface-variant mt-0.5 truncate">{names || "—"}</p>
                                 </div>
                                 <span className={`text-xs font-bold uppercase tracking-widest shrink-0 ${FULFILLMENT_COLOR[status]}`}>
-                                  {FULFILLMENT_LABEL[status]}
+                                  {translateOr(tOrders, `status.${status}`, status)}
                                 </span>
                               </div>
                               <div className="flex items-center justify-between mt-2">
-                                <span className="text-xs text-on-surface-variant">{formatOrderDate(order.createdAt)}</span>
-                                <span className="text-sm font-bold text-deep-navy">{formatVND(order.amount)}</span>
+                                <span className="text-xs text-on-surface-variant">{safeDate(order.createdAt, date)}</span>
+                                <span className="text-sm font-bold text-deep-navy">{price(order.amount)}</span>
                               </div>
                             </div>
                             <ChevronRight className="w-4 h-4 text-on-surface-variant shrink-0" />
@@ -1099,9 +1141,9 @@ export default function ProfilePage() {
                 {/* Wishlist preview */}
                 <div>
                   <div className="flex items-center justify-between mb-5 pb-4 border-b-2 border-deep-navy">
-                    <h2 className="text-sm font-bold uppercase tracking-widest text-deep-navy">Wishlist</h2>
+                    <h2 className="text-sm font-bold uppercase tracking-widest text-deep-navy">{t("tabs.wishlist")}</h2>
                     <button onClick={() => setActiveTab("wishlist")} className="text-xs font-bold text-primary hover:underline underline-offset-4">
-                      View All ({wishlist.length})
+                      {t("viewAllCount", { count: wishlist.length })}
                     </button>
                   </div>
                   {wishlistLoading ? (
@@ -1111,9 +1153,9 @@ export default function ProfilePage() {
                   ) : wishlist.length === 0 ? (
                     <div className="text-center py-12 border-2 border-dashed border-outline-variant rounded-2xl">
                       <Heart className="w-10 h-10 text-outline mx-auto mb-3" />
-                      <p className="text-sm font-bold text-on-surface">Your wishlist is empty</p>
+                      <p className="text-sm font-bold text-on-surface">{t("wishlistEmptyTitle")}</p>
                       <p className="text-xs text-on-surface-variant mt-1">
-                        Tap the heart on a product to save it here.
+                        {t("wishlistEmptyBody")}
                       </p>
                     </div>
                   ) : (
@@ -1132,7 +1174,7 @@ export default function ProfilePage() {
                           </Link>
                           <div className="p-4">
                             <p className="text-xs font-bold text-deep-navy truncate">{item.name}</p>
-                            <p className="text-xs text-on-surface-variant mt-0.5">{formatVND(item.price)}</p>
+                            <p className="text-xs text-on-surface-variant mt-0.5">{price(item.price)}</p>
                           </div>
                         </div>
                       ))}
@@ -1153,11 +1195,11 @@ export default function ProfilePage() {
                 <div className="mb-8">
                   <div className="flex items-center gap-2.5 mb-1">
                     <div className="h-px w-6 bg-primary-container flex-shrink-0" />
-                    <p className="text-label-caps text-primary">History</p>
+                    <p className="text-label-caps text-primary">{t("activityHeading")}</p>
                   </div>
-                  <h2 className="text-headline-md text-deep-navy">Recent Activity</h2>
+                  <h2 className="text-headline-md text-deep-navy">{t("activityTitle")}</h2>
                   <p className="text-sm text-on-surface-variant mt-1">
-                    Your latest product views, searches, and purchases on ShopIn.
+                    {t("activitySubtitle")}
                   </p>
                 </div>
                 <ActivityTab records={activity} loading={activityLoading} />
@@ -1172,7 +1214,7 @@ export default function ProfilePage() {
                 exit={{ opacity: 0, y: -10 }}
                 transition={{ duration: 0.3, ease: EASE }}
               >
-                <h2 className="text-headline-md text-deep-navy mb-6">Wishlist</h2>
+                <h2 className="text-headline-md text-deep-navy mb-6">{t("tabs.wishlist")}</h2>
                 {wishlistLoading ? (
                   <div className="flex items-center justify-center py-20 text-on-surface-variant">
                     <Loader2 className="w-5 h-5 animate-spin" />
@@ -1180,9 +1222,9 @@ export default function ProfilePage() {
                 ) : wishlist.length === 0 ? (
                   <div className="text-center py-16 border-2 border-dashed border-outline-variant rounded-2xl">
                     <Heart className="w-10 h-10 text-outline mx-auto mb-3" />
-                    <p className="text-sm font-bold text-on-surface">Your wishlist is empty</p>
+                    <p className="text-sm font-bold text-on-surface">{t("wishlistEmptyTitle")}</p>
                     <p className="text-xs text-on-surface-variant mt-1">
-                      Tap the heart on a product to save it here.
+                      {t("wishlistEmptyBody")}
                     </p>
                   </div>
                 ) : (
@@ -1209,13 +1251,13 @@ export default function ProfilePage() {
                           <div className="p-4 space-y-3">
                             <div>
                               <p className="text-sm font-bold text-deep-navy truncate">{item.name}</p>
-                              <p className="text-xs text-on-surface-variant mt-0.5">{formatVND(item.price)}</p>
+                              <p className="text-xs text-on-surface-variant mt-0.5">{price(item.price)}</p>
                             </div>
                             <Link
                               href={`/products/${item.id}`}
                               className="block text-center w-full py-2 border-t border-deep-navy/10 text-xs font-bold uppercase hover:bg-deep-navy hover:text-primary-container transition-all duration-200 active:scale-[0.97]"
                             >
-                              View Product
+                              {t("viewProduct")}
                             </Link>
                           </div>
                         </motion.div>
@@ -1237,11 +1279,11 @@ export default function ProfilePage() {
                 <div className="mb-8">
                   <div className="flex items-center gap-2.5 mb-1">
                     <div className="h-px w-6 bg-primary-container flex-shrink-0" />
-                    <p className="text-label-caps text-primary">Loyalty</p>
+                    <p className="text-label-caps text-primary">{t("rewardsHeading")}</p>
                   </div>
-                  <h2 className="text-headline-md text-deep-navy">Rewards</h2>
+                  <h2 className="text-headline-md text-deep-navy">{t("tabs.rewards")}</h2>
                   <p className="text-sm text-on-surface-variant mt-1">
-                    Earn points on every purchase and redeem them for wallet credit.
+                    {t("rewardsSubtitle")}
                   </p>
                 </div>
                 <RewardsTab
@@ -1263,10 +1305,10 @@ export default function ProfilePage() {
                 <div className="mb-8">
                   <div className="flex items-center gap-2.5 mb-1">
                     <div className="h-px w-6 bg-primary-container flex-shrink-0" />
-                    <p className="text-label-caps text-primary">Savings</p>
+                    <p className="text-label-caps text-primary">{t("vouchersHeading")}</p>
                   </div>
-                  <h2 className="text-headline-md text-deep-navy">My Vouchers</h2>
-                  <p className="text-sm text-on-surface-variant mt-1">Your promotional codes and discount vouchers.</p>
+                  <h2 className="text-headline-md text-deep-navy">{t("vouchersTitle")}</h2>
+                  <p className="text-sm text-on-surface-variant mt-1">{t("vouchersSubtitle")}</p>
                 </div>
                 <motion.div variants={staggerList} initial="hidden" animate="show">
                   <VouchersTab />
@@ -1294,19 +1336,21 @@ export default function ProfilePage() {
                   <div className="flex items-center justify-between pb-4 border-b-2 border-deep-navy">
                     <div className="flex items-center gap-3">
                       <div className="h-px w-6 bg-primary-container flex-shrink-0" />
-                      <h2 className="text-xs font-bold uppercase tracking-widest text-deep-navy">Address Book</h2>
+                      <h2 className="text-xs font-bold uppercase tracking-widest text-deep-navy">{t("addressBook")}</h2>
                     </div>
                     <button
                       onClick={openAddAddress}
                       className="flex items-center gap-2 h-9 px-4 bg-deep-navy text-primary-container text-label-caps rounded-lg hover:bg-deep-navy/80 transition-colors active:scale-[0.97]"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      Add Address
+                      {t("addAddress")}
                     </button>
                   </div>
 
                   <motion.div layout className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                    <AnimatePresence mode="popLayout">
+                    <AnimatePresence
+                      mode="popLayout" // i18n-ignore motion mode
+                    >
                       {addresses.map((addr) => (
                         <motion.div
                           key={addr.id}
@@ -1322,7 +1366,7 @@ export default function ProfilePage() {
                         >
                           {addr.isDefault && (
                             <div className="absolute top-4 right-4 flex items-center gap-1 bg-deep-navy text-primary-container px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase tracking-widest">
-                              <Check className="w-2.5 h-2.5" /> Default
+                              <Check className="w-2.5 h-2.5" /> {t("default")}
                             </div>
                           )}
 
@@ -1349,7 +1393,7 @@ export default function ProfilePage() {
                               onClick={() => openEditAddress(addr)}
                               className="flex items-center gap-1 text-on-surface-variant hover:text-deep-navy transition-colors"
                             >
-                              <Edit2 className="w-3 h-3" /> Edit
+                              <Edit2 className="w-3 h-3" /> {t("edit")}
                             </button>
                             {!addr.isDefault && (
                               <>
@@ -1358,14 +1402,14 @@ export default function ProfilePage() {
                                   onClick={() => setDefaultAddress(addr.id)}
                                   className="text-primary hover:underline underline-offset-2"
                                 >
-                                  Set Default
+                                  {t("setDefault")}
                                 </button>
                                 <span className="text-outline-variant">·</span>
                                 <button
                                   onClick={() => setConfirmDeleteId(addr.id)}
                                   className="flex items-center gap-1 text-error hover:underline underline-offset-2"
                                 >
-                                  <Trash2 className="w-3 h-3" /> Delete
+                                  <Trash2 className="w-3 h-3" /> {t("delete")}
                                 </button>
                               </>
                             )}
@@ -1383,7 +1427,7 @@ export default function ProfilePage() {
                         <Plus className="w-5 h-5 text-on-surface-variant" />
                       </div>
                       <span className="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant">
-                        Add Address
+                        {t("addAddress")}
                       </span>
                     </button>
                   </motion.div>
@@ -1408,15 +1452,15 @@ export default function ProfilePage() {
           {/* ── Sign Out strip (always visible at page bottom) ── */}
           <div className="mt-16 pt-8 border-t border-deep-navy/10 flex items-center justify-between">
             <div>
-              <p className="text-sm font-bold text-deep-navy">Sign out of your account</p>
-              <p className="text-xs text-on-surface-variant mt-0.5">You will be redirected to the login page.</p>
+              <p className="text-sm font-bold text-deep-navy">{t("signOutTitle")}</p>
+              <p className="text-xs text-on-surface-variant mt-0.5">{t("signOutBody")}</p>
             </div>
             <button
               onClick={handleLogout}
               className="flex items-center gap-2 h-10 px-5 border-2 border-deep-navy/20 hover:border-deep-navy text-on-surface-variant hover:text-deep-navy text-xs font-bold uppercase tracking-widest rounded-xl transition-all duration-150 active:scale-[0.97]"
             >
               <LogOut className="w-3.5 h-3.5" />
-              Sign Out
+              {t("signOut")}
             </button>
           </div>
         </div>
@@ -1440,20 +1484,20 @@ export default function ProfilePage() {
               className="bg-white border-2 border-deep-navy rounded-2xl p-6 max-w-sm w-full"
               onClick={(e) => e.stopPropagation()}
             >
-              <h2 className="text-headline-md text-deep-navy mb-2">Delete Address?</h2>
-              <p className="text-sm text-on-surface-variant mb-6">This action cannot be undone.</p>
+              <h2 className="text-headline-md text-deep-navy mb-2">{t("deleteTitle")}</h2>
+              <p className="text-sm text-on-surface-variant mb-6">{t("deleteBody")}</p>
               <div className="flex gap-3">
                 <button
                   onClick={() => setConfirmDeleteId(null)}
                   className="flex-1 h-11 border-2 border-deep-navy text-deep-navy text-label-caps font-bold rounded-xl hover:bg-surface-container transition-colors active:scale-[0.97]"
                 >
-                  Cancel
+                  {t("cancel")}
                 </button>
                 <button
                   onClick={() => removeAddress(confirmDeleteId)}
                   className="flex-1 h-11 bg-error text-on-error text-label-caps font-bold rounded-xl active:scale-[0.97]"
                 >
-                  Delete
+                  {t("delete")}
                 </button>
               </div>
             </motion.div>
@@ -1489,10 +1533,10 @@ export default function ProfilePage() {
               <div className="bg-deep-navy px-6 py-5 flex items-center justify-between">
                 <div>
                   <p className="text-label-caps tracking-widest mb-0.5" style={{ color: "rgba(0,243,255,0.55)" }}>
-                    Address Book
+                    {t("addressBook")}
                   </p>
                   <h2 className="text-headline-md text-white leading-tight">
-                    {editingAddrId ? "Edit Address" : "New Address"}
+                    {editingAddrId ? t("editAddress") : t("newAddress")}
                   </h2>
                 </div>
                 <button
@@ -1510,10 +1554,10 @@ export default function ProfilePage() {
               {/* Form body */}
               <div className="px-6 py-7">
                 <div className="grid grid-cols-2 gap-x-8 gap-y-7">
-                  {ADDR_FIELDS.map(({ key, label, span }) => (
+                  {ADDR_FIELDS.map(({ key, span }) => (
                     <div key={key} className={span === 2 ? "col-span-2" : ""}>
                       <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-on-surface-variant mb-2.5">
-                        {label}
+                        {t(`addrFields.${key}`)}
                       </label>
                       <input
                         type="text"
@@ -1533,13 +1577,13 @@ export default function ProfilePage() {
                   onClick={() => setShowAddrForm(false)}
                   className="flex-1 h-11 border-2 border-deep-navy text-deep-navy text-label-caps font-bold rounded-xl hover:bg-surface-container transition-colors duration-150 active:scale-[0.97]"
                 >
-                  Cancel
+                  {t("cancel")}
                 </button>
                 <button
                   onClick={saveAddress}
                   className="flex-1 h-11 bg-primary-container text-deep-navy text-label-caps font-bold rounded-xl border-2 border-transparent hover:border-deep-navy transition-colors duration-150 active:scale-[0.97]"
                 >
-                  {editingAddrId ? "Save Changes" : "Add Address"}
+                  {editingAddrId ? t("saveChanges") : t("addAddress")}
                 </button>
               </div>
             </motion.div>

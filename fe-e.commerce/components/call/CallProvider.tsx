@@ -5,11 +5,12 @@ import {
   type CallAction,
   type CallApiError,
   type CallInfo,
+  type CallNotice,
   type CallState,
   RING_WATCHDOG_MS,
   VIDEO_CONSTRAINTS,
   acceptCall,
-  callErrorText,
+  callErrorCode,
   callIsGone,
   callReducer,
   ringIsStale,
@@ -23,6 +24,7 @@ import {
   toCallInfo,
 } from "@/lib/call";
 import { subscribeAuth } from "@/lib/auth";
+import { setCallPhase } from "@/lib/callBusy";
 import { currentUserId } from "@/lib/chat";
 import { getSocket, useSocketConnected, useSocketEvent } from "@/lib/socket";
 import { type Peer, type Signal, type SignalKind, createPeer } from "./peer";
@@ -36,9 +38,10 @@ const FALLBACK_ICE: RTCIceServer[] = [
   { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
 ];
 
-const NO_MEDIA = "Cần cho phép camera và micro";
-const NO_CONNECTION = "Không kết nối được";
-const LOST = "Mất kết nối";
+// Notice codes; the dialog translates them at render time.
+const NO_MEDIA: CallNotice = "noMedia";
+const NO_CONNECTION: CallNotice = "noConnection";
+const LOST: CallNotice = "lost";
 
 type CallControls = { state: CallState; call(conversationId: string): void; busy: boolean };
 
@@ -46,7 +49,7 @@ const CallContext = createContext<CallControls | null>(null);
 
 export function useCallControls(): CallControls {
   const ctx = useContext(CallContext);
-  if (!ctx) throw new Error("useCallControls must be used inside CallProvider");
+  if (!ctx) throw new Error("useCallControls must be used inside CallProvider"); // i18n-ignore developer error
   return ctx;
 }
 
@@ -58,7 +61,7 @@ type Relayed = { callId: string; data: unknown };
 
 const media = () => navigator.mediaDevices.getUserMedia({ ...VIDEO_CONSTRAINTS, audio: true });
 const stopStream = (s: MediaStream | null) => s?.getTracks().forEach((t) => t.stop());
-const errorText = (e: unknown) => callErrorText((e as CallApiError)?.status);
+const errorCode = (e: unknown) => callErrorCode((e as CallApiError)?.status);
 
 /** The call this tab is on (any phase but idle), or null. */
 const liveCall = (s: CallState): CallInfo | null => (s.phase === "idle" ? null : s.call);
@@ -75,7 +78,7 @@ export default function CallProvider({ children }: { children: React.ReactNode }
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(true);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<CallNotice | null>(null);
 
   const stateRef = useRef<CallState>({ phase: "idle" });
   const dialingRef = useRef(false);
@@ -113,7 +116,7 @@ export default function CallProvider({ children }: { children: React.ReactNode }
     setCamOn(true);
   };
 
-  const showNotice = (text: string) => {
+  const showNotice = (text: CallNotice) => {
     clearTimeout(timers.current.notice);
     setNotice(text);
     timers.current.notice = setTimeout(() => setNotice(null), NOTICE_MS);
@@ -165,10 +168,15 @@ export default function CallProvider({ children }: { children: React.ReactNode }
         HEARTBEAT_MS,
       );
     }
+    // Last, so a language switch that waited for this call reconnects after teardown.
+    setCallPhase(next.phase);
   };
 
+  // No provider, no call: never leave a deferred reconnect waiting.
+  useEffect(() => () => setCallPhase("idle"), []);
+
   /** A notice that must not clobber a call that started meanwhile. */
-  const notifyIfIdle = (text: string) => {
+  const notifyIfIdle = (text: CallNotice) => {
     if (stateRef.current.phase === "idle") apply({ type: "fail", notice: text });
   };
 
@@ -180,7 +188,7 @@ export default function CallProvider({ children }: { children: React.ReactNode }
     return (s.phase === "connecting" || s.phase === "in-call") && s.call.id === id;
   };
 
-  const failCall = (id: string, text: string) => {
+  const failCall = (id: string, text: CallNotice) => {
     if (!isOn(id)) return;
     apply({ type: "fail", notice: text });
     void endCall(id).catch(() => {});
@@ -259,7 +267,7 @@ export default function CallProvider({ children }: { children: React.ReactNode }
         view = await startCall(conversationId, socketId);
       } catch (e) {
         stopStream(stream);
-        notifyIfIdle(errorText(e));
+        notifyIfIdle(errorCode(e));
         return;
       }
       apply({ type: "dial", call: toCallInfo(view, currentUserId()) });
@@ -310,7 +318,7 @@ export default function CallProvider({ children }: { children: React.ReactNode }
         await acceptCall(id, socketId);
       } catch (e) {
         // 404/409 here means the call ended (missed / cancelled) before the answer landed.
-        if (isOn(id)) apply({ type: "fail", notice: callIsGone((e as CallApiError)?.status) ? "Cuộc gọi đã kết thúc" : errorText(e) });
+        if (isOn(id)) apply({ type: "fail", notice: callIsGone((e as CallApiError)?.status) ? "ended" : errorCode(e) });
       }
     } finally {
       answeringRef.current = false;

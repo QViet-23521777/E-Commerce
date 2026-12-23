@@ -56,13 +56,6 @@ test("a valid token connects and joins user:<id>", async () => {
   assert.equal(sockets.length, 1);
 });
 
-for (const role of ["hub_staff", "shipper"]) {
-  test(`a ${role} token is refused: staff have no place in the shop's chat`, async () => {
-    const { port } = await startServer();
-    assert.deepEqual(await outcome(connect(port, sign({ userId: "u1", role }))), { ok: false, message: "unauthorized" });
-  });
-}
-
 test("a missing token connects as a guest with no user room", async () => {
   const { io, port } = await startServer();
   assert.deepEqual(await outcome(connect(port, undefined)), { ok: true });

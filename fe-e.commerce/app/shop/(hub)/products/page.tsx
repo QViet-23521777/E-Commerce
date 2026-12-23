@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from "react";
+import { useTranslations } from "next-intl";
 import { fetchCategories } from "@/lib/support";
 import { motion, AnimatePresence } from "motion/react";
 import {
@@ -19,7 +20,10 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { getUser } from "@/lib/auth";
-import { formatVND, type BackendProduct } from "@/lib/products";
+import type { BackendProduct } from "@/lib/products";
+import { useFormat } from "@/lib/useFormat";
+import { translateOr } from "@/lib/i18nKeys";
+import { DEFAULT_SORT, SORT_KEYS, sortShopProducts, type ShopProductSort } from "@/lib/shopProductSort";
 import {
   fetchSellerInventory,
   updateInventoryQuantity,
@@ -47,7 +51,28 @@ interface Row {
   description: string;
 }
 
-const FALLBACK_IMG = "https://placehold.co/80x80/e2e2e2/6a7a7b?text=IMG";
+const FALLBACK_IMG = "https://placehold.co/80x80/e2e2e2/6a7a7b?text=IMG"; // i18n-ignore image URL
+
+// Internal value of the "all categories" filter. Never shown; the label is translated.
+const ALL_CATEGORIES = "__all__";
+
+// A message shown to the seller: the server's own text when it sent one, else a
+// translated fallback chosen by code at render time.
+type ProblemCode =
+  | "notSignedIn"
+  | "loadFailed"
+  | "invalidStock"
+  | "updateFailed"
+  | "nameRequired"
+  | "descriptionRequired"
+  | "invalidPrice"
+  | "minStock"
+  | "imageUrlScheme"
+  | "createFailed";
+interface Problem {
+  code: ProblemCode;
+  message?: string;
+}
 
 function toRow(inv: InventoryItem): Row {
   const p = (typeof inv.productId === "object" && inv.productId
@@ -60,8 +85,8 @@ function toRow(inv: InventoryItem): Row {
   return {
     inventoryId: inv._id,
     productId: p?._id ?? (typeof inv.productId === "string" ? inv.productId : ""),
-    name: p?.name || inv.name || "Unnamed product",
-    category: p?.type || "Other",
+    name: p?.name || inv.name || "",
+    category: p?.type || "Other", // i18n-ignore stored product type
     price,
     salePrice,
     stock: inv.quantity ?? 0,
@@ -73,32 +98,19 @@ function toRow(inv: InventoryItem): Row {
   };
 }
 
-const SORT_OPTIONS = [
-  "Name A–Z",
-  "Name Z–A",
-  "Price: Low–High",
-  "Price: High–Low",
-  "Stock: Low–High",
-];
-
 type TabId = "all" | "active" | "pending" | "rejected";
-const TABS: { id: TabId; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "active", label: "Active" },
-  { id: "pending", label: "Pending Approval" },
-  { id: "rejected", label: "Rejected" },
-];
+const TAB_IDS: TabId[] = ["all", "active", "pending", "rejected"];
 
 // Fallback only — used if the admin-managed category list can't be fetched.
 const TYPE_OPTIONS = [
-  "Drinkware",
-  "Lighting",
-  "Textiles",
-  "Kitchenware",
-  "Decor",
-  "Electronics",
-  "Fashion",
-  "Other",
+  "Drinkware", // i18n-ignore stored product type
+  "Lighting", // i18n-ignore stored product type
+  "Textiles", // i18n-ignore stored product type
+  "Kitchenware", // i18n-ignore stored product type
+  "Decor", // i18n-ignore stored product type
+  "Electronics", // i18n-ignore stored product type
+  "Fashion", // i18n-ignore stored product type
+  "Other", // i18n-ignore stored product type
 ];
 
 interface SelectOption {
@@ -113,7 +125,7 @@ function SearchableSelect({
   onChange,
   options,
   disabled,
-  placeholder = "Select…",
+  placeholder,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -121,11 +133,15 @@ function SearchableSelect({
   disabled?: boolean;
   placeholder?: string;
 }) {
+  const t = useTranslations("shop.products.drawer");
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const selected = options.find((o) => o.value === value);
   const filtered = query.trim()
-    ? options.filter((o) => o.label.toLowerCase().includes(query.trim().toLowerCase()))
+    ? options.filter((o) => {
+        const q = query.trim().toLowerCase();
+        return o.label.toLowerCase().includes(q) || o.value.toLowerCase().includes(q);
+      })
     : options;
 
   function close() {
@@ -142,7 +158,7 @@ function SearchableSelect({
         className="flex items-center justify-between w-full h-11 px-4 border-2 border-deep-navy/20 rounded-xl bg-white text-sm text-on-surface focus:border-primary-container outline-none transition-colors disabled:bg-surface-container-low disabled:text-on-surface-variant disabled:cursor-not-allowed"
       >
         <span className={`truncate ${selected || value ? "text-on-surface" : "text-outline"}`}>
-          {selected ? selected.label : value || placeholder}
+          {selected ? selected.label : value || placeholder || t("categoryPlaceholder")}
         </span>
         <ChevronDown
           className={`w-4 h-4 text-outline shrink-0 transition-transform ${open ? "rotate-180" : ""}`}
@@ -161,7 +177,7 @@ function SearchableSelect({
                   autoFocus
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Search categories…"
+                  placeholder={t("searchCategories")}
                   className="w-full h-9 pl-8 pr-3 border-2 border-deep-navy/15 rounded-lg bg-surface-container-low text-sm outline-none focus:border-primary-container"
                 />
               </div>
@@ -169,7 +185,7 @@ function SearchableSelect({
             <div className="max-h-52 overflow-y-auto py-1">
               {filtered.length === 0 ? (
                 <p className="px-4 py-3 text-xs text-on-surface-variant text-center">
-                  No matching category.
+                  {t("noCategory")}
                 </p>
               ) : (
                 filtered.map((o) => (
@@ -217,7 +233,7 @@ interface DrawerState {
 const EMPTY_DRAWER: DrawerState = {
   mode: "create",
   name: "",
-  category: "Drinkware",
+  category: "Drinkware", // i18n-ignore stored product type
   description: "",
   price: "",
   stock: "",
@@ -228,26 +244,36 @@ const EMPTY_DRAWER: DrawerState = {
 };
 
 export default function ProductsPage() {
+  const t = useTranslations("shop.products");
+  const tType = useTranslations("common.productType");
+  const tCommon = useTranslations("common");
+  const f = useFormat();
   const [sellerId, setSellerId] = useState("");
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
+  const [loadError, setLoadError] = useState<Problem | null>(null);
 
   const [activeTab, setActiveTab] = useState<TabId>("all");
   const [search, setSearch] = useState("");
-  const [filterCategory, setFilterCategory] = useState("All");
-  const [sortBy, setSortBy] = useState("Name A–Z");
+  const [filterCategory, setFilterCategory] = useState(ALL_CATEGORIES);
+  const [sortBy, setSortBy] = useState<ShopProductSort>(DEFAULT_SORT);
 
   // Admin-managed categories drive the create form. `value` is the catalog
   // `type` string (productType) stored on the product; `label` is shown to the
   // seller. Falls back to the static list if the support service is unreachable.
-  const [categoryOptions, setCategoryOptions] = useState<SelectOption[]>(
-    TYPE_OPTIONS.map((t) => ({ value: t, label: t })),
+  const [managedOptions, setManagedOptions] = useState<SelectOption[] | null>(null);
+  const typeLabel = useCallback(
+    (type: string) => translateOr(tType, type.toLowerCase(), type),
+    [tType],
+  );
+  const categoryOptions = useMemo<SelectOption[]>(
+    () => managedOptions ?? TYPE_OPTIONS.map((v) => ({ value: v, label: typeLabel(v) })),
+    [managedOptions, typeLabel],
   );
 
   const [showDrawer, setShowDrawer] = useState(false);
   const [drawer, setDrawer] = useState<DrawerState>(EMPTY_DRAWER);
-  const [drawerError, setDrawerError] = useState("");
+  const [drawerError, setDrawerError] = useState<Problem | null>(null);
   const [drawerSaving, setDrawerSaving] = useState(false);
   const [drawerSaved, setDrawerSaved] = useState(false);
 
@@ -256,12 +282,12 @@ export default function ProductsPage() {
 
   const load = useCallback(async (sid: string) => {
     setLoading(true);
-    setLoadError("");
+    setLoadError(null);
     try {
       const inv = await fetchSellerInventory(sid);
       setRows(inv.map(toRow));
     } catch (err: unknown) {
-      setLoadError((err as { message?: string })?.message ?? "Couldn't load your products.");
+      setLoadError({ code: "loadFailed", message: (err as { message?: string })?.message });
     } finally {
       setLoading(false);
     }
@@ -269,7 +295,7 @@ export default function ProductsPage() {
 
   useEffect(() => {
     const u = getUser();
-    if (!u?.userId) { setLoading(false); setLoadError("Not signed in."); return; }
+    if (!u?.userId) { setLoading(false); setLoadError({ code: "notSignedIn" }); return; }
     setSellerId(u.userId);
     load(u.userId);
   }, [load]);
@@ -280,7 +306,7 @@ export default function ProductsPage() {
       try {
         const cats = await fetchCategories();
         if (cats.length) {
-          setCategoryOptions(
+          setManagedOptions(
             cats.map((c) => ({ value: c.productType || c.label, label: c.label })),
           );
         }
@@ -296,7 +322,7 @@ export default function ProductsPage() {
       mode: "create",
       category: categoryOptions[0]?.value ?? "",
     });
-    setDrawerError("");
+    setDrawerError(null);
     setDrawerSaved(false);
     setShowDrawer(true);
   }
@@ -315,7 +341,7 @@ export default function ProductsPage() {
       imageUrl: "",
       imagePreview: r.image,
     });
-    setDrawerError("");
+    setDrawerError(null);
     setDrawerSaved(false);
     setShowDrawer(true);
   }
@@ -346,11 +372,11 @@ export default function ProductsPage() {
   }
 
   async function handleSaveDrawer() {
-    setDrawerError("");
+    setDrawerError(null);
     if (drawer.mode === "edit") {
       // Backend only supports updating the stock quantity for an existing listing.
       const qty = parseInt(drawer.stock, 10);
-      if (isNaN(qty) || qty < 0) { setDrawerError("Enter a valid stock quantity."); return; }
+      if (isNaN(qty) || qty < 0) { setDrawerError({ code: "invalidStock" }); return; }
       setDrawerSaving(true);
       try {
         await updateInventoryQuantity(drawer.inventoryId!, qty);
@@ -364,7 +390,7 @@ export default function ProductsPage() {
         setDrawerSaved(true);
         setTimeout(() => setShowDrawer(false), 700);
       } catch (err: unknown) {
-        setDrawerError((err as { message?: string })?.message ?? "Couldn't update stock.");
+        setDrawerError({ code: "updateFailed", message: (err as { message?: string })?.message });
       } finally {
         setDrawerSaving(false);
       }
@@ -374,14 +400,14 @@ export default function ProductsPage() {
     // Create flow
     const price = parseFloat(drawer.price);
     const stock = parseInt(drawer.stock, 10);
-    if (!drawer.name.trim()) { setDrawerError("Product name is required."); return; }
-    if (!drawer.description.trim()) { setDrawerError("Description is required."); return; }
-    if (isNaN(price) || price <= 0) { setDrawerError("Enter a valid price."); return; }
-    if (isNaN(stock) || stock < 1) { setDrawerError("Initial stock must be at least 1."); return; }
+    if (!drawer.name.trim()) { setDrawerError({ code: "nameRequired" }); return; }
+    if (!drawer.description.trim()) { setDrawerError({ code: "descriptionRequired" }); return; }
+    if (isNaN(price) || price <= 0) { setDrawerError({ code: "invalidPrice" }); return; }
+    if (isNaN(stock) || stock < 1) { setDrawerError({ code: "minStock" }); return; }
     // Image is optional. If the URL mode is used with a non-empty value, sanity-check it.
     const trimmedUrl = drawer.imageUrl.trim();
     if (drawer.imageMode === "url" && trimmedUrl && !/^https?:\/\//i.test(trimmedUrl)) {
-      setDrawerError("Image URL must start with http:// or https://.");
+      setDrawerError({ code: "imageUrlScheme" });
       return;
     }
 
@@ -400,7 +426,7 @@ export default function ProductsPage() {
       await load(sellerId);
       setTimeout(() => setShowDrawer(false), 700);
     } catch (err: unknown) {
-      setDrawerError((err as { message?: string })?.message ?? "Couldn't create product.");
+      setDrawerError({ code: "createFailed", message: (err as { message?: string })?.message });
     } finally {
       setDrawerSaving(false);
     }
@@ -422,26 +448,19 @@ export default function ProductsPage() {
 
   const categories = useMemo(() => {
     const set = new Set(rows.map((r) => r.category).filter(Boolean));
-    return ["All", ...Array.from(set)];
+    return [ALL_CATEGORIES, ...Array.from(set)];
   }, [rows]);
 
   const filtered = useMemo(() => {
-    return rows
+    const matching = rows
       .filter((r) => (activeTab === "all" ? true : r.approval === activeTab))
-      .filter((r) => filterCategory === "All" || r.category === filterCategory)
+      .filter((r) => filterCategory === ALL_CATEGORIES || r.category === filterCategory)
       .filter(
         (r) =>
           search === "" ||
           r.name.toLowerCase().includes(search.toLowerCase()),
-      )
-      .sort((a, b) => {
-        if (sortBy === "Name A–Z") return a.name.localeCompare(b.name);
-        if (sortBy === "Name Z–A") return b.name.localeCompare(a.name);
-        if (sortBy === "Price: Low–High") return a.price - b.price;
-        if (sortBy === "Price: High–Low") return b.price - a.price;
-        if (sortBy === "Stock: Low–High") return a.stock - b.stock;
-        return 0;
-      });
+      );
+    return sortShopProducts(matching, sortBy);
   }, [rows, activeTab, filterCategory, search, sortBy]);
 
   const tabCounts: Record<TabId, number> = {
@@ -459,10 +478,10 @@ export default function ProductsPage() {
           <div>
             <div className="flex items-center gap-2 mb-1">
               <div className="h-px w-5 bg-primary-container" />
-              <p className="text-label-caps text-primary">Inventory</p>
+              <p className="text-label-caps text-primary">{t("eyebrow")}</p>
             </div>
             <h1 className="text-2xl font-bold text-deep-navy tracking-tight">
-              Product Management
+              {t("title")}
             </h1>
           </div>
           <div className="flex items-center gap-2">
@@ -471,39 +490,39 @@ export default function ProductsPage() {
               className="flex items-center gap-2 h-10 px-4 border-2 border-deep-navy/20 text-deep-navy text-sm font-bold rounded-xl hover:border-deep-navy active:scale-[0.97] transition-all duration-150"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
-              <span className="hidden sm:inline">Refresh</span>
+              <span className="hidden sm:inline">{t("refresh")}</span>
             </button>
             <button
               onClick={openCreate}
               className="flex items-center gap-2 h-10 px-5 bg-primary-container text-deep-navy text-sm font-bold rounded-xl border-2 border-transparent hover:border-deep-navy active:scale-[0.97] transition-all duration-150"
             >
               <Plus className="w-4 h-4" />
-              Add Product
+              {t("addProduct")}
             </button>
           </div>
         </div>
 
         {/* Tab bar */}
         <div className="flex gap-0.5 bg-white border-2 border-deep-navy rounded-xl overflow-hidden mb-5">
-          {TABS.map((tab) => (
+          {TAB_IDS.map((id) => (
             <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
+              key={id}
+              onClick={() => setActiveTab(id)}
               className={`flex-1 flex items-center justify-center gap-1.5 py-2.5 text-xs font-bold transition-all duration-150 ${
-                activeTab === tab.id
+                activeTab === id
                   ? "bg-deep-navy text-white"
                   : "text-on-surface-variant hover:text-deep-navy hover:bg-surface-container-low"
               }`}
             >
-              <span>{tab.label}</span>
+              <span>{t(`tabs.${id}`)}</span>
               <span
                 className={`text-[9px] px-1.5 py-0.5 rounded-full font-bold ${
-                  activeTab === tab.id
+                  activeTab === id
                     ? "bg-white/20 text-white"
                     : "bg-surface-container text-on-surface-variant"
                 }`}
               >
-                {tabCounts[tab.id]}
+                {tabCounts[id]}
               </span>
             </button>
           ))}
@@ -517,7 +536,7 @@ export default function ProductsPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by name…"
+              placeholder={t("searchPlaceholder")}
               className="w-full h-10 pl-10 pr-4 border-2 border-deep-navy/20 rounded-xl bg-white text-sm text-on-surface placeholder:text-outline focus:border-primary-container outline-none transition-colors"
             />
           </div>
@@ -530,7 +549,9 @@ export default function ProductsPage() {
               className="h-10 pl-8 pr-8 border-2 border-deep-navy/20 rounded-xl bg-white text-sm text-on-surface focus:border-primary-container outline-none appearance-none cursor-pointer"
             >
               {categories.map((c) => (
-                <option key={c}>{c}</option>
+                <option key={c} value={c}>
+                  {c === ALL_CATEGORIES ? t("allCategories") : typeLabel(c)}
+                </option>
               ))}
             </select>
             <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-outline pointer-events-none" />
@@ -539,11 +560,13 @@ export default function ProductsPage() {
           <div className="relative">
             <select
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
+              onChange={(e) => setSortBy(e.target.value as ShopProductSort)}
               className="h-10 px-4 pr-8 border-2 border-deep-navy/20 rounded-xl bg-white text-sm text-on-surface focus:border-primary-container outline-none appearance-none cursor-pointer"
             >
-              {SORT_OPTIONS.map((s) => (
-                <option key={s}>{s}</option>
+              {SORT_KEYS.map((key) => (
+                <option key={key} value={key}>
+                  {t(`sort.${key}`)}
+                </option>
               ))}
             </select>
             <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-outline pointer-events-none" />
@@ -555,27 +578,27 @@ export default function ProductsPage() {
           {loading ? (
             <div className="py-16 flex flex-col items-center text-center text-on-surface-variant">
               <Loader2 className="w-7 h-7 animate-spin mb-3" />
-              <p className="text-sm">Loading your products…</p>
+              <p className="text-sm">{t("loading")}</p>
             </div>
           ) : loadError ? (
             <div className="py-16 flex flex-col items-center text-center">
               <AlertTriangle className="w-9 h-9 text-amber-500 mb-3" />
-              <p className="font-semibold text-on-surface">{loadError}</p>
+              <p className="font-semibold text-on-surface">
+                {loadError.message || t(`errors.${loadError.code}`)}
+              </p>
               <button
                 onClick={() => sellerId && load(sellerId)}
                 className="mt-3 text-sm font-bold text-primary hover:underline"
               >
-                Try again
+                {tCommon("retry")}
               </button>
             </div>
           ) : filtered.length === 0 ? (
             <div className="py-16 flex flex-col items-center text-center">
               <Package className="w-10 h-10 text-outline mb-3" />
-              <p className="font-semibold text-on-surface">No products found</p>
+              <p className="font-semibold text-on-surface">{t("emptyTitle")}</p>
               <p className="text-sm text-on-surface-variant mt-1">
-                {rows.length === 0
-                  ? "Add your first product to start selling."
-                  : "Try adjusting your filters."}
+                {rows.length === 0 ? t("emptyNone") : t("emptyFilter")}
               </p>
             </div>
           ) : (
@@ -583,12 +606,12 @@ export default function ProductsPage() {
               <table className="w-full">
                 <thead>
                   <tr className="bg-surface-container-low border-b border-outline-variant">
-                    {["Product", "Category", "Price", "Stock", "Approval", "Actions"].map((h) => (
+                    {(["product", "category", "price", "stock", "approval", "actions"] as const).map((h) => (
                       <th
                         key={h}
                         className="text-left text-[10px] font-bold uppercase tracking-widest text-on-surface-variant px-4 py-3 first:pl-5"
                       >
-                        {h}
+                        {t(`columns.${h}`)}
                       </th>
                     ))}
                   </tr>
@@ -610,7 +633,7 @@ export default function ProductsPage() {
                             {/* eslint-disable-next-line @next/next/no-img-element */}
                             <img
                               src={r.image}
-                              alt={r.name}
+                              alt={r.name || t("unnamed")}
                               className="w-10 h-10 rounded-lg object-cover border border-outline-variant shrink-0"
                               onError={(e) => {
                                 (e.target as HTMLImageElement).src = FALLBACK_IMG;
@@ -618,7 +641,7 @@ export default function ProductsPage() {
                             />
                             <div className="min-w-0">
                               <p className="text-sm font-semibold text-deep-navy truncate max-w-[180px] capitalize">
-                                {r.name}
+                                {r.name || t("unnamed")}
                               </p>
                               <p className="text-[10px] text-on-surface-variant font-mono truncate max-w-[180px]">
                                 {r.productId.slice(-8)}
@@ -626,17 +649,17 @@ export default function ProductsPage() {
                             </div>
                           </div>
                         </td>
-                        <td className="px-4 py-3.5 text-sm text-on-surface-variant capitalize">
-                          {r.category}
+                        <td className="px-4 py-3.5 text-sm text-on-surface-variant">
+                          {typeLabel(r.category)}
                         </td>
                         <td className="px-4 py-3.5">
                           <div>
                             <span className="text-sm font-bold text-deep-navy">
-                              {formatVND(r.salePrice ?? r.price)}
+                              {f.price(r.salePrice ?? r.price)}
                             </span>
                             {r.salePrice !== undefined && (
                               <span className="ml-1.5 text-xs text-outline line-through">
-                                {formatVND(r.price)}
+                                {f.price(r.price)}
                               </span>
                             )}
                           </div>
@@ -651,7 +674,7 @@ export default function ProductsPage() {
                                 : "text-on-surface"
                             }`}
                           >
-                            {r.stock === 0 ? "—" : r.stock}
+                            {r.stock === 0 ? "—" : f.number(r.stock)}
                           </span>
                           {r.stock > 0 && r.stock <= 5 && (
                             <AlertTriangle className="inline w-3 h-3 text-amber-500 ml-1" />
@@ -660,18 +683,18 @@ export default function ProductsPage() {
                         <td className="px-4 py-3.5">
                           {r.approval === "approved" ? (
                             <span className="text-[10px] font-bold px-2 py-1 rounded-full border bg-primary/10 text-primary border-primary/20">
-                              {r.status === "out_of_stock" ? "Out of Stock" : "Active"}
+                              {r.status === "out_of_stock" ? t("status.outOfStock") : t("status.active")}
                             </span>
                           ) : r.approval === "pending" ? (
                             <span className="text-[10px] font-bold px-2 py-1 rounded-full border bg-amber-50 text-amber-700 border-amber-200">
-                              Waiting Approval
+                              {t("status.waiting")}
                             </span>
                           ) : (
                             <span
-                              title={r.rejectionReason || "Rejected"}
+                              title={r.rejectionReason || t("status.rejected")}
                               className="text-[10px] font-bold px-2 py-1 rounded-full border bg-red-50 text-red-700 border-red-200 cursor-help"
                             >
-                              Rejected
+                              {t("status.rejected")}
                             </span>
                           )}
                         </td>
@@ -680,14 +703,14 @@ export default function ProductsPage() {
                             <button
                               onClick={() => openEdit(r)}
                               className="p-1.5 rounded-lg text-on-surface-variant hover:text-deep-navy hover:bg-surface-container transition-colors"
-                              title="Update stock"
+                              title={t("updateStock")}
                             >
                               <Edit2 className="w-3.5 h-3.5" />
                             </button>
                             <button
                               onClick={() => setDeleteRow(r)}
                               className="p-1.5 rounded-lg text-on-surface-variant hover:text-red-600 hover:bg-red-50 transition-colors"
-                              title="Delete"
+                              title={t("delete")}
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -724,9 +747,12 @@ export default function ProductsPage() {
               <div className="w-10 h-10 bg-red-50 border border-red-200 rounded-xl flex items-center justify-center mb-4">
                 <Trash2 className="w-5 h-5 text-red-600" />
               </div>
-              <h3 className="font-bold text-deep-navy mb-1">Delete Listing?</h3>
+              <h3 className="font-bold text-deep-navy mb-1">{t("deleteTitle")}</h3>
               <p className="text-sm text-on-surface-variant mb-5">
-                This removes <span className="font-semibold capitalize">{deleteRow.name}</span> from your store. This cannot be undone.
+                {t.rich("deleteBody", {
+                  name: deleteRow.name || t("unnamed"),
+                  b: (chunks) => <span className="font-semibold capitalize">{chunks}</span>,
+                })}
               </p>
               <div className="flex gap-3">
                 <button
@@ -734,14 +760,14 @@ export default function ProductsPage() {
                   disabled={deleting}
                   className="flex-1 h-10 border-2 border-deep-navy/20 rounded-xl text-sm font-semibold text-on-surface-variant hover:border-deep-navy transition-colors disabled:opacity-60"
                 >
-                  Cancel
+                  {tCommon("cancel")}
                 </button>
                 <button
                   onClick={confirmDelete}
                   disabled={deleting}
                   className="flex-1 h-10 bg-red-600 border-2 border-transparent text-white text-sm font-bold rounded-xl hover:bg-red-700 active:scale-[0.97] transition-all disabled:opacity-60"
                 >
-                  {deleting ? "Deleting…" : "Delete"}
+                  {deleting ? t("deleting") : t("delete")}
                 </button>
               </div>
             </motion.div>
@@ -771,10 +797,10 @@ export default function ProductsPage() {
               <div className="flex items-center justify-between px-6 py-5 border-b-2 border-deep-navy shrink-0">
                 <div>
                   <p className="text-label-caps text-primary mb-0.5">
-                    {drawer.mode === "edit" ? "Update Stock" : "Create"}
+                    {drawer.mode === "edit" ? t("updateStock") : t("drawer.createEyebrow")}
                   </p>
                   <h2 className="font-bold text-deep-navy">
-                    {drawer.mode === "edit" ? "Update Stock" : "New Product"}
+                    {drawer.mode === "edit" ? t("updateStock") : t("drawer.newProduct")}
                   </h2>
                 </div>
                 <button
@@ -789,15 +815,14 @@ export default function ProductsPage() {
               <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
                 {drawer.mode === "edit" && (
                   <div className="p-3 bg-surface-container-low border border-outline-variant rounded-xl text-xs text-on-surface-variant leading-relaxed">
-                    Only stock quantity can be changed for an existing listing.
-                    To change product details, delete and re-create the listing.
+                    {t("drawer.editNote")}
                   </div>
                 )}
 
                 {/* Image */}
                 <div>
                   <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-on-surface-variant mb-2.5">
-                    Product Image
+                    {t("drawer.image")}
                   </label>
                   <div className="flex gap-3 items-start">
                     <div className="w-20 h-20 rounded-xl border-2 border-deep-navy/20 overflow-hidden shrink-0 bg-surface-container-low flex items-center justify-center">
@@ -805,7 +830,7 @@ export default function ProductsPage() {
                         // eslint-disable-next-line @next/next/no-img-element
                         <img
                           src={drawer.imagePreview}
-                          alt="preview"
+                          alt={t("drawer.previewAlt")}
                           className="w-full h-full object-cover"
                           onError={(e) => {
                             (e.target as HTMLImageElement).src = FALLBACK_IMG;
@@ -830,7 +855,7 @@ export default function ProductsPage() {
                                   : "text-on-surface-variant hover:text-deep-navy"
                               }`}
                             >
-                              {m === "upload" ? "Upload" : "Image URL"}
+                              {m === "upload" ? t("drawer.upload") : t("drawer.imageUrl")}
                             </button>
                           ))}
                         </div>
@@ -849,12 +874,12 @@ export default function ProductsPage() {
                             type="url"
                             value={drawer.imageUrl}
                             onChange={(e) => onPickImageUrl(e.target.value)}
-                            placeholder="https://example.com/photo.jpg"
+                            placeholder="https://example.com/photo.jpg" // i18n-ignore example URL
                             className="block w-full h-10 px-3 border-2 border-deep-navy/20 rounded-lg bg-white text-xs text-on-surface placeholder:text-outline focus:border-primary-container outline-none transition-colors"
                           />
                         )}
                         <p className="text-[11px] text-on-surface-variant leading-snug">
-                          Optional — a placeholder is used if left empty.
+                          {t("drawer.imageOptional")}
                         </p>
                       </div>
                     ) : null}
@@ -864,14 +889,14 @@ export default function ProductsPage() {
                 {/* Name */}
                 <div>
                   <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-on-surface-variant mb-2">
-                    Product Name {drawer.mode === "create" && "*"}
+                    {t("drawer.name")} {drawer.mode === "create" && "*"}
                   </label>
                   <input
                     type="text"
                     value={drawer.name}
                     disabled={drawer.mode === "edit"}
                     onChange={(e) => setDrawer((d) => ({ ...d, name: e.target.value }))}
-                    placeholder="e.g. V60 Ceramic Dripper"
+                    placeholder={t("drawer.namePlaceholder")}
                     className="block w-full h-11 px-4 border-2 border-deep-navy/20 rounded-xl bg-white text-sm text-on-surface placeholder:text-outline focus:border-primary-container outline-none transition-colors disabled:bg-surface-container-low disabled:text-on-surface-variant disabled:cursor-not-allowed"
                   />
                 </div>
@@ -879,28 +904,28 @@ export default function ProductsPage() {
                 {/* Category */}
                 <div>
                   <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-on-surface-variant mb-2">
-                    Category
+                    {t("drawer.category")}
                   </label>
                   <SearchableSelect
                     value={drawer.category}
                     disabled={drawer.mode === "edit"}
                     options={categoryOptions}
                     onChange={(v) => setDrawer((d) => ({ ...d, category: v }))}
-                    placeholder="Select a category…"
+                    placeholder={t("drawer.categoryPlaceholder")}
                   />
                 </div>
 
                 {/* Description */}
                 <div>
                   <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-on-surface-variant mb-2">
-                    Description {drawer.mode === "create" && "*"}
+                    {t("drawer.description")} {drawer.mode === "create" && "*"}
                   </label>
                   <textarea
                     value={drawer.description}
                     disabled={drawer.mode === "edit"}
                     onChange={(e) => setDrawer((d) => ({ ...d, description: e.target.value }))}
                     rows={3}
-                    placeholder="Describe your product…"
+                    placeholder={t("drawer.descriptionPlaceholder")}
                     className="block w-full px-4 py-3 border-2 border-deep-navy/20 rounded-xl bg-white text-sm text-on-surface placeholder:text-outline focus:border-primary-container outline-none transition-colors resize-none leading-relaxed disabled:bg-surface-container-low disabled:text-on-surface-variant disabled:cursor-not-allowed"
                   />
                 </div>
@@ -909,7 +934,7 @@ export default function ProductsPage() {
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-on-surface-variant mb-2">
-                      Price (₫) {drawer.mode === "create" && "*"}
+                      {t("drawer.price")} {drawer.mode === "create" && "*"}
                     </label>
                     <input
                       type="number"
@@ -923,7 +948,7 @@ export default function ProductsPage() {
                   </div>
                   <div>
                     <label className="block text-[10px] font-bold uppercase tracking-[0.12em] text-on-surface-variant mb-2">
-                      Stock Qty {drawer.mode === "create" ? "*" : ""}
+                      {t("drawer.stock")} {drawer.mode === "create" ? "*" : ""}
                     </label>
                     <input
                       type="number"
@@ -937,7 +962,9 @@ export default function ProductsPage() {
                 </div>
 
                 {drawerError && (
-                  <p className="text-xs font-medium text-error">{drawerError}</p>
+                  <p className="text-xs font-medium text-error">
+                    {drawerError.message || t(`errors.${drawerError.code}`)}
+                  </p>
                 )}
               </div>
 
@@ -948,7 +975,7 @@ export default function ProductsPage() {
                   disabled={drawerSaving}
                   className="flex-1 h-11 border-2 border-deep-navy/20 rounded-xl text-sm font-semibold text-on-surface-variant hover:border-deep-navy transition-colors disabled:opacity-60"
                 >
-                  Cancel
+                  {tCommon("cancel")}
                 </button>
                 <motion.button
                   onClick={handleSaveDrawer}
@@ -967,7 +994,7 @@ export default function ProductsPage() {
                         className="flex items-center justify-center gap-2 text-primary-container"
                       >
                         <Check className="w-4 h-4" />
-                        Saved!
+                        {t("drawer.saved")}
                       </motion.span>
                     ) : (
                       <motion.span
@@ -979,8 +1006,8 @@ export default function ProductsPage() {
                       >
                         {drawerSaving && <Loader2 className="w-4 h-4 animate-spin" />}
                         {drawer.mode === "edit"
-                          ? drawerSaving ? "Saving…" : "Update Stock"
-                          : drawerSaving ? "Creating…" : "Create Product"}
+                          ? drawerSaving ? tCommon("saving") : t("updateStock")
+                          : drawerSaving ? t("drawer.creating") : t("drawer.create")}
                       </motion.span>
                     )}
                   </AnimatePresence>

@@ -2,10 +2,16 @@
 
 export type StudioError = { status?: number; message?: string } | null | undefined;
 
-/** Vietnamese message for a failed live API call. */
-export function studioErrorText(err: StudioError, fallback: string): string {
-  if (err?.status === 503) return "Livestream chưa được cấu hình";
-  return err?.message || fallback;
+/** A failed call: the gateway's message when it sent one, else a key under shop.studio shown at render. */
+export type StudioFailure = { message?: string; key: string };
+
+export function studioFailure(err: StudioError, key: string): StudioFailure {
+  return err?.message ? { message: err.message, key } : { key };
+}
+
+/** Message to show: the server's own (already translated) one, else the translated fallback. */
+export function studioErrorText(f: StudioFailure, translate: (key: string) => string): string {
+  return f.message || translate(f.key);
 }
 
 export type VoucherForm = { type: string; value: string; minOrder: string; usageLimit: string };

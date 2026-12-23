@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { motion } from "motion/react";
+import { useTranslations } from "next-intl";
 import ProductCard, { ProductCardProps } from "./ProductCard";
 
 interface CategorySectionProps {
@@ -27,6 +28,7 @@ const fadeUp = {
 };
 
 export default function CategorySection({ title, slug, products }: CategorySectionProps) {
+  const t = useTranslations("common");
   return (
     <div>
       {/* Category header — matches page-level section heading style */}
@@ -41,7 +43,7 @@ export default function CategorySection({ title, slug, products }: CategorySecti
           href={`/search?category=${slug}`}
           className="flex items-center gap-1.5 text-sm font-bold text-primary hover:text-deep-navy transition-colors"
         >
-          See All <ArrowRight className="w-4 h-4" />
+          {t("seeAll")} <ArrowRight className="w-4 h-4" />
         </Link>
       </div>
 

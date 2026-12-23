@@ -2,6 +2,7 @@ import crypto from "crypto";
 import {
   createMomoPayment,
   getMomoPartnerCode,
+  PaymentGatewayError,
   verifyMomoIpnSignature,
 } from "./momo.service";
 import {
@@ -538,7 +539,7 @@ export const createMomoPaymentSession = guardDb(async (
       console.log("[createMomoPaymentSession] MOCK mode");
       momoResponse = {
         resultCode: 0,
-        message: "Thành công",
+        message: "Thành công", // i18n-ignore mock MoMo reply, stored in gateway.message only
         payUrl: `https://test-payment.momo.vn/mock?orderId=${orderId}`,
         deeplink: `momo://mock?orderId=${orderId}`,
         qrCodeUrl: `https://test-payment.momo.vn/mock/qr?orderId=${orderId}`,
@@ -606,7 +607,12 @@ export const createMomoPaymentSession = guardDb(async (
       failedAt: sql`now()`,
       gateway: {
         meta,
-        message: error instanceof Error ? error.message : "Failed to create MoMo payment",
+        message:
+          error instanceof PaymentGatewayError
+            ? error.originalMessage
+            : error instanceof Error
+              ? error.message
+              : "Failed to create MoMo payment",
       },
     });
     throw error;
@@ -799,7 +805,7 @@ export const processVnpayCallback = guardDb(async (
 
   const gatewayPatch: Partial<PaymentGateway> = {
     resultCode: query.vnp_ResponseCode ?? null,
-    message: `VNPay response ${query.vnp_ResponseCode}`,
+    message: `VNPay response ${query.vnp_ResponseCode}`, // i18n-ignore stored gateway data, not a response message
     transactionId: query.vnp_TransactionNo || null,
   };
 
@@ -891,7 +897,7 @@ export const checkoutWithWallet = guardDb(async (
         shippingMethod: payload.shippingMethod || null,
         items,
         // Ví nội bộ không đi qua cổng nào — chỉ ghi kết quả.
-        gateway: { resultCode: "0", message: "Thanh toán bằng ví thành công" },
+        gateway: { resultCode: "0", message: "Thanh toán bằng ví thành công" }, // i18n-ignore stored in gateway.message, not a response message
         paidAt: sql`now()`,
         pointsAwarded: earned > 0 ? earned : 0,
       });

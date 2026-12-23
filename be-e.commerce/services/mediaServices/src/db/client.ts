@@ -10,7 +10,7 @@ let db: NodePgDatabase<typeof schema> | null = null;
 export const getDb = () => {
   if (!db) {
     const url = process.env.DATABASE_URL;
-    if (!url) throw new Error("DATABASE_URL is not set");
+    if (!url) throw new Error("DATABASE_URL is not set"); // i18n-ignore logged only
     // statement/lock timeouts: a hung DB or a hot row lock fails the request
     // instead of holding a pool connection forever.
     pool = new Pool({

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
@@ -17,28 +18,31 @@ import {
   Menu,
   Radio,
 } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import { isLoggedIn } from "@/lib/auth";
 import { fetchSellerOrders } from "@/lib/orders";
-import { newOrderText, toConfirmCount, type OrderNewPush } from "@/lib/newOrders";
+import { orderRef, toConfirmCount, type OrderNewPush } from "@/lib/newOrders";
 import { useSocketConnected, useSocketEvent } from "@/lib/socket";
 import { motion, AnimatePresence } from "motion/react";
+import { useFormat } from "@/lib/useFormat";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
 const NAV = [
-  { href: "/shop/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/shop/products", label: "Products", icon: Package },
-  { href: "/shop/orders", label: "Orders", icon: ShoppingBag },
-  { href: "/shop/reviews", label: "Reviews", icon: Star },
-  { href: "/shop/messages", label: "Messages", icon: MessageCircle },
-  { href: "/shop/finance", label: "Finance", icon: BarChart3 },
-  { href: "/shop/vouchers", label: "Vouchers", icon: Ticket },
-  { href: "/shop/live", label: "Livestream", icon: Radio },
-  { href: "/shop/profile", label: "Shop Profile", icon: Store },
-];
+  { href: "/shop/dashboard", key: "dashboard", icon: LayoutDashboard },
+  { href: "/shop/products", key: "products", icon: Package },
+  { href: "/shop/orders", key: "orders", icon: ShoppingBag },
+  { href: "/shop/reviews", key: "reviews", icon: Star },
+  { href: "/shop/messages", key: "messages", icon: MessageCircle },
+  { href: "/shop/finance", key: "finance", icon: BarChart3 },
+  { href: "/shop/vouchers", key: "vouchers", icon: Ticket },
+  { href: "/shop/live", key: "livestream", icon: Radio },
+  { href: "/shop/profile", key: "profile", icon: Store },
+] as const;
 
 function SidebarContent({ onLinkClick, orderBadge }: { onLinkClick?: () => void; orderBadge: number }) {
+  const t = useTranslations("shop.nav");
   const pathname = usePathname();
   const router = useRouter();
 
@@ -52,12 +56,16 @@ function SidebarContent({ onLinkClick, orderBadge }: { onLinkClick?: () => void;
       {/* Logo */}
       <div className="px-5 pt-6 pb-5 border-b border-white/10 shrink-0">
         <div className="flex items-center gap-2.5">
+          {/* i18n-ignore store name */}
           <span className="text-xl font-bold tracking-tighter text-white">ShopIn</span>
           <span className="text-[9px] font-bold uppercase tracking-widest text-primary-container border border-primary-container/40 bg-primary-container/10 px-2 py-0.5 rounded-full">
-            Seller
+            {t("sellerBadge")}
           </span>
         </div>
-        <p className="text-[10px] text-white/40 mt-1.5 font-medium">Seller Hub</p>
+        <p className="text-[10px] text-white/40 mt-1.5 font-medium">{t("sellerHub")}</p>
+        <div className="mt-3">
+          <LanguageSwitcher tone="dark" />
+        </div>
       </div>
 
       {/* Nav */}
@@ -81,10 +89,10 @@ function SidebarContent({ onLinkClick, orderBadge }: { onLinkClick?: () => void;
                   active ? "text-deep-navy" : "text-white/40 group-hover:text-white/70"
                 }`}
               />
-              <span className="flex-1">{item.label}</span>
+              <span className="flex-1">{t(item.key)}</span>
               {item.href === "/shop/orders" && orderBadge > 0 && !active && (
                 <span
-                  title="Đơn chờ xác nhận"
+                  title={t("toConfirm")}
                   className="min-w-4 h-4 px-1 bg-primary-container text-deep-navy rounded-full text-[9px] font-bold flex items-center justify-center shrink-0"
                 >
                   {orderBadge > 99 ? "99+" : orderBadge}
@@ -102,15 +110,17 @@ function SidebarContent({ onLinkClick, orderBadge }: { onLinkClick?: () => void;
       <div className="border-t border-white/10 px-4 py-4 shrink-0">
         <div className="flex items-center gap-3 mb-3">
           <div className="w-8 h-8 bg-primary-container rounded-lg flex items-center justify-center text-[11px] font-bold text-deep-navy shrink-0">
+            {/* i18n-ignore placeholder shop initials, user content */}
             NL
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-[13px] font-bold text-white truncate leading-tight">
+              {/* i18n-ignore placeholder shop name, user content */}
               Nordic Living Co.
             </p>
             <div className="flex items-center gap-1 mt-0.5">
               <Star className="w-2.5 h-2.5 text-primary-container fill-primary-container shrink-0" />
-              <span className="text-[10px] text-white/50">4.9 · Verified Seller</span>
+              <span className="text-[10px] text-white/50">{t("verifiedSeller", { rating: "4.9" })}</span>
             </div>
           </div>
         </div>
@@ -119,7 +129,7 @@ function SidebarContent({ onLinkClick, orderBadge }: { onLinkClick?: () => void;
           className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-white/40 hover:text-white/80 hover:bg-white/8 transition-all duration-150"
         >
           <LogOut className="w-3.5 h-3.5" />
-          Sign Out
+          {t("signOut")}
         </button>
       </div>
     </div>
@@ -127,6 +137,10 @@ function SidebarContent({ onLinkClick, orderBadge }: { onLinkClick?: () => void;
 }
 
 export default function ShopSidebar() {
+  const t = useTranslations("shop.nav");
+  const tn = useTranslations("nav");
+  const tCommon = useTranslations("common");
+  const fmt = useFormat();
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
   // Orders waiting for confirmation; refreshed on every page change, on
@@ -166,15 +180,16 @@ export default function ShopSidebar() {
       {/* Mobile top bar */}
       <div className="lg:hidden fixed top-0 left-0 right-0 z-50 h-14 bg-deep-navy border-b border-white/10 flex items-center justify-between px-4 shrink-0">
         <div className="flex items-center gap-2">
+          {/* i18n-ignore store name */}
           <span className="text-lg font-bold tracking-tighter text-white">ShopIn</span>
           <span className="text-[9px] font-bold text-primary-container border border-primary-container/40 px-1.5 py-0.5 rounded-full">
-            Seller
+            {t("sellerBadge")}
           </span>
         </div>
         <button
           onClick={() => setMobileOpen((v) => !v)}
           className="p-2 text-white/70 hover:text-white transition-colors"
-          aria-label="Toggle menu"
+          aria-label={tn("toggleMenu")}
         >
           {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
         </button>
@@ -218,19 +233,21 @@ export default function ShopSidebar() {
             className="fixed bottom-5 right-5 z-[60] flex items-center gap-3 rounded-xl bg-deep-navy text-white shadow-lg px-4 py-3"
           >
             <ShoppingBag className="w-4 h-4 text-primary-container shrink-0" />
-            <span className="text-sm font-semibold">{newOrderText(notice)}</span>
+            <span className="text-sm font-semibold">{notice.amount > 0
+                ? t("newOrderWithAmount", { ref: orderRef(notice.orderId), amount: fmt.price(notice.amount) })
+                : t("newOrder", { ref: orderRef(notice.orderId) })}</span>
             {pathname !== "/shop/orders" && (
               <Link
                 href="/shop/orders"
                 onClick={() => setNotice(null)}
                 className="text-xs font-bold text-primary-container hover:underline"
               >
-                Xem
+                {t("view")}
               </Link>
             )}
             <button
               onClick={() => setNotice(null)}
-              aria-label="Đóng"
+              aria-label={tCommon("close")}
               className="p-1 text-white/50 hover:text-white"
             >
               <X className="w-3.5 h-3.5" />

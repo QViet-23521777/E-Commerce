@@ -57,7 +57,7 @@ class KafkaService {
       await Promise.race([
         conn,
         new Promise<never>((_, reject) => {
-          timer = setTimeout(() => reject(new Error("Kafka ping timeout")), PING_TIMEOUT_MS);
+          timer = setTimeout(() => reject(new Error("Kafka ping timeout")), PING_TIMEOUT_MS); // i18n-ignore health check, logged only
         }),
       ]);
       return "PONG";

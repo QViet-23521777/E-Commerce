@@ -1,6 +1,7 @@
 "use client";
 
 import { ShoppingBag } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { formatVND } from "@/lib/products";
 import type { PinnedProduct } from "@/lib/liveState";
 
@@ -11,6 +12,7 @@ export default function PinnedCard({
   product: PinnedProduct;
   onBuy: () => void;
 }) {
+  const t = useTranslations("live");
   return (
     <div className="flex items-center gap-3 rounded-xl border-2 border-deep-navy bg-white p-3">
       {product.image ? (
@@ -30,7 +32,7 @@ export default function PinnedCard({
         onClick={onBuy}
         className="rounded-lg bg-primary px-4 py-2 text-sm font-bold text-white hover:opacity-90"
       >
-        Mua ngay
+        {t("buyNow")}
       </button>
     </div>
   );
