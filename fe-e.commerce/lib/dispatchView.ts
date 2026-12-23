@@ -1,6 +1,7 @@
-// Wording and small decisions of the dispatch screens. No imports: tests run
-// this file as it is (a type-only import is erased).
+// Wording and small decisions of the dispatch screens. Imports only pure files
+// with an explicit .ts (tests run this file as it is); a type-only import is erased.
 
+import { tDesc, translateOr } from "./i18nKeys.ts";
 import type { MsgDesc } from "./placeLabel";
 
 export type DriverState = "off" | "free" | "busy";
@@ -178,4 +179,32 @@ export function changedFields<T extends object>(was: T, now: T): Partial<T> {
   return Object.fromEntries(
     Object.entries(now).filter(([k, v]) => was[k as keyof T] !== v),
   ) as Partial<T>;
+}
+
+/** The translator the log line needs: t(key, values) and t.has(key). */
+export type Tr = ((key: string, values?: Record<string, string | number>) => string) & { has(key: string): boolean };
+
+/** One log line as text. A missing driver code reads "someone", capitalised when it starts the sentence. */
+export function logLineText(t: Tr, e: { type: string; driverCode: string | null; data: Record<string, unknown> }): string {
+  const desc = logDesc(e);
+  const someone = t("dispatch.log.someone");
+  const values = { ...desc.values } as Record<string, string | number>;
+  if ("who" in values && values.who === "") values.who = someone;
+  if ("code" in values && values.code === "") values.code = someone;
+  const show = (v: unknown) =>
+    v === null || v === undefined || v === ""
+      ? t("dispatch.log.empty")
+      : v === "truck" || v === "shipper"
+        ? t(`dispatch.kind.${v}`)
+        : String(v);
+  const changes = (desc.changes ?? [])
+    .map((c) => `${translateOr(t, `dispatch.field.${c.field}`, c.field)}: ${show(c.from)} \u2192 ${show(c.to)}`)
+    .join(", ");
+  const text = tDesc(t as unknown as (key: never, values?: never) => string, { key: desc.key, values: { ...values, changes } });
+  return text.startsWith(someone) ? text.charAt(0).toUpperCase() + text.slice(1) : text;
+}
+
+/** How a driver's name is shown: a real name is capitalised; a blank one is "unnamed" (shown as its own text, not capitalised). */
+export function driverNameView(name: string | null | undefined): { text: string; capitalize: true } | { unnamed: true } {
+  return name && name.trim() !== "" ? { text: name, capitalize: true } : { unnamed: true };
 }

@@ -11,13 +11,7 @@ const TONES = {
   dark: { active: "text-white font-extrabold", idle: "text-white/50 hover:text-white", sep: "text-white/30" },
 } as const;
 
-export default function LanguageSwitcher({
-  floating = false,
-  tone = "light",
-}: {
-  floating?: boolean;
-  tone?: "light" | "dark";
-}) {
+export default function LanguageSwitcher({ tone = "light" }: { tone?: "light" | "dark" }) {
   const t = useTranslations("languageSwitcher");
   const locale = useLocale();
   const router = useRouter();
@@ -36,7 +30,7 @@ export default function LanguageSwitcher({
     <div
       role="group"
       aria-label={t("label")}
-      className={`flex items-center gap-1.5 text-xs ${floating ? "fixed top-4 right-4 z-50" : ""}`}
+      className="flex items-center gap-1.5 text-xs"
     >
       {LANGS.map((lang, i) => (
         <span key={lang} className="flex items-center gap-1.5">

@@ -3,8 +3,8 @@
 import { useTranslations } from "next-intl";
 import type { DriverCard, LogEntry } from "@/lib/dispatch";
 import { hasValidDate } from "@/lib/analytics";
-import { failureGroups, logDesc, stateLabelKey, taskDescs, type DriverState } from "@/lib/dispatchView";
-import { placeText, tDesc, translateOr, type Notice } from "@/lib/i18nKeys";
+import { driverNameView, failureGroups, logLineText, stateLabelKey, taskDescs, type DriverState, type Tr } from "@/lib/dispatchView";
+import { placeText, tDesc, type Notice } from "@/lib/i18nKeys";
 import { useFormat } from "@/lib/useFormat";
 
 // Small pieces shared by the hub, driver and admin screens.
@@ -41,12 +41,17 @@ export function StateBadge({ state }: { state: DriverState }) {
 /** Code, name, vehicle and plate of a driver, with what they are carrying. */
 export function DriverLine({ driver, showTasks = true }: { driver: DriverCard; showTasks?: boolean }) {
   const t = useTranslations();
+  const name = driverNameView(driver.name);
   const tasks = showTasks ? taskDescs(driver.tasks).map((d) => tDesc(t, { ...d, values: { ...d.values, from: placeText(t, String(d.values?.from)), to: placeText(t, String(d.values?.to)) } })).join(" · ") : "";
   return (
     <div className="min-w-0">
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
         <span className="font-mono font-bold text-deep-navy">{driver.code}</span>
-        <span className="font-semibold text-on-surface capitalize">{driver.name ?? t("dispatch.driver.unnamed")}</span>
+        {"unnamed" in name ? (
+          <span className="font-semibold text-on-surface">{t("dispatch.driver.unnamed")}</span>
+        ) : (
+          <span className="font-semibold text-on-surface capitalize">{name.text}</span>
+        )}
         {driver.sample && (
           <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-semibold">{t("dispatch.driver.sample")}</span>
         )}
@@ -69,29 +74,10 @@ export function useWhen(): (iso: string) => string {
   return (iso) => (hasValidDate(iso) ? f.dateTime(iso) : "");
 }
 
-/** One log line. A missing driver code reads "someone", capitalised when it starts the sentence. */
+/** One log line; the text is built by logLineText. */
 export function useLogLine(): (e: LogEntry) => string {
   const t = useTranslations();
-  return (e) => {
-    const desc = logDesc(e);
-    const someone = t("dispatch.log.someone");
-    const values = { ...desc.values } as Record<string, string | number>;
-    if ("who" in values && values.who === "") values.who = someone;
-    if ("code" in values && values.code === "") values.code = someone;
-    const changes = (desc.changes ?? [])
-      .map((c) => {
-        const show = (v: unknown) =>
-          v === null || v === undefined || v === ""
-            ? t("dispatch.log.empty")
-            : v === "truck" || v === "shipper"
-              ? t(`dispatch.kind.${v}`)
-              : String(v);
-        return `${translateOr(t, `dispatch.field.${c.field}`, c.field)}: ${show(c.from)} → ${show(c.to)}`;
-      })
-      .join(", ");
-    const text = tDesc(t, { key: desc.key, values: { ...values, changes } });
-    return text.startsWith(someone) ? text.charAt(0).toUpperCase() + text.slice(1) : text;
-  };
+  return (e) => logLineText(t as unknown as Tr, e);
 }
 
 export function LogList({ entries, showHub = false }: { entries: LogEntry[]; showHub?: boolean }) {

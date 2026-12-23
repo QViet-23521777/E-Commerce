@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { failureGroups, logDesc, stateLabelKey, taskDescs } from "../lib/dispatchView.ts";
+import { driverNameView, failureGroups, logDesc, logLineText, stateLabelKey, taskDescs } from "../lib/dispatchView.ts";
 
 const O = "abcdef1234567890"; // short form "#34567890"
 
@@ -95,3 +95,37 @@ test("stateLabelKey, taskDescs and failureGroups", () => {
   assert.deepEqual(failureGroups([]), []);
 });
 
+
+test("logLineText: an empty who starting the sentence is capitalised", () => {
+  const t2 = Object.assign(
+    (key: string, values?: Record<string, string | number>) =>
+      key === "dispatch.log.someone" ? "a driver" : key === "dispatch.log.offerDeclined" ? `${values?.who} declined` : key,
+    { has: () => true },
+  );
+  assert.equal(logLineText(t2, { type: "offer_declined", driverCode: null, data: {} }), "A driver declined");
+  assert.equal(logLineText(t2, { type: "offer_declined", driverCode: "SP-001", data: {} }), "SP-001 declined");
+});
+
+test("logLineText: changes join with commas, unknown field shows raw, empty and kind values are keys", () => {
+  const t = Object.assign(
+    (key: string, values?: Record<string, string | number>) =>
+      key === "dispatch.log.profileChanged" ? String(values?.changes) : key.startsWith("dispatch.field.") ? `F(${key})` : key,
+    { has: (key: string) => key !== "dispatch.field.foo" },
+  );
+  const text = logLineText(t, {
+    type: "profile_changed",
+    driverCode: "SP-001",
+    data: { changes: { foo: { from: null, to: "truck" }, plate: { from: "A", to: "shipper" } } },
+  });
+  const [first, second] = text.split(", ");
+  assert.equal(first, "foo: dispatch.log.empty → dispatch.kind.truck");
+  assert.equal(second, "F(dispatch.field.plate): A → dispatch.kind.shipper");
+});
+
+test("driverNameView: a real name is capitalised, a blank one is unnamed", () => {
+  assert.deepEqual(driverNameView("an"), { text: "an", capitalize: true });
+  assert.deepEqual(driverNameView(""), { unnamed: true });
+  assert.deepEqual(driverNameView("  "), { unnamed: true });
+  assert.deepEqual(driverNameView(null), { unnamed: true });
+  assert.deepEqual(driverNameView(undefined), { unnamed: true });
+});
