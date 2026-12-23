@@ -1608,6 +1608,86 @@
       "sendReply": "Gửi trả lời",
       "reopen": "Mở lại phản hồi",
       "resolve": "Đánh dấu đã xử lý"
+    },
+    "tracking": {
+      "title": "Vận chuyển",
+      "loadError": "Không tải được danh sách kho.",
+      "columns": {
+        "code": "Mã",
+        "name": "Tên kho",
+        "type": "Loại",
+        "country": "Quốc gia",
+        "staff": "Nhân viên kho"
+      },
+      "staffCount": "{count, plural, other {# người}}",
+      "sim": {
+        "title": "Giả lập đơn",
+        "orderPlaceholder": "Mã đơn hàng",
+        "speedAria": "Tốc độ",
+        "run": "Giả lập",
+        "started": "Đã bắt đầu giả lập (tốc độ x{speed}).",
+        "failed": "Không giả lập được."
+      }
+    },
+    "staff": {
+      "title": "Nhân sự vận chuyển",
+      "loadError": "Không tải được danh sách nhân sự.",
+      "role": {
+        "hub_staff": "Nhân viên kho",
+        "shipper": "Shipper"
+      },
+      "kind": {
+        "shipper": "Shipper",
+        "truck": "Xe hàng"
+      },
+      "kindAria": "Loại người chở",
+      "capacityAria": "Sức chở",
+      "parcelsUnit": "kiện",
+      "capacityLine": "{kind} · {count, plural, other {# kiện}}",
+      "problem": {
+        "name": "Tên cần ít nhất 6 ký tự.",
+        "email": "Email chưa đúng định dạng.",
+        "password": "Mật khẩu cần ít nhất 8 ký tự.",
+        "hub": "Chọn kho làm việc.",
+        "capacity": "Sức chở cần từ 1 đến 1000 kiện.",
+        "pick": "Chọn một tài khoản có trong danh sách gợi ý."
+      },
+      "hubPlaceholder": "Chọn kho",
+      "create": {
+        "title": "Tạo tài khoản nhân sự",
+        "namePlaceholder": "Họ tên (≥ 6 ký tự)",
+        "emailPlaceholder": "Email đăng nhập",
+        "passwordPlaceholder": "Mật khẩu (≥ 8 ký tự)",
+        "submit": "Tạo và gán",
+        "done": "Đã tạo {email} ({role}). Người này đăng nhập ở trang {page} bằng mật khẩu vừa đặt.",
+        "partial": "Đã tạo tài khoản {email} nhưng chưa gán được kho: {detail}. Gán lại ở ô bên cạnh.",
+        "unknownError": "lỗi không rõ",
+        "failed": "Không tạo được tài khoản."
+      },
+      "assign": {
+        "title": "Gán tài khoản có sẵn",
+        "searchPlaceholder": "Gõ email hoặc tên để tìm",
+        "allAssigned": "Mọi tài khoản nhân sự đều đã có kho.",
+        "submit": "Gán",
+        "done": "Đã gán {email} làm {role}.",
+        "failed": "Không gán được."
+      },
+      "row": {
+        "accountGone": "Tài khoản không còn",
+        "actionFailed": "Thao tác thất bại.",
+        "confirmRemove": "Gỡ {who} ({role}) khỏi {hub}? Tài khoản vẫn còn và gán lại kho khác được.",
+        "edit": "Sửa",
+        "remove": "Gỡ khỏi kho",
+        "save": "Lưu"
+      },
+      "search": "Tìm theo tên, email hoặc kho",
+      "columns": {
+        "staff": "Nhân sự",
+        "role": "Vai trò",
+        "hub": "Kho"
+      },
+      "empty": "Chưa có nhân sự nào. Tạo tài khoản ở trên.",
+      "noMatch": "Không có ai khớp từ khoá."
     }
   }
 }

@@ -1608,6 +1608,86 @@
       "sendReply": "Send Reply",
       "reopen": "Reopen Feedback",
       "resolve": "Mark as Resolved"
+    },
+    "tracking": {
+      "title": "Shipping",
+      "loadError": "Could not load the hub list.",
+      "columns": {
+        "code": "Code",
+        "name": "Hub name",
+        "type": "Type",
+        "country": "Country",
+        "staff": "Hub staff"
+      },
+      "staffCount": "{count, plural, one {# person} other {# people}}",
+      "sim": {
+        "title": "Simulate an order",
+        "orderPlaceholder": "Order ID",
+        "speedAria": "Speed",
+        "run": "Simulate",
+        "started": "Simulation started (speed x{speed}).",
+        "failed": "Could not simulate."
+      }
+    },
+    "staff": {
+      "title": "Delivery staff",
+      "loadError": "Could not load the staff list.",
+      "role": {
+        "hub_staff": "Hub staff",
+        "shipper": "Shipper"
+      },
+      "kind": {
+        "shipper": "Shipper",
+        "truck": "Truck"
+      },
+      "kindAria": "Carrier type",
+      "capacityAria": "Capacity",
+      "parcelsUnit": "parcels",
+      "capacityLine": "{kind} · {count, plural, one {# parcel} other {# parcels}}",
+      "problem": {
+        "name": "Name needs at least 6 characters.",
+        "email": "Email format is not valid.",
+        "password": "Password needs at least 8 characters.",
+        "hub": "Choose a hub to work at.",
+        "capacity": "Capacity must be between 1 and 1000 parcels.",
+        "pick": "Pick an account from the suggestions."
+      },
+      "hubPlaceholder": "Select a hub",
+      "create": {
+        "title": "Create a staff account",
+        "namePlaceholder": "Full name (≥ 6 characters)",
+        "emailPlaceholder": "Sign-in email",
+        "passwordPlaceholder": "Password (≥ 8 characters)",
+        "submit": "Create and assign",
+        "done": "Created {email} ({role}). They sign in at {page} with the password you just set.",
+        "partial": "Created the account {email} but could not assign a hub: {detail}. Assign it again in the box next to this one.",
+        "unknownError": "unknown error",
+        "failed": "Could not create the account."
+      },
+      "assign": {
+        "title": "Assign an existing account",
+        "searchPlaceholder": "Type an email or name to search",
+        "allAssigned": "Every staff account already has a hub.",
+        "submit": "Assign",
+        "done": "Assigned {email} as {role}.",
+        "failed": "Could not assign."
+      },
+      "row": {
+        "accountGone": "Account no longer exists",
+        "actionFailed": "The action failed.",
+        "confirmRemove": "Remove {who} ({role}) from {hub}? The account stays and can be assigned to another hub.",
+        "edit": "Edit",
+        "remove": "Remove from hub",
+        "save": "Save"
+      },
+      "search": "Search by name, email or hub",
+      "columns": {
+        "staff": "Staff",
+        "role": "Role",
+        "hub": "Hub"
+      },
+      "empty": "No staff yet. Create an account above.",
+      "noMatch": "Nobody matches the search."
     }
   }
 }

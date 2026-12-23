@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslations } from "next-intl";
 import { UserPlus, Users, Pencil, Trash2, X } from "lucide-react";
 import { createStaffAccount, fetchAccounts, type Account } from "@/lib/accounts";
-import { DEFAULT_CAPACITY, KIND_LABEL, fetchAllDrivers, type DriverCard, type DriverKind } from "@/lib/dispatch";
+import { DEFAULT_CAPACITY, fetchAllDrivers, type DriverCard, type DriverKind } from "@/lib/dispatch";
 import { changedFields } from "@/lib/dispatchView";
 import {
   assignHubStaff,
@@ -14,7 +15,6 @@ import {
   type AdminHub,
 } from "@/lib/tracking";
 import {
-  STAFF_ROLE_LABEL,
   buildStaffRows,
   filterStaffRows,
   unassignedStaff,
@@ -39,23 +39,36 @@ const unassign = (role: StaffRole, userId: string) =>
 
 const LOGIN_PAGE: Record<StaffRole, string> = { hub_staff: "/hub/login", shipper: "/shipper/login" };
 
-const errText = (e: unknown, fallback: string) => {
+/** Server text as it came ("" when it gave none; callers then show their own fallback). */
+const errText = (e: unknown) => {
   const err = e as { message?: string; errors?: string[] };
   if (err?.errors?.length) return err.errors.join(". ");
-  return err?.message || fallback;
+  return err?.message ?? "";
 };
 
+/** Why a form can't be sent yet; translated where shown. */
+type Problem = "name" | "email" | "password" | "hub" | "capacity" | "pick";
+/** A form's result line, kept as data and translated at render. */
+type Msg =
+  | { kind: "problem"; problem: Problem }
+  | { kind: "created"; email: string; role: StaffRole }
+  | { kind: "partial"; email: string; detail: string }
+  | { kind: "assigned"; email: string; role: StaffRole }
+  | { kind: "failed"; detail: string; fallback: "create.failed" | "assign.failed" };
+
 function RoleSelect({ value, onChange }: { value: StaffRole; onChange: (r: StaffRole) => void }) {
+  const t = useTranslations("admin.staff");
   return (
     <select value={value} onChange={(e) => onChange(e.target.value as StaffRole)} className={INPUT}>
-      <option value="hub_staff">{STAFF_ROLE_LABEL.hub_staff}</option>
-      <option value="shipper">{STAFF_ROLE_LABEL.shipper}</option>
+      <option value="hub_staff">{t("role.hub_staff")}</option>
+      <option value="shipper">{t("role.shipper")}</option>
     </select>
   );
 }
 
 /** Shipper or truck, and how many parcels they can hold. */
 function VehicleFields({ value, onChange }: { value: Vehicle; onChange: (v: Vehicle) => void }) {
+  const t = useTranslations("admin.staff");
   return (
     <>
       <select
@@ -64,12 +77,12 @@ function VehicleFields({ value, onChange }: { value: Vehicle; onChange: (v: Vehi
           const kind = e.target.value as DriverKind;
           onChange({ kind, capacity: DEFAULT_CAPACITY[kind] });
         }}
-        aria-label="Loại người chở"
+        aria-label={t("kindAria")}
         className={INPUT}
       >
-        {(Object.keys(KIND_LABEL) as DriverKind[]).map((k) => (
+        {(Object.keys(DEFAULT_CAPACITY) as DriverKind[]).map((k) => (
           <option key={k} value={k}>
-            {KIND_LABEL[k]}
+            {t(`kind.${k}`)}
           </option>
         ))}
       </select>
@@ -80,22 +93,23 @@ function VehicleFields({ value, onChange }: { value: Vehicle; onChange: (v: Vehi
           max={1000}
           value={value.capacity || ""}
           onChange={(e) => onChange({ ...value, capacity: Math.trunc(Number(e.target.value)) })}
-          aria-label="Sức chở"
+          aria-label={t("capacityAria")}
           className={`${INPUT} w-24`}
         />
-        kiện
+        {t("parcelsUnit")}
       </label>
     </>
   );
 }
 
 const NEW_VEHICLE: Vehicle = { kind: "shipper", capacity: DEFAULT_CAPACITY.shipper };
-const vehicleProblem = (v: Vehicle) => (v.capacity >= 1 && v.capacity <= 1000 ? null : "Sức chở cần từ 1 đến 1000 kiện.");
+const vehicleProblem = (v: Vehicle): Problem | null => (v.capacity >= 1 && v.capacity <= 1000 ? null : "capacity");
 
 function HubSelect({ hubs, value, onChange }: { hubs: AdminHub[]; value: string; onChange: (c: string) => void }) {
+  const t = useTranslations("admin.staff");
   return (
     <select value={value} onChange={(e) => onChange(e.target.value)} className={INPUT}>
-      <option value="">Chọn kho</option>
+      <option value="">{t("hubPlaceholder")}</option>
       {hubs.map((h) => (
         <option key={h.code} value={h.code}>
           {h.name} ({h.code})
@@ -105,55 +119,70 @@ function HubSelect({ hubs, value, onChange }: { hubs: AdminHub[]; value: string;
   );
 }
 
+/** The result line of a form, in the current language. */
+function MsgLine({ msg }: { msg: Msg }) {
+  const t = useTranslations("admin.staff");
+  const role = (r: StaffRole) => t(`role.${r}`);
+  const text =
+    msg.kind === "problem"
+      ? t(`problem.${msg.problem}`)
+      : msg.kind === "created"
+        ? t("create.done", { email: msg.email, role: role(msg.role), page: LOGIN_PAGE[msg.role] })
+        : msg.kind === "partial"
+          ? t("create.partial", { email: msg.email, detail: msg.detail || t("create.unknownError") })
+          : msg.kind === "assigned"
+            ? t("assign.done", { email: msg.email, role: role(msg.role) })
+            : msg.detail || t(msg.fallback === "create.failed" ? "create.failed" : "assign.failed");
+  const ok = msg.kind === "created" || msg.kind === "assigned";
+  return <p className={`text-sm mt-2 ${ok ? "text-deep-navy" : "text-error"}`}>{text}</p>;
+}
+
 /** Create a staff account and give it a job in one go. */
 function CreateStaffForm({ hubs, onDone }: { hubs: AdminHub[]; onDone: () => Promise<void> }) {
+  const t = useTranslations("admin.staff");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<StaffRole>("shipper");
   const [vehicle, setVehicle] = useState<Vehicle>(NEW_VEHICLE);
   const [hubCode, setHubCode] = useState("");
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [msg, setMsg] = useState<Msg | null>(null);
   const [busy, setBusy] = useState(false);
 
   // Same rules as user-service's validateRegister, so the server rarely says no.
-  const problem =
+  const problem: Problem | null =
     name.trim().length < 6
-      ? "Tên cần ít nhất 6 ký tự."
+      ? "name"
       : !/^\S+@\S+\.\S+$/.test(email.trim())
-        ? "Email chưa đúng định dạng."
+        ? "email"
         : password.length < 8
-          ? "Mật khẩu cần ít nhất 8 ký tự."
+          ? "password"
           : !hubCode
-            ? "Chọn kho làm việc."
+            ? "hub"
             : role === "shipper"
               ? vehicleProblem(vehicle)
               : null;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (problem) return setMsg({ ok: false, text: problem });
+    if (problem) return setMsg({ kind: "problem", problem });
     setBusy(true);
     setMsg(null);
     let created: { id: string; email: string } | null = null;
     try {
       created = await createStaffAccount({ name: name.trim(), email: email.trim(), password, role });
       await assign(role, created.id, hubCode, vehicle);
-      setMsg({
-        ok: true,
-        text: `Đã tạo ${created.email} (${STAFF_ROLE_LABEL[role]}). Người này đăng nhập ở trang ${LOGIN_PAGE[role]} bằng mật khẩu vừa đặt.`,
-      });
+      setMsg({ kind: "created", email: created.email, role });
       setName("");
       setEmail("");
       setPassword("");
       await onDone();
     } catch (err) {
-      setMsg({
-        ok: false,
-        text: created
-          ? `Đã tạo tài khoản ${created.email} nhưng chưa gán được kho: ${errText(err, "lỗi không rõ")}. Gán lại ở ô bên cạnh.`
-          : errText(err, "Không tạo được tài khoản."),
-      });
+      setMsg(
+        created
+          ? { kind: "partial", email: created.email, detail: errText(err) }
+          : { kind: "failed", detail: errText(err), fallback: "create.failed" },
+      );
       if (created) await onDone();
     } finally {
       setBusy(false);
@@ -163,12 +192,12 @@ function CreateStaffForm({ hubs, onDone }: { hubs: AdminHub[]; onDone: () => Pro
   return (
     <form onSubmit={submit} className="border-2 border-deep-navy rounded-xl p-5 bg-surface-container-lowest">
       <h3 className="flex items-center gap-2 font-semibold text-on-surface mb-3">
-        <UserPlus className="w-4 h-4" /> Tạo tài khoản nhân sự
+        <UserPlus className="w-4 h-4" /> {t("create.title")}
       </h3>
       <div className="grid sm:grid-cols-2 gap-2">
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Họ tên (≥ 6 ký tự)" className={INPUT} />
-        <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder="Email đăng nhập" type="email" className={INPUT} autoComplete="off" />
-        <input value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Mật khẩu (≥ 8 ký tự)" type="text" className={INPUT} autoComplete="new-password" />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("create.namePlaceholder")} className={INPUT} />
+        <input value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t("create.emailPlaceholder")} type="email" className={INPUT} autoComplete="off" />
+        <input value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("create.passwordPlaceholder")} type="text" className={INPUT} autoComplete="new-password" />
         <RoleSelect value={role} onChange={setRole} />
         {role === "shipper" && <VehicleFields value={vehicle} onChange={setVehicle} />}
         <div className="sm:col-span-2">
@@ -176,9 +205,9 @@ function CreateStaffForm({ hubs, onDone }: { hubs: AdminHub[]; onDone: () => Pro
         </div>
       </div>
       <button type="submit" disabled={busy} className={`${BTN} mt-3`}>
-        <UserPlus className="w-4 h-4" /> Tạo và gán
+        <UserPlus className="w-4 h-4" /> {t("create.submit")}
       </button>
-      {msg && <p className={`text-sm mt-2 ${msg.ok ? "text-deep-navy" : "text-error"}`}>{msg.text}</p>}
+      {msg && <MsgLine msg={msg} />}
     </form>
   );
 }
@@ -193,29 +222,30 @@ function AssignExistingForm({
   candidates: Account[];
   onDone: () => Promise<void>;
 }) {
+  const t = useTranslations("admin.staff");
   const [email, setEmail] = useState("");
   const [hubCode, setHubCode] = useState("");
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [msg, setMsg] = useState<Msg | null>(null);
   const [busy, setBusy] = useState(false);
   const [vehicle, setVehicle] = useState<Vehicle>(NEW_VEHICLE);
   const picked = candidates.find((a) => a.email === email.trim().toLowerCase());
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    if (!picked) return setMsg({ ok: false, text: "Chọn một tài khoản có trong danh sách gợi ý." });
-    if (!hubCode) return setMsg({ ok: false, text: "Chọn kho làm việc." });
+    if (!picked) return setMsg({ kind: "problem", problem: "pick" });
+    if (!hubCode) return setMsg({ kind: "problem", problem: "hub" });
     const role = picked.role as StaffRole;
     const problem = role === "shipper" ? vehicleProblem(vehicle) : null;
-    if (problem) return setMsg({ ok: false, text: problem });
+    if (problem) return setMsg({ kind: "problem", problem });
     setBusy(true);
     setMsg(null);
     try {
       await assign(role, picked.id, hubCode, vehicle);
-      setMsg({ ok: true, text: `Đã gán ${picked.email} làm ${STAFF_ROLE_LABEL[role]}.` });
+      setMsg({ kind: "assigned", email: picked.email, role });
       setEmail("");
       await onDone();
     } catch (err) {
-      setMsg({ ok: false, text: errText(err, "Không gán được.") });
+      setMsg({ kind: "failed", detail: errText(err), fallback: "assign.failed" });
     } finally {
       setBusy(false);
     }
@@ -224,14 +254,14 @@ function AssignExistingForm({
   return (
     <form onSubmit={submit} className="border-2 border-deep-navy rounded-xl p-5 bg-surface-container-lowest">
       <h3 className="flex items-center gap-2 font-semibold text-on-surface mb-3">
-        <Users className="w-4 h-4" /> Gán tài khoản có sẵn
+        <Users className="w-4 h-4" /> {t("assign.title")}
       </h3>
       <div className="grid gap-2">
         <input
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           list="staff-candidates"
-          placeholder="Gõ email hoặc tên để tìm"
+          placeholder={t("assign.searchPlaceholder")}
           className={INPUT}
           autoComplete="off"
         />
@@ -244,11 +274,11 @@ function AssignExistingForm({
         </datalist>
         {picked ? (
           <p className="text-xs text-on-surface-variant">
-            {picked.name} · {STAFF_ROLE_LABEL[picked.role as StaffRole]}
+            {picked.name} · {t(`role.${picked.role as StaffRole}`)}
           </p>
         ) : (
           candidates.length === 0 && (
-            <p className="text-xs text-on-surface-variant">Mọi tài khoản nhân sự đều đã có kho.</p>
+            <p className="text-xs text-on-surface-variant">{t("assign.allAssigned")}</p>
           )
         )}
         {picked?.role === "shipper" && (
@@ -259,9 +289,9 @@ function AssignExistingForm({
         <HubSelect hubs={hubs} value={hubCode} onChange={setHubCode} />
       </div>
       <button type="submit" disabled={busy} className={`${BTN} mt-3`}>
-        Gán
+        {t("assign.submit")}
       </button>
-      {msg && <p className={`text-sm mt-2 ${msg.ok ? "text-deep-navy" : "text-error"}`}>{msg.text}</p>}
+      {msg && <MsgLine msg={msg} />}
     </form>
   );
 }
@@ -278,21 +308,24 @@ function StaffRowView({
   hubs: AdminHub[];
   onDone: () => Promise<void>;
 }) {
+  const t = useTranslations("admin.staff");
+  const tc = useTranslations("common");
   const [editing, setEditing] = useState(false);
   const [hubCode, setHubCode] = useState(row.hubCode);
   const [vehicle, setVehicle] = useState<Vehicle | undefined>(current);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  // null = fine, "" = the server gave no text (fallback shown), "capacity" problems are codes.
+  const [error, setError] = useState<{ problem: Problem } | { text: string } | null>(null);
 
   async function run(fn: () => Promise<void>) {
     setBusy(true);
-    setError("");
+    setError(null);
     try {
       await fn();
       setEditing(false);
       await onDone();
     } catch (err) {
-      setError(errText(err, "Thao tác thất bại."));
+      setError({ text: errText(err) });
     } finally {
       setBusy(false);
     }
@@ -300,14 +333,14 @@ function StaffRowView({
 
   const save = () => {
     const problem = vehicle ? vehicleProblem(vehicle) : null;
-    if (problem) return setError(problem);
+    if (problem) return setError({ problem });
     // What this page shows may be old by now; unchanged fields must not overwrite newer ones.
     void run(() => assign(row.role, row.userId, hubCode, vehicle && current ? changedFields(current, vehicle) : undefined));
   };
 
   const remove = () => {
     const who = row.email ?? row.userId;
-    if (!window.confirm(`Gỡ ${who} (${STAFF_ROLE_LABEL[row.role]}) khỏi ${row.hubName}? Tài khoản vẫn còn và gán lại kho khác được.`)) return;
+    if (!window.confirm(t("row.confirmRemove", { who, role: t(`role.${row.role}`), hub: row.hubName }))) return;
     void run(() => unassign(row.role, row.userId));
   };
 
@@ -321,10 +354,14 @@ function StaffRowView({
           </>
         ) : (
           <div className="text-xs text-on-surface-variant">
-            Tài khoản không còn <span className="font-mono">{row.userId}</span>
+            {t("row.accountGone")} <span className="font-mono">{row.userId}</span>
           </div>
         )}
-        {error && <div className="text-xs text-error mt-1">{error}</div>}
+        {error && (
+          <div className="text-xs text-error mt-1">
+            {"problem" in error ? t(`problem.${error.problem}`) : error.text || t("row.actionFailed")}
+          </div>
+        )}
       </td>
       <td className="p-3">
         <span
@@ -332,7 +369,7 @@ function StaffRowView({
             row.role === "hub_staff" ? "bg-ice-blue text-deep-navy" : "bg-primary-container text-deep-navy"
           }`}
         >
-          {STAFF_ROLE_LABEL[row.role]}
+          {t(`role.${row.role}`)}
         </span>
       </td>
       {editing ? (
@@ -345,7 +382,7 @@ function StaffRowView({
           </td>
           <td className="p-3 whitespace-nowrap">
             <button onClick={save} disabled={busy || !hubCode} className={BTN}>
-              Lưu
+              {t("row.save")}
             </button>{" "}
             <button
               onClick={() => {
@@ -354,7 +391,7 @@ function StaffRowView({
               }}
               disabled={busy}
               className={ICON_BTN}
-              aria-label="Huỷ"
+              aria-label={tc("cancel")}
             >
               <X className="w-4 h-4" />
             </button>
@@ -366,7 +403,7 @@ function StaffRowView({
             {row.hubName} <span className="font-mono text-xs text-on-surface-variant">({row.hubCode})</span>
             {current && (
               <div className="text-xs text-on-surface-variant">
-                {KIND_LABEL[current.kind]} · {current.capacity} kiện
+                {t("capacityLine", { kind: t(`kind.${current.kind}`), count: current.capacity })}
               </div>
             )}
           </td>
@@ -379,12 +416,12 @@ function StaffRowView({
               }}
               disabled={busy}
               className={ICON_BTN}
-              aria-label="Sửa"
-              title="Sửa"
+              aria-label={t("row.edit")}
+              title={t("row.edit")}
             >
               <Pencil className="w-4 h-4" />
             </button>
-            <button onClick={remove} disabled={busy} className={ICON_BTN} aria-label="Gỡ khỏi kho" title="Gỡ khỏi kho">
+            <button onClick={remove} disabled={busy} className={ICON_BTN} aria-label={t("row.remove")} title={t("row.remove")}>
               <Trash2 className="w-4 h-4" />
             </button>
           </td>
@@ -405,11 +442,13 @@ export default function StaffPanel({
   version: number;
   onChange?: () => void;
 }) {
+  const t = useTranslations("admin.staff");
   const [assignments, setAssignments] = useState<StaffAssignment[]>([]);
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [vehicles, setVehicles] = useState<Map<string, Vehicle>>(new Map());
   const [query, setQuery] = useState("");
-  const [error, setError] = useState("");
+  // Raw server text ("" = none given); the fallback is picked at render. null = no error.
+  const [error, setError] = useState<string | null>(null);
 
   // Fetch only; callers decide when to store, so the mount effect sets state
   // asynchronously (after the promise) rather than inside the effect body.
@@ -418,9 +457,9 @@ export default function StaffPanel({
     setAssignments(a);
     setAccounts(u);
     setVehicles(new Map(d.map((x) => [x.userId, { kind: x.kind, capacity: x.capacity }])));
-    setError("");
+    setError(null);
   }, []);
-  const fail = useCallback((e: unknown) => setError(errText(e, "Không tải được danh sách nhân sự.")), []);
+  const fail = useCallback((e: unknown) => setError(errText(e)), []);
 
   const load = useCallback(() => fetchAll().then(store, fail), [fetchAll, store, fail]);
 
@@ -447,8 +486,8 @@ export default function StaffPanel({
 
   return (
     <section className="mb-6">
-      <h2 className="text-lg font-bold text-on-surface mb-3">Nhân sự vận chuyển</h2>
-      {error && <p className="text-sm text-error mb-3">{error}</p>}
+      <h2 className="text-lg font-bold text-on-surface mb-3">{t("title")}</h2>
+      {error !== null && <p className="text-sm text-error mb-3">{error || t("loadError")}</p>}
 
       <div className="grid lg:grid-cols-2 gap-6 mb-4">
         <CreateStaffForm hubs={hubs} onDone={refresh} />
@@ -460,16 +499,16 @@ export default function StaffPanel({
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tìm theo tên, email hoặc kho"
+            placeholder={t("search")}
             className={`${INPUT} w-full sm:w-80`}
           />
         </div>
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left text-on-surface-variant border-b border-outline-variant">
-              <th className="p-3">Nhân sự</th>
-              <th className="p-3">Vai trò</th>
-              <th className="p-3">Kho</th>
+              <th className="p-3">{t("columns.staff")}</th>
+              <th className="p-3">{t("columns.role")}</th>
+              <th className="p-3">{t("columns.hub")}</th>
               <th className="p-3 w-28"></th>
             </tr>
           </thead>
@@ -480,7 +519,7 @@ export default function StaffPanel({
             {shown.length === 0 && (
               <tr>
                 <td colSpan={4} className="p-6 text-center text-on-surface-variant">
-                  {rows.length === 0 ? "Chưa có nhân sự nào. Tạo tài khoản ở trên." : "Không có ai khớp từ khoá."}
+                  {rows.length === 0 ? t("empty") : t("noMatch")}
                 </td>
               </tr>
             )}

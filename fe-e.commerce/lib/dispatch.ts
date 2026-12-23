@@ -6,6 +6,7 @@ import type { ScanType } from "./tracking";
 // someone to carry parcels, drivers answering, admins watching.
 
 export type DriverKind = "shipper" | "truck";
+// i18n: remove when dispatch uses keys
 export const KIND_LABEL: Record<DriverKind, string> = { shipper: "Shipper", truck: "Xe hàng" };
 export const DEFAULT_CAPACITY: Record<DriverKind, number> = { shipper: 30, truck: 300 };
 

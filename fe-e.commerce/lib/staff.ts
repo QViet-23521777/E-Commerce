@@ -24,11 +24,6 @@ export interface StaffRow extends StaffAssignment {
   email: string | null;
 }
 
-export const STAFF_ROLE_LABEL: Record<StaffRole, string> = {
-  hub_staff: "Nhân viên kho",
-  shipper: "Shipper",
-};
-
 /** Staff accounts that work nowhere yet, whatever role their old job had. */
 export function unassignedStaff(accounts: Account[], rows: StaffAssignment[]): Account[] {
   const assigned = new Set(rows.map((r) => r.userId));
