@@ -66,7 +66,7 @@ function SaveButton({
       ) : saving ? (
         <>
           <Loader2 className="w-4 h-4 text-deep-navy animate-spin" />
-          <span className="text-deep-navy">{t("saving")}</span>
+          <span className="text-deep-navy">{tCommon("saving")}</span>
         </>
       ) : (
         <>

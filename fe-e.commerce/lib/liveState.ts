@@ -61,11 +61,6 @@ export function viewersCount(n: number): number {
   return Math.max(0, Math.floor(n) || 0);
 }
 
-// i18n: remove when shop live uses keys
-export function viewersLabel(n: number): string {
-  return `Đang xem: ${viewersCount(n)}`; // i18n-ignore shop live still uses this label
-}
-
 /** Client-side mirror of the server's 1 message / 2 s limit. */
 export function canSend(lastSentAt: number, now: number): boolean {
   return now - lastSentAt >= CHAT_INTERVAL_MS;

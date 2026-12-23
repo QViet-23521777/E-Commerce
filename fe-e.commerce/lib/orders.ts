@@ -89,16 +89,6 @@ export async function cancelOrder(orderId: string): Promise<Order> {
 
 // ── Display helpers ──────────────────────────────────────────────────────────
 
-// i18n: remove when profile and shop pages use keys (orders.status.<code>)
-// i18n: remove when shop orders use keys
-export const FULFILLMENT_LABEL: Record<FulfillmentStatus, string> = {
-  to_confirm: "To Confirm", // i18n-ignore legacy table
-  processing: "Processing", // i18n-ignore legacy table
-  shipped: "Shipped", // i18n-ignore legacy table
-  delivered: "Delivered", // i18n-ignore legacy table
-  cancelled: "Cancelled", // i18n-ignore legacy table
-};
-
 /** Whether an order can still be cancelled (early in the lifecycle). */
 export function isCancellable(order: Pick<Order, "fulfillmentStatus">): boolean {
   return (

@@ -319,7 +319,7 @@ export default function VouchersPage() {
               onClick={() => { setLoading(true); loadVouchers(); }}
               className="mt-3 text-sm font-semibold text-primary hover:underline"
             >
-              {t("retry")}
+              {tCommon("retry")}
             </button>
           </div>
         ) : filtered.length === 0 ? (
@@ -576,7 +576,7 @@ export default function VouchersPage() {
                 </div>
                 <button
                   onClick={() => setShowDrawer(false)}
-                  aria-label={t("drawer.close")}
+                  aria-label={tCommon("close")}
                   className="p-2 rounded-lg text-on-surface-variant hover:text-deep-navy hover:bg-surface-container transition-colors"
                 >
                   <X className="w-5 h-5" />
@@ -795,7 +795,7 @@ export default function VouchersPage() {
                           className="text-deep-navy"
                         >
                           {saving
-                            ? t("drawer.saving")
+                            ? tCommon("saving")
                             : drawerVoucher.id
                             ? t("drawer.saveChanges")
                             : t("create")}

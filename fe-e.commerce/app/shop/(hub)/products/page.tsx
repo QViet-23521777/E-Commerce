@@ -590,7 +590,7 @@ export default function ProductsPage() {
                 onClick={() => sellerId && load(sellerId)}
                 className="mt-3 text-sm font-bold text-primary hover:underline"
               >
-                {t("tryAgain")}
+                {tCommon("retry")}
               </button>
             </div>
           ) : filtered.length === 0 ? (
@@ -649,7 +649,7 @@ export default function ProductsPage() {
                             </div>
                           </div>
                         </td>
-                        <td className="px-4 py-3.5 text-sm text-on-surface-variant capitalize">
+                        <td className="px-4 py-3.5 text-sm text-on-surface-variant">
                           {typeLabel(r.category)}
                         </td>
                         <td className="px-4 py-3.5">
@@ -1006,7 +1006,7 @@ export default function ProductsPage() {
                       >
                         {drawerSaving && <Loader2 className="w-4 h-4 animate-spin" />}
                         {drawer.mode === "edit"
-                          ? drawerSaving ? t("drawer.saving") : t("updateStock")
+                          ? drawerSaving ? tCommon("saving") : t("updateStock")
                           : drawerSaving ? t("drawer.creating") : t("drawer.create")}
                       </motion.span>
                     )}

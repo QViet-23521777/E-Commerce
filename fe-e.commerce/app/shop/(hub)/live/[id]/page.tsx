@@ -37,6 +37,7 @@ type Phase = "idle" | "starting" | "live" | "ended";
 
 export default function StudioPage() {
   const t = useTranslations("shop.studio");
+  const tCommon = useTranslations("common");
   const { id } = useParams<{ id: string }>();
   const [loaded, setLoaded] = useState<{ id: string; session: LiveSession | null } | null>(null);
 
@@ -50,7 +51,7 @@ export default function StudioPage() {
     };
   }, [id]);
 
-  if (!loaded || loaded.id !== id) return <p className="p-8 text-on-surface-variant">{t("loading")}</p>;
+  if (!loaded || loaded.id !== id) return <p className="p-8 text-on-surface-variant">{tCommon("loading")}</p>;
   if (!loaded.session) return <p className="p-8 text-on-surface-variant">{t("notFound")}</p>;
   // useLiveRoom reads its seed only on mount, hence the key.
   return <Studio key={id} session={loaded.session} />;
@@ -58,6 +59,7 @@ export default function StudioPage() {
 
 function Studio({ session }: { session: LiveSession }) {
   const t = useTranslations("shop.studio");
+  const tLive = useTranslations("live");
   const errText = (f: StudioFailure) => studioErrorText(f, (k) => translateOr(t, k, k));
   const id = session.id;
   const [phase, setPhase] = useState<Phase>(session.status === "ended" ? "ended" : "idle");
@@ -252,7 +254,7 @@ function Studio({ session }: { session: LiveSession }) {
     <div className="mx-auto w-full max-w-[1100px] p-6 lg:p-8">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-bold text-deep-navy">{session.title}</h1>
-        <span className="text-sm font-bold text-on-surface-variant">{t("viewers", { count: viewersCount(state.viewers) })}</span>
+        <span className="text-sm font-bold text-on-surface-variant">{tLive("watching", { count: viewersCount(state.viewers) })}</span>
       </div>
       {error && <p className="mb-3 text-sm text-red-600">{errText(error)}</p>}
       {ended && <p className="mb-3 font-bold text-deep-navy">{t("ended")}</p>}

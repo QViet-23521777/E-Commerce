@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { callPreviewKey } from "../lib/callPreview.ts";
 
 test("callPreviewKey: the three fixed sentences", () => {
@@ -25,4 +26,23 @@ test("callPreviewKey: other text is null", () => {
   assert.equal(callPreviewKey("Cuộc gọi video · 1.5 phút"), null);
   assert.equal(callPreviewKey("Cuộc gọi video · 5 giờ"), null);
   assert.equal(callPreviewKey("toString"), null);
+});
+
+test("callPreviewKey: every key it can return exists in vi.json and en.json", () => {
+  const samples = [
+    "Cuộc gọi nhỡ",
+    "Cuộc gọi bị từ chối",
+    "Cuộc gọi đã huỷ",
+    "Cuộc gọi video · 5 giây",
+    "Cuộc gọi video · 3 phút",
+  ];
+  for (const lang of ["vi", "en"]) {
+    const json = JSON.parse(readFileSync(new URL(`../messages/${lang}.json`, import.meta.url), "utf8"));
+    for (const text of samples) {
+      const hit = callPreviewKey(text);
+      assert.ok(hit, text);
+      const value = hit.key.split(".").reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], json);
+      assert.equal(typeof value, "string", `${lang}: ${hit.key}`);
+    }
+  }
 });

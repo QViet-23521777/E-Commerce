@@ -546,7 +546,7 @@ export default function OrdersPage() {
                 <button
                   onClick={() => setSelectedId(null)}
                   className="p-2 rounded-lg text-on-surface-variant hover:text-deep-navy hover:bg-surface-container transition-colors"
-                  aria-label={t("close")}
+                  aria-label={tCommon("close")}
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -675,7 +675,7 @@ export default function OrdersPage() {
                       onClick={() => setSelectedId(null)}
                       className="w-full h-11 border-2 border-deep-navy/20 text-on-surface-variant text-sm font-semibold rounded-xl hover:border-deep-navy transition-colors"
                     >
-                      {t("close")}
+                      {tCommon("close")}
                     </button>
                   )}
               </div>

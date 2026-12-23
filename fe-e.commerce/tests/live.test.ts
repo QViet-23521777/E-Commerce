@@ -6,7 +6,6 @@ import {
   appendChat,
   canSend,
   liveReducer,
-  viewersLabel,
   shouldReviveGuestSocket,
   shouldRecycleSocket,
   CHAT_INTERVAL_MS,
@@ -41,12 +40,6 @@ test("appendChat default max is 200", () => {
   for (let i = 0; i < 205; i++) list = appendChat(list, msg(String(i)));
   assert.equal(list.length, 200);
   assert.equal(list[0].id, "5");
-});
-
-test("viewersLabel formats the count", () => {
-  assert.equal(viewersLabel(0), "Đang xem: 0");
-  assert.equal(viewersLabel(12), "Đang xem: 12");
-  assert.equal(viewersLabel(-3), "Đang xem: 0");
 });
 
 test("canSend enforces one message per interval", () => {

@@ -26,7 +26,25 @@
     "momo": "MoMo",
     "cancel": "Cancel",
     "saved": "Saved",
-    "edit": "Edit"
+    "edit": "Edit",
+    "loading": "Loading…",
+    "close": "Close",
+    "retry": "Try again",
+    "saving": "Saving…",
+    "monthsShort": {
+      "jan": "Jan",
+      "feb": "Feb",
+      "mar": "Mar",
+      "apr": "Apr",
+      "may": "May",
+      "jun": "Jun",
+      "jul": "Jul",
+      "aug": "Aug",
+      "sep": "Sep",
+      "oct": "Oct",
+      "nov": "Nov",
+      "dec": "Dec"
+    }
   },
   "meta": {
     "title": "ShopIn - Nordic Frost",
@@ -805,7 +823,6 @@
     "ended": "This live stream has ended",
     "notStarted": "The live stream hasn't started yet",
     "connectFailed": "Couldn't connect to the live stream",
-    "retry": "Try again",
     "connecting": "Connecting…",
     "unmute": "Unmute",
     "buyNow": "Buy now",
@@ -832,8 +849,7 @@
       "verifiedSeller": "{rating} · Verified seller",
       "newOrder": "New order {ref}",
       "newOrderWithAmount": "New order {ref} · {amount}",
-      "view": "View",
-      "close": "Close"
+      "view": "View"
     },
     "auth": {
       "sellerHub": "Seller Hub",
@@ -881,7 +897,6 @@
       "thisMonth": "{amount} this month",
       "lowStock": "Low stock",
       "restockSoon": "Restock soon",
-      "loading": "Loading…",
       "allStocked": "All products are well stocked.",
       "out": "Out",
       "left": "{count} left",
@@ -917,20 +932,6 @@
         "hoursAgo": "{count}h ago",
         "yesterday": "Yesterday",
         "daysAgo": "{count, plural, one {# day} other {# days}} ago"
-      },
-      "months": {
-        "jan": "Jan",
-        "feb": "Feb",
-        "mar": "Mar",
-        "apr": "Apr",
-        "may": "May",
-        "jun": "Jun",
-        "jul": "Jul",
-        "aug": "Aug",
-        "sep": "Sep",
-        "oct": "Oct",
-        "nov": "Nov",
-        "dec": "Dec"
       }
     },
     "reviews": {
@@ -967,7 +968,6 @@
         "stockAsc": "Stock: low to high"
       },
       "loading": "Loading your products…",
-      "tryAgain": "Try again",
       "emptyTitle": "No products found",
       "emptyNone": "Add your first product to start selling.",
       "emptyFilter": "Try adjusting your filters.",
@@ -1010,7 +1010,6 @@
         "descriptionPlaceholder": "Describe your product…",
         "price": "Price (₫)",
         "stock": "Stock qty",
-        "saving": "Saving…",
         "creating": "Creating…",
         "saved": "Saved!",
         "create": "Create product"
@@ -1074,7 +1073,6 @@
       "detailsTitle": "Order details",
       "itemsOrdered": "Items ordered",
       "trackingNumber": "Tracking number",
-      "close": "Close",
       "errors": {
         "loadFailed": "Failed to load orders.",
         "updateFailed": "Failed to update order.",
@@ -1086,7 +1084,6 @@
       "title": "Voucher management",
       "create": "Create voucher",
       "loading": "Loading vouchers…",
-      "retry": "Try again",
       "status": {
         "active": "Active",
         "scheduled": "Scheduled",
@@ -1128,7 +1125,6 @@
         "createEyebrow": "Create",
         "editTitle": "Edit voucher",
         "newTitle": "New voucher",
-        "close": "Close",
         "code": "Voucher code *",
         "codePlaceholder": "e.g. SAVE20",
         "auto": "Auto",
@@ -1147,7 +1143,6 @@
         "usageLimit": "Usage limit",
         "usageLimitHint": "leave blank for unlimited",
         "usageLimitPlaceholder": "∞ Unlimited",
-        "saving": "Saving…",
         "saveChanges": "Save changes",
         "saved": "Saved!",
         "created": "Created!"
@@ -1201,7 +1196,6 @@
       },
       "history": {
         "title": "Transaction history",
-        "loading": "Loading…",
         "empty": "No transactions yet.",
         "type": {
           "payout": "Order payout · {short}",
@@ -1233,7 +1227,6 @@
         "policies": "Policies",
         "security": "Security"
       },
-      "saving": "Saving…",
       "saveChanges": "Save changes",
       "saveFailed": "Couldn't save changes.",
       "eyebrow": "Settings",
@@ -1305,7 +1298,6 @@
       "listTitle": "Livestream",
       "titlePlaceholder": "Live stream title",
       "create": "Create live stream",
-      "loading": "Loading…",
       "empty": "No live streams yet",
       "status": {
         "scheduled": "Not started",
@@ -1316,7 +1308,6 @@
       "createFailed": "Couldn't create the live stream",
       "notFound": "Live stream not found",
       "ended": "This live stream has ended",
-      "viewers": "Watching: {count}",
       "start": "Start",
       "end": "End",
       "reopenCamera": "Reopen camera",

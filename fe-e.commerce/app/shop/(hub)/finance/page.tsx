@@ -26,17 +26,13 @@ import {
   hasValidDate,
 } from "@/lib/analytics";
 import { useFormat } from "@/lib/useFormat";
-import { translateOr } from "@/lib/i18nKeys";
+import { translateOr, MONTH_KEYS } from "@/lib/i18nKeys";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
-const MONTH_KEYS = [
-  "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
-] as const;
-
 export default function FinancePage() {
   const t = useTranslations("shop.finance");
-  const tMonth = useTranslations("shop.dashboard.months");
+  const tMonth = useTranslations("common.monthsShort");
   const tCommon = useTranslations("common");
   const f = useFormat();
   const [orders, setOrders] = useState<Order[]>([]);
@@ -338,7 +334,7 @@ export default function FinancePage() {
 
           <div className="divide-y divide-outline-variant">
             {loading ? (
-              <div className="px-6 py-10 text-center text-sm text-on-surface-variant">{t("history.loading")}</div>
+              <div className="px-6 py-10 text-center text-sm text-on-surface-variant">{tCommon("loading")}</div>
             ) : transactions.length === 0 ? (
               <div className="px-6 py-10 text-center text-sm text-on-surface-variant">{t("history.empty")}</div>
             ) : (

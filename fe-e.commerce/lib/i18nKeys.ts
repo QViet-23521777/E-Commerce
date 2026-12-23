@@ -16,3 +16,8 @@ export interface KeyTranslator<K extends string> {
 export function translateOr<K extends string>(t: KeyTranslator<K>, key: string, fallback: string): string {
   return t.has(key as K) ? t(key as K) : fallback;
 }
+
+/** Short-month keys of common.monthsShort, indexed by Date#getMonth(). */
+export const MONTH_KEYS = [
+  "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+] as const;

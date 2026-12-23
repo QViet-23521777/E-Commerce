@@ -28,7 +28,7 @@ export default function LiveChat({
     if (el) el.scrollTop = el.scrollHeight;
   }, [messages.length]);
 
-  // The server error arrives already translated by the gateway; only the local hint is ours.
+  // The server error arrives already translated by the realtime service catalog; only the local hint is ours.
   const error = tooFast ? t("tooFast") : serverError;
 
   // Hints fade after 2 s (or sooner, when the input changes).

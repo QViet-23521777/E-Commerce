@@ -69,6 +69,7 @@ function LiveRoom({
   onRetry: () => void;
 }) {
   const t = useTranslations("live");
+  const tCommon = useTranslations("common");
   const router = useRouter();
   useGuestSocketRevival();
   const { state, send, error, clearError } = useLiveRoom(session.id, {
@@ -125,7 +126,7 @@ function LiveRoom({
                   onClick={onRetry}
                   className="rounded-lg bg-white px-4 py-2 text-sm font-bold text-deep-navy"
                 >
-                  {t("retry")}
+                  {tCommon("retry")}
                 </button>
               </div>
             )}

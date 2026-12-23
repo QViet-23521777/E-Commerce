@@ -23,7 +23,7 @@ import type { BackendProduct } from "@/lib/products";
 import { fetchSellerOrders, type Order } from "@/lib/orders";
 import { useFormat } from "@/lib/useFormat";
 import { intlLocale, type Lang } from "@/lib/lang";
-import { translateOr } from "@/lib/i18nKeys";
+import { translateOr, MONTH_KEYS } from "@/lib/i18nKeys";
 import { useSocketEvent } from "@/lib/socket";
 import { monthlyRevenue, revenueSummary } from "@/lib/analytics";
 
@@ -63,13 +63,9 @@ const STATUS_META: Record<
   },
 };
 
-const MONTH_KEYS = [
-  "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
-] as const;
-
 export default function DashboardPage() {
   const t = useTranslations("shop.dashboard");
-  const tMonth = useTranslations("shop.dashboard.months");
+  const tMonth = useTranslations("common.monthsShort");
   const tCommon = useTranslations("common");
   const tStatus = useTranslations("orders.status");
   const f = useFormat();
@@ -181,7 +177,7 @@ export default function DashboardPage() {
   const momText =
     summary.momChangePct === null
       ? ""
-      : `${summary.momChangePct >= 0 ? "+" : ""}${summary.momChangePct}%`;
+      : `${summary.momChangePct >= 0 ? "+" : ""}${f.number(summary.momChangePct)}%`;
 
   const STATS = [
     {
@@ -294,7 +290,7 @@ export default function DashboardPage() {
                   : "text-red-600 bg-red-50 border-red-200"
               }`}>
                 <ArrowUpRight className="w-3.5 h-3.5" />
-                {summary.momChangePct >= 0 ? "+" : ""}{summary.momChangePct}%
+                {summary.momChangePct >= 0 ? "+" : ""}{f.number(summary.momChangePct)}%
               </span>
             )}
           </div>
@@ -357,7 +353,7 @@ export default function DashboardPage() {
 
           <div className="space-y-3.5">
             {invLoading ? (
-              <p className="text-sm text-on-surface-variant py-4">{t("loading")}</p>
+              <p className="text-sm text-on-surface-variant py-4">{tCommon("loading")}</p>
             ) : lowStock.length === 0 ? (
               <p className="text-sm text-on-surface-variant py-4">
                 {t("allStocked")}

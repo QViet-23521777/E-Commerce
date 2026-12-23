@@ -139,6 +139,7 @@ function SidebarContent({ onLinkClick, orderBadge }: { onLinkClick?: () => void;
 export default function ShopSidebar() {
   const t = useTranslations("shop.nav");
   const tn = useTranslations("nav");
+  const tCommon = useTranslations("common");
   const fmt = useFormat();
   const [mobileOpen, setMobileOpen] = useState(false);
   const pathname = usePathname();
@@ -246,7 +247,7 @@ export default function ShopSidebar() {
             )}
             <button
               onClick={() => setNotice(null)}
-              aria-label={t("close")}
+              aria-label={tCommon("close")}
               className="p-1 text-white/50 hover:text-white"
             >
               <X className="w-3.5 h-3.5" />

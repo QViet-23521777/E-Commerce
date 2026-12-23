@@ -26,7 +26,25 @@
     "momo": "MoMo",
     "cancel": "Hủy",
     "saved": "Đã lưu",
-    "edit": "Sửa"
+    "edit": "Sửa",
+    "loading": "Đang tải…",
+    "close": "Đóng",
+    "retry": "Thử lại",
+    "saving": "Đang lưu…",
+    "monthsShort": {
+      "jan": "Th1",
+      "feb": "Th2",
+      "mar": "Th3",
+      "apr": "Th4",
+      "may": "Th5",
+      "jun": "Th6",
+      "jul": "Th7",
+      "aug": "Th8",
+      "sep": "Th9",
+      "oct": "Th10",
+      "nov": "Th11",
+      "dec": "Th12"
+    }
   },
   "meta": {
     "title": "ShopIn - Nordic Frost",
@@ -805,8 +823,7 @@
     "ended": "Buổi live đã kết thúc",
     "notStarted": "Buổi live chưa bắt đầu",
     "connectFailed": "Không kết nối được buổi live",
-    "retry": "Thử lại",
-    "connecting": "Đang kết nối...",
+    "connecting": "Đang kết nối…",
     "unmute": "Bật tiếng",
     "buyNow": "Mua ngay",
     "chatPlaceholder": "Nhập tin nhắn...",
@@ -832,8 +849,7 @@
       "verifiedSeller": "{rating} · Người bán đã xác minh",
       "newOrder": "Đơn mới {ref}",
       "newOrderWithAmount": "Đơn mới {ref} · {amount}",
-      "view": "Xem",
-      "close": "Đóng"
+      "view": "Xem"
     },
     "auth": {
       "sellerHub": "Kênh người bán",
@@ -881,7 +897,6 @@
       "thisMonth": "{amount} trong tháng này",
       "lowStock": "Sắp hết hàng",
       "restockSoon": "Cần nhập thêm sớm",
-      "loading": "Đang tải…",
       "allStocked": "Tất cả sản phẩm đều còn đủ hàng.",
       "out": "Hết hàng",
       "left": "Còn {count}",
@@ -917,20 +932,6 @@
         "hoursAgo": "{count} giờ trước",
         "yesterday": "Hôm qua",
         "daysAgo": "{count} ngày trước"
-      },
-      "months": {
-        "jan": "Th1",
-        "feb": "Th2",
-        "mar": "Th3",
-        "apr": "Th4",
-        "may": "Th5",
-        "jun": "Th6",
-        "jul": "Th7",
-        "aug": "Th8",
-        "sep": "Th9",
-        "oct": "Th10",
-        "nov": "Th11",
-        "dec": "Th12"
       }
     },
     "reviews": {
@@ -967,7 +968,6 @@
         "stockAsc": "Tồn kho: thấp đến cao"
       },
       "loading": "Đang tải sản phẩm của bạn…",
-      "tryAgain": "Thử lại",
       "emptyTitle": "Không tìm thấy sản phẩm",
       "emptyNone": "Thêm sản phẩm đầu tiên để bắt đầu bán hàng.",
       "emptyFilter": "Hãy thử điều chỉnh bộ lọc.",
@@ -1010,7 +1010,6 @@
         "descriptionPlaceholder": "Mô tả sản phẩm của bạn…",
         "price": "Giá (₫)",
         "stock": "Số lượng tồn",
-        "saving": "Đang lưu…",
         "creating": "Đang tạo…",
         "saved": "Đã lưu!",
         "create": "Tạo sản phẩm"
@@ -1058,7 +1057,7 @@
       "advance": {
         "confirm": "Xác nhận",
         "ship": "Giao hàng",
-        "deliver": "Đã giao"
+        "deliver": "Xác nhận đã giao"
       },
       "advanceLong": {
         "confirm": "Xác nhận đơn hàng",
@@ -1074,7 +1073,6 @@
       "detailsTitle": "Chi tiết đơn hàng",
       "itemsOrdered": "Sản phẩm đã đặt",
       "trackingNumber": "Mã vận đơn",
-      "close": "Đóng",
       "errors": {
         "loadFailed": "Không tải được đơn hàng.",
         "updateFailed": "Không cập nhật được đơn hàng.",
@@ -1086,7 +1084,6 @@
       "title": "Quản lý voucher",
       "create": "Tạo voucher",
       "loading": "Đang tải voucher…",
-      "retry": "Thử lại",
       "status": {
         "active": "Đang chạy",
         "scheduled": "Sắp diễn ra",
@@ -1128,7 +1125,6 @@
         "createEyebrow": "Tạo",
         "editTitle": "Sửa voucher",
         "newTitle": "Voucher mới",
-        "close": "Đóng",
         "code": "Mã voucher *",
         "codePlaceholder": "VD: SAVE20",
         "auto": "Tự tạo",
@@ -1147,7 +1143,6 @@
         "usageLimit": "Giới hạn lượt dùng",
         "usageLimitHint": "để trống nếu không giới hạn",
         "usageLimitPlaceholder": "∞ Không giới hạn",
-        "saving": "Đang lưu…",
         "saveChanges": "Lưu thay đổi",
         "saved": "Đã lưu!",
         "created": "Đã tạo!"
@@ -1201,7 +1196,6 @@
       },
       "history": {
         "title": "Lịch sử giao dịch",
-        "loading": "Đang tải…",
         "empty": "Chưa có giao dịch nào.",
         "type": {
           "payout": "Thanh toán đơn hàng · {short}",
@@ -1233,7 +1227,6 @@
         "policies": "Chính sách",
         "security": "Bảo mật"
       },
-      "saving": "Đang lưu…",
       "saveChanges": "Lưu thay đổi",
       "saveFailed": "Không thể lưu thay đổi.",
       "eyebrow": "Cài đặt",
@@ -1305,7 +1298,6 @@
       "listTitle": "Livestream",
       "titlePlaceholder": "Tiêu đề buổi live",
       "create": "Tạo buổi live",
-      "loading": "Đang tải...",
       "empty": "Hiện chưa có buổi live nào",
       "status": {
         "scheduled": "Chưa bắt đầu",
@@ -1316,7 +1308,6 @@
       "createFailed": "Không tạo được buổi live",
       "notFound": "Không tìm thấy buổi live",
       "ended": "Buổi live đã kết thúc",
-      "viewers": "Đang xem: {count}",
       "start": "Bắt đầu",
       "end": "Kết thúc",
       "reopenCamera": "Mở lại camera",

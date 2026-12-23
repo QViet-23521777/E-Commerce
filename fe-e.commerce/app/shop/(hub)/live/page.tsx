@@ -11,6 +11,7 @@ import { fetchMyProfile } from "@/lib/user";
 
 export default function ShopLivePage() {
   const t = useTranslations("shop.studio");
+  const tCommon = useTranslations("common");
   const [lives, setLives] = useState<LiveSession[]>([]);
   const [loading, setLoading] = useState(true);
   const [shopName, setShopName] = useState("");
@@ -75,7 +76,7 @@ export default function ShopLivePage() {
       {error && <p className="mb-4 text-sm text-red-600">{studioErrorText(error, (k) => translateOr(t, k, k))}</p>}
 
       {loading ? (
-        <p className="text-on-surface-variant">{t("loading")}</p>
+        <p className="text-on-surface-variant">{tCommon("loading")}</p>
       ) : lives.length === 0 ? (
         <p className="text-on-surface-variant">{t("empty")}</p>
       ) : (
