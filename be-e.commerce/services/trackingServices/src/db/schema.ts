@@ -304,6 +304,32 @@ export const dispatchLog = pgTable(
   ],
 );
 
+export const AGENT_NOTE_KINDS = ["retried", "asked_driver", "asked_on_duty", "needs_more", "advice"] as const;
+
+// What the dispatch assistant did or found. No driver_id: for the hub's staff;
+// with one: for that driver alone (only "asked_on_duty" is ever sent to one).
+export const agentNotes = pgTable(
+  "agent_notes",
+  {
+    id: id(),
+    hubId: uuid("hub_id")
+      .notNull()
+      .references(() => hubs.id),
+    dispatchId: uuid("dispatch_id"),
+    driverId: text("driver_id"),
+    kind: text("kind").$type<(typeof AGENT_NOTE_KINDS)[number]>().notNull(),
+    data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+    // The assistant's own words, Vietnamese only; never shown to a driver.
+    detail: text("detail"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("agent_notes_hub_idx").on(t.hubId, t.createdAt),
+    index("agent_notes_driver_idx").on(t.driverId, t.createdAt),
+    check("agent_notes_kind_valid", inList("kind", AGENT_NOTE_KINDS)),
+  ],
+);
+
 // Changes a driver may only ask for; an admin decides.
 export const changeRequests = pgTable(
   "change_requests",

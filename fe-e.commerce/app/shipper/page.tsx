@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Loader2, Bike, AlertCircle, WifiOff, MapPin } from "lucide-react";
+import AgentAsk from "@/components/dispatch/AgentAsk";
 import DutyBar from "@/components/dispatch/DutyBar";
 import { LogList, useWhen } from "@/components/dispatch/DriverBits";
 import { OFFER_ANSWERED } from "@/components/dispatch/OfferPopup";
@@ -278,6 +279,7 @@ export default function ShipperPage() {
           </div>
         )}
 
+        <AgentAsk onDuty={data.profile.onDuty} onChange={reload} />
         <DutyBar profile={data.profile} onChange={reload} />
 
         <div className="grid lg:grid-cols-[380px_1fr] gap-6">

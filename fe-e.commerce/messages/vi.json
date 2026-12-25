@@ -1953,6 +1953,22 @@
         "sendReject": "Gửi từ chối",
         "failed": "Không xử lý được yêu cầu."
       }
+    },
+    "agent": {
+      "title": "Trợ lý điều phối",
+      "intro": "Trợ lý tự xem các lượt giao chưa ai nhận, tự gửi lại khi có ích và nhắn cho người chở.",
+      "retried": "Đã gửi lại từ đầu lượt {count} kiện vì có người chở được.",
+      "askedDriver": "Đã nhắn {code} bật \"Nhận việc\" để chở lượt đang chờ.",
+      "needsShipper": "Kho cần thêm ít nhất 1 shipper còn trống từ {minFree} chỗ.",
+      "needsTruck": "Kho cần thêm ít nhất 1 xe tải còn trống từ {minFree} chỗ.",
+      "advice": "Có đề xuất mới cho lượt đang chờ.",
+      "why": "Xem đề xuất",
+      "more": "Xem thêm {count}",
+      "fewer": "Thu gọn",
+      "ask": "{hub} đang cần bạn chở hàng.",
+      "askCount": "{hub} đang cần bạn chở {count} kiện.",
+      "turnOn": "Bật nhận việc",
+      "askHint": "Bạn tự quyết định; bỏ qua nếu đang nghỉ."
     }
   },
   "hub": {

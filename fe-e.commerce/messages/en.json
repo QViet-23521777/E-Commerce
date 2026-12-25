@@ -1953,6 +1953,22 @@
         "sendReject": "Send rejection",
         "failed": "Could not handle the request."
       }
+    },
+    "agent": {
+      "title": "Dispatch assistant",
+      "intro": "The assistant watches loads nobody has taken, sends them out again when that helps and messages drivers.",
+      "retried": "Sent a load of {count, plural, one {# parcel} other {# parcels}} out again from the start: someone can now carry it.",
+      "askedDriver": "Asked {code} to turn on \"Take jobs\" for a waiting load.",
+      "needsShipper": "The hub needs at least 1 more shipper with {minFree} free places.",
+      "needsTruck": "The hub needs at least 1 more truck with {minFree} free places.",
+      "advice": "New advice for a waiting load.",
+      "why": "See advice",
+      "more": "Show {count, plural, one {# more note} other {# more notes}}",
+      "fewer": "Show fewer",
+      "ask": "{hub} needs you to carry parcels.",
+      "askCount": "{hub} needs you to carry {count, plural, one {# parcel} other {# parcels}}.",
+      "turnOn": "Turn on jobs",
+      "askHint": "It is your call; ignore it if you are off."
     }
   },
   "hub": {

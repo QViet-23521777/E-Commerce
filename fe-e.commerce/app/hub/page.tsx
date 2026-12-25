@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Loader2, Warehouse, AlertCircle, Search, CheckCircle2 } from "lucide-react";
+import AgentNotes from "@/components/dispatch/AgentNotes";
 import AssignDialog from "@/components/dispatch/AssignDialog";
 import DriverList from "@/components/dispatch/DriverList";
 import DriverLog from "@/components/dispatch/DriverLog";
@@ -294,6 +295,7 @@ export default function HubPage() {
         )}
 
         <div className="space-y-6">
+          <AgentNotes />
           <DriverList
             drivers={data.drivers}
             canAssign={together && !busy}

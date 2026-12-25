@@ -427,20 +427,34 @@ export const releaseUndeparted = async (tx: Tx, d: DispatchRow): Promise<number>
 
 /** Asks everyone again from the start, declined or not. */
 export const retryDispatch = async (staffId: string, dispatchId: string): Promise<DispatchView> =>
+  getDb().transaction(async (tx) => retryLocked(tx, await lockOwnDispatch(tx, staffId, dispatchId)));
+
+/** The same for the dispatch assistant, which belongs to no hub; `then` runs in the same transaction. */
+export const retryDispatchAsAgent = async (
+  dispatchId: string,
+  then: (tx: Tx, d: DispatchRow, view: DispatchView) => Promise<void>,
+): Promise<DispatchView> =>
   getDb().transaction(async (tx) => {
-    const d = await lockOwnDispatch(tx, staffId, dispatchId);
-    if (d.status === "accepted") throw new ScanError(409, "Đơn này đã có người nhận");
-    if (d.status === "cancelled") throw new ScanError(409, "Lượt giao việc đã huỷ");
-    const offer = await openOfferOf(tx, d.id);
-    if (offer) await closeOffer(tx, offer.id, "cancelled");
-    const [next] = await tx
-      .update(dispatches)
-      .set({ round: d.round + 1, firstDriverId: null, status: "offering" })
-      .where(eq(dispatches.id, d.id))
-      .returning();
-    await offerNext(tx, next);
-    return viewOf(tx, d.id);
+    const [d] = await tx.select().from(dispatches).where(eq(dispatches.id, dispatchId)).for("update");
+    if (!d) throw new ScanError(404, "Không tìm thấy lượt giao việc");
+    const view = await retryLocked(tx, d);
+    await then(tx, d, view);
+    return view;
   });
+
+const retryLocked = async (tx: Tx, d: DispatchRow): Promise<DispatchView> => {
+  if (d.status === "accepted") throw new ScanError(409, "Đơn này đã có người nhận");
+  if (d.status === "cancelled") throw new ScanError(409, "Lượt giao việc đã huỷ");
+  const offer = await openOfferOf(tx, d.id);
+  if (offer) await closeOffer(tx, offer.id, "cancelled");
+  const [next] = await tx
+    .update(dispatches)
+    .set({ round: d.round + 1, firstDriverId: null, status: "offering" })
+    .where(eq(dispatches.id, d.id))
+    .returning();
+  await offerNext(tx, next);
+  return viewOf(tx, d.id);
+};
 
 /** One pass over a dispatch; returns an offer a sample driver should now accept. */
 const tickOne = (id: string): Promise<OfferRow | null> =>

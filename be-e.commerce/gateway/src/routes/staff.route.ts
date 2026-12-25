@@ -34,6 +34,7 @@ export const hubRoutes = accountRoutes("hub", hub);
 hubRoutes.get("/me", hub, (c) => Request(c, `${tracking()}/hub/me`, "GET"));
 hubRoutes.post("/scan", hub, (c) => Request(c, `${tracking()}/hub/scan`, "POST"));
 hubRoutes.post("/scans", hub, (c) => Request(c, `${tracking()}/hub/scans`, "POST"));
+hubRoutes.get("/agent-notes", hub, (c) => Request(c, `${tracking()}/hub/agent-notes`, "GET"));
 hubRoutes.get("/drivers", hub, (c) => Request(c, `${tracking()}/hub/drivers`, "GET"));
 hubRoutes.get("/drivers/:userId/log", hub, validId("userId"), (c) =>
   Request(c, `${tracking()}/hub/drivers/${param(c, "userId")}/log`, "GET"),
@@ -61,6 +62,7 @@ for (const action of ["location", "complete", "picked-up", "arrived"]) {
 shipperRoutes.put("/duty", shipper, (c) => Request(c, `${tracking()}/shipper/duty`, "PUT"));
 shipperRoutes.patch("/profile", shipper, (c) => Request(c, `${tracking()}/shipper/profile`, "PATCH"));
 shipperRoutes.post("/location", shipper, (c) => Request(c, `${tracking()}/shipper/location`, "POST"));
+shipperRoutes.get("/agent-asks", shipper, (c) => Request(c, `${tracking()}/shipper/agent-asks`, "GET"));
 shipperRoutes.get("/offer", shipper, (c) => Request(c, `${tracking()}/shipper/offer`, "GET"));
 for (const action of ["accept", "decline"]) {
   shipperRoutes.post(`/offers/:id/${action}`, shipper, validId("id"), (c) =>

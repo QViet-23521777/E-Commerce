@@ -18,7 +18,10 @@ import { startSimulation } from "../sim/runner";
 import { MAX_CAPACITY } from "../dispatch/config";
 import { driverCard, driverParcels } from "../dispatch/views";
 import dispatchRoutes from "./dispatch.routes";
-import { fail, handleError, requireAdmin, requireUser, userId } from "./http";
+import { fail, handleError, requireAdmin, requireUser, userId, answer, bodyOf } from "./http";
+import { addNote, agentAuth, agentRetry, type NoteInput } from "../dispatch/agent";
+
+const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /** Only an account made for the job may get it; throws before anything is written. */
 const requireAccountRole = async (id: string, expected: "hub_staff" | "shipper") => {
@@ -210,5 +213,22 @@ internalRoutes.post("/shipments/:orderId/cancel", internalAuth, async (c) => {
     return handleError(c, e);
   }
 });
+
+// The dispatch assistant, with a secret of its own; also not routed by the gateway.
+internalRoutes.post(
+  "/agent/dispatches/:id/retry",
+  agentAuth,
+  answer(async (c) => {
+    const id = c.req.param("id")!;
+    if (!UUID_RE.test(id)) throw new ScanError(404, "Không tìm thấy lượt giao việc");
+    const body: unknown = await c.req.json().catch(() => ({}));
+    return agentRetry(id, (body as { detail?: unknown } | null)?.detail);
+  }),
+);
+internalRoutes.post(
+  "/agent/notes",
+  agentAuth,
+  answer(async (c) => addNote((await bodyOf(c)) as unknown as NoteInput), 201),
+);
 
 export default trackingRoutes;
