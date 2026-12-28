@@ -75,3 +75,13 @@ test("a routing outage answers 200 with null", async () => {
   setOsrmFetch((async () => new Response("{}", { status: 500 })) as unknown as typeof fetch);
   assert.deepEqual(await ask("me", { ...ME, orderId: MINE }), { status: 200, data: null });
 });
+
+test("an order the buyer never pinned has no destination point and no road, not the hub's", async () => {
+  await getDb().execute(sql`UPDATE shipments s SET dest_lat = h.lat, dest_lng = h.lng FROM hubs h
+    WHERE h.code = 'HCM-Q7' AND s.order_id = ${MINE}`);
+  assert.deepEqual(await ask("me", { ...ME, orderId: MINE }), { status: 200, data: null });
+  assert.deepEqual(asked, []);
+  const res = await app.request("/api/tracking/shipper/me", { headers: { "x-user-id": "me" } });
+  const { jobs } = ((await res.json()) as any).data;
+  assert.deepEqual(jobs.map((j: any) => [j.orderId, j.dest]), [[MINE, null]]);
+});

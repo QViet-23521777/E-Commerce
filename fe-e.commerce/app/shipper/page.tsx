@@ -425,6 +425,9 @@ export default function ShipperPage() {
                             <span className="block text-sm text-on-surface mt-0.5 break-words">
                               {j.destAddress || t("shipper.noAddress")}
                             </span>
+                            {!j.dest && (
+                              <span className="block text-xs font-semibold text-error mt-1">{t("shipper.noPin")}</span>
+                            )}
                             {way && <span className="block text-xs font-semibold text-on-surface mt-1">{way}</span>}
                             <span className="block text-xs text-on-surface-variant mt-0.5">
                               {t("shipper.eta", { time: (j.eta && at(j.eta)) || t("shipper.etaUnknown") })}

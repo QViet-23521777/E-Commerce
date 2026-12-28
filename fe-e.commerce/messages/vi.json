@@ -2035,6 +2035,7 @@
     "stopN": "Điểm giao {n}",
     "orderCode": "Mã đơn: {code}",
     "wayRoad": "Cách bạn {distance} · khoảng {minutes} phút",
+    "noPin": "Người mua chưa ghim vị trí, hãy theo địa chỉ.",
     "wayStraight": "Cách bạn {distance} đường chim bay",
     "wayToHub": "Đường tới {hub}",
     "showWay": "Xem đường đi",
