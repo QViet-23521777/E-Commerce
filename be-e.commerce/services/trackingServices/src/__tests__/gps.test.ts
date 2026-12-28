@@ -229,7 +229,8 @@ test("completeDelivery failed sends it back to at_hub and the job disappears fro
   assert.equal(await listShipperJobs(SHIPPER), null);
   await outForDelivery();
   const before = (await listShipperJobs(SHIPPER))!;
-  assert.deepEqual(before.hub, { code: "HN-CG", name: "Kho Cầu Giấy" });
+  assert.deepEqual(before.hub, { code: "HN-CG", name: "Kho Cầu Giấy", lat: 21.0333, lng: 105.79 });
+  assert.equal(before.jobs[0].recipientName, order("o1").shipping.fullName);
   assert.equal(before.jobs.length, 1);
   assert.equal(before.jobs[0].orderId, "o1");
   assert.equal(before.jobs[0].status, "out_for_delivery");

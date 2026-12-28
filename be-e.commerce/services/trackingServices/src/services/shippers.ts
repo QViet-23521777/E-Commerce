@@ -6,11 +6,13 @@ import { releaseDriver } from "../dispatch/custody";
 import { checkDriverChange, heldLegs, lockDriver, nextCode } from "../dispatch/drivers";
 import { addLog } from "../dispatch/log";
 import type { DriverKind } from "../dispatch/rules";
+import { drivingRoute, type DrivingRoute, type LatLng } from "../geo/osrm";
 import { ScanError, TrackingView, applyScan } from "./shipments";
 
 export type ShipperJob = {
   orderId: string;
   status: string;
+  recipientName: string | null;
   destAddress: string | null;
   dest: { lat: number; lng: number } | null;
   eta: string | null;
@@ -120,10 +122,10 @@ export const listStaff = async (): Promise<StaffAssignment[]> => {
 /** The shipper's hub and the parcels they are delivering now, oldest first; null when not a shipper. */
 export const listShipperJobs = async (
   userId: string,
-): Promise<{ hub: { code: string; name: string }; jobs: ShipperJob[] } | null> => {
+): Promise<{ hub: { code: string; name: string; lat: number; lng: number }; jobs: ShipperJob[] } | null> => {
   const db = getDb();
   const [row] = await db
-    .select({ code: hubs.code, name: hubs.name })
+    .select({ code: hubs.code, name: hubs.name, lat: hubs.lat, lng: hubs.lng })
     .from(shippers)
     .innerJoin(hubs, eq(hubs.id, shippers.hubId))
     .where(eq(shippers.userId, userId));
@@ -134,15 +136,37 @@ export const listShipperJobs = async (
     .where(and(eq(shipments.shipperId, userId), eq(shipments.status, "out_for_delivery")))
     .orderBy(asc(shipments.createdAt), asc(shipments.id));
   return {
-    hub: { code: row.code, name: row.name },
+    hub: row,
     jobs: mine.map((s) => ({
       orderId: s.orderId,
       status: s.status,
+      recipientName: s.recipientName,
       destAddress: s.destAddress,
       dest: s.destLat !== null && s.destLng !== null ? { lat: s.destLat, lng: s.destLng } : null,
       eta: s.eta ? s.eta.toISOString() : null,
     })),
   };
+};
+
+/**
+ * The road from where the shipper stands to a parcel they are delivering, or to
+ * their hub when no order is given; null when no road route can be worked out.
+ */
+export const routeForShipper = async (userId: string, from: LatLng, orderId?: string): Promise<DrivingRoute | null> => {
+  const db = getDb();
+  const [hub] = await db
+    .select({ lat: hubs.lat, lng: hubs.lng })
+    .from(shippers)
+    .innerJoin(hubs, eq(hubs.id, shippers.hubId))
+    .where(eq(shippers.userId, userId));
+  if (!hub) throw new ScanError(403, "Bạn không còn là shipper của kho");
+  if (orderId === undefined) return drivingRoute(from, hub);
+  const [s] = await db.select().from(shipments).where(eq(shipments.orderId, orderId));
+  if (!s) throw new ScanError(404, "Không tìm thấy đơn hàng");
+  if (s.shipperId !== userId) throw new ScanError(403, "Bạn không được giao đơn này");
+  if (s.status !== "out_for_delivery") throw new ScanError(409, "Đơn hàng không trong trạng thái đang giao");
+  if (s.destLat === null || s.destLng === null) return null;
+  return drivingRoute(from, { lat: s.destLat, lng: s.destLng });
 };
 
 /** The assigned shipper closes the last mile: delivered, or a failed attempt back to the hub. */

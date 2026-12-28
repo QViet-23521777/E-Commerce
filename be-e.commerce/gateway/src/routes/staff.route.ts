@@ -62,6 +62,7 @@ for (const action of ["location", "complete", "picked-up", "arrived"]) {
 shipperRoutes.put("/duty", shipper, (c) => Request(c, `${tracking()}/shipper/duty`, "PUT"));
 shipperRoutes.patch("/profile", shipper, (c) => Request(c, `${tracking()}/shipper/profile`, "PATCH"));
 shipperRoutes.post("/location", shipper, (c) => Request(c, `${tracking()}/shipper/location`, "POST"));
+shipperRoutes.post("/route", shipper, (c) => Request(c, `${tracking()}/shipper/route`, "POST"));
 shipperRoutes.get("/agent-asks", shipper, (c) => Request(c, `${tracking()}/shipper/agent-asks`, "GET"));
 shipperRoutes.get("/offer", shipper, (c) => Request(c, `${tracking()}/shipper/offer`, "GET"));
 for (const action of ["accept", "decline"]) {

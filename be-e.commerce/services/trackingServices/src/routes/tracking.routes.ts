@@ -11,9 +11,9 @@ import {
   removeHubStaff,
   scan,
 } from "../services/shipments";
-import { assignShipper, completeDelivery, listShipperJobs, listStaff, removeShipper } from "../services/shippers";
+import { assignShipper, completeDelivery, listShipperJobs, listStaff, removeShipper, routeForShipper } from "../services/shippers";
 import { accountRole } from "../lookup/role";
-import { acceptLocation } from "../gps/location";
+import { acceptLocation, inRange } from "../gps/location";
 import { startSimulation } from "../sim/runner";
 import { MAX_CAPACITY } from "../dispatch/config";
 import { driverCard, driverParcels } from "../dispatch/views";
@@ -96,6 +96,19 @@ trackingRoutes.get("/shipper/me", async (c) => {
     return handleError(c, e);
   }
 });
+
+// POST so the shipper's position stays out of URLs and access logs.
+trackingRoutes.post(
+  "/shipper/route",
+  answer(async (c) => {
+    const { lat, lng, orderId } = await bodyOf(c);
+    if (!inRange(lat, 90) || !inRange(lng, 180)) throw new ScanError(400, "Toạ độ không hợp lệ");
+    if (orderId !== undefined && (typeof orderId !== "string" || !UUID_RE.test(orderId))) {
+      throw new ScanError(400, "Dữ liệu gửi lên không hợp lệ");
+    }
+    return routeForShipper(userId(c), { lat, lng }, orderId);
+  }),
+);
 
 trackingRoutes.post("/shipper/orders/:orderId/location", async (c) => {
   try {

@@ -70,6 +70,12 @@ export const dispatchPaths = {
     }),
   },
   "/api/shipper/location": { post: op("Shipper", "My position while on duty", { body: point, required: ["lat", "lng"] }) },
+  "/api/shipper/route": {
+    post: op("Shipper", "Road from my position to a parcel I am delivering, or to my hub without orderId; null when unavailable", {
+      body: { ...point, orderId: { type: "string" } },
+      required: ["lat", "lng"],
+    }),
+  },
   "/api/shipper/offer": { get: op("Shipper", "The offer waiting for my answer, or null") },
   "/api/shipper/offers/{id}/accept": { post: op("Shipper", "Accept an offer", id) },
   "/api/shipper/offers/{id}/decline": { post: op("Shipper", "Decline an offer", id) },
