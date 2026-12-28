@@ -129,16 +129,7 @@ export default function AdminLoginPage() {
               {ta("adminBadge")}
             </span>
           </div>
-          <div className="flex items-center gap-5">
-            <LanguageSwitcher />
-            <Link
-              href="/"
-              className="flex items-center gap-1.5 text-sm font-medium text-on-surface-variant hover:text-deep-navy transition-colors duration-150"
-            >
-              <ArrowLeft className="w-4 h-4" />
-              {tc("backToShop")}
-            </Link>
-          </div>
+          <LanguageSwitcher />
         </div>
       </header>
 
