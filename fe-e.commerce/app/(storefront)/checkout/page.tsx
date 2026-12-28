@@ -34,6 +34,8 @@ import {
 import { validatePromotion, redeemPromotion, type PromotionValidation } from "@/lib/promotions";
 import { walletCheckout, createMomoPayment } from "@/lib/payments";
 import { fetchWallet, type Wallet } from "@/lib/wallet";
+import { fetchMyOrders } from "@/lib/orders";
+import { lastDelivery, type Delivery } from "@/lib/deliveryAddress";
 import { isLoggedIn, getUser } from "@/lib/auth";
 import { flushActivities } from "@/lib/activity";
 import { PinPicker, type Pin } from "@/components/map";
@@ -83,7 +85,7 @@ function CheckoutContent() {
   const [step, setStep] = useState<Step>(0);
   const [payMethod, setPayMethod] = useState<PayMethod>("wallet");
   const [shipping, setShipping] = useState<"standard" | "express">("standard");
-  // Optional delivery pin; null until the buyer drags it or uses their location.
+  // The delivery location; required, null until the buyer sets it.
   const [pin, setPin] = useState<Pin | null>(null);
 
   // Controlled delivery fields (keyed by DELIVERY_FIELDS[].key).
@@ -102,6 +104,38 @@ function CheckoutContent() {
       ),
     [delivery],
   );
+
+  // The last order's address: undefined while loading, null on a first order.
+  const [previous, setPrevious] = useState<Delivery | null | undefined>(undefined);
+  const [keepPrevious, setKeepPrevious] = useState(true);
+  useEffect(() => {
+    let alive = true;
+    (isLoggedIn() ? fetchMyOrders() : Promise.resolve([]))
+      .then(lastDelivery)
+      // Unknown history is treated as a first order: the buyer enters everything.
+      .catch(() => null)
+      .then((d) => {
+        if (alive) setPrevious(d);
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  /** Where the order goes; null until an address and a location are both set. */
+  const shipTo = useMemo<Delivery | null>(() => {
+    if (previous && keepPrevious) return previous;
+    if (previous === undefined || !deliveryComplete || !pin) return null;
+    return {
+      fullName: `${delivery.fn} ${delivery.ln}`.trim(),
+      phone: delivery.phone,
+      line1: delivery.line1,
+      city: delivery.city,
+      zip: delivery.zip,
+      lat: pin.lat,
+      lng: pin.lng,
+    };
+  }, [previous, keepPrevious, deliveryComplete, delivery, pin]);
 
   const [validation, setValidation] = useState<PromotionValidation | null>(null);
   const [wallet, setWallet] = useState<Wallet | null>(null);
@@ -158,7 +192,7 @@ function CheckoutContent() {
       router.push("/login?from=/checkout");
       return;
     }
-    if (items.length === 0) return;
+    if (items.length === 0 || !shipTo) return;
 
     setPlacing(true);
     const couponCode = getAppliedCoupon();
@@ -202,14 +236,7 @@ function CheckoutContent() {
         )
         .map((x) => ({ productId: x.inventoryId, quantity: x.quantity }));
 
-      const shippingAddress = {
-        fullName: `${delivery.fn} ${delivery.ln}`.trim(),
-        phone: delivery.phone,
-        line1: delivery.line1,
-        city: delivery.city,
-        zip: delivery.zip,
-        ...(pin ? { lat: pin.lat, lng: pin.lng } : {}),
-      };
+      const shippingAddress = shipTo;
 
       // Always charge the storefront `total` (it carries shipping + discount,
       // which the backend can't recompute). When item lines resolved, send them
@@ -264,7 +291,7 @@ function CheckoutContent() {
       }
       setPlacing(false);
     }
-  }, [items, payMethod, total, subtotal, discount, validation, promoItems, router, delivery, shipping, pin]);
+  }, [items, payMethod, total, subtotal, discount, validation, promoItems, router, shipTo, shipping]);
 
   if (items.length === 0) {
     return (
@@ -408,36 +435,80 @@ function CheckoutContent() {
                   <h2 className="font-semibold text-on-surface mb-5 flex items-center gap-2">
                     <Truck className="w-5 h-5" /> {t("deliveryTitle")}
                   </h2>
-                  <div className="grid grid-cols-2 gap-4 mb-6">
-                    {DELIVERY_FIELDS.map(({ key, labelKey, span }) => (
-                      <div key={key} className={span === 2 ? "col-span-2" : ""}>
-                        <label className="block text-xs font-semibold uppercase tracking-wider text-on-surface-variant mb-1.5">
-                          {t(`fields.${labelKey}`)}
-                          {key !== "zip" && <span className="text-error"> *</span>}
-                        </label>
-                        <input
-                          type="text"
-                          value={delivery[key] ?? ""}
-                          onChange={(e) =>
-                            setDelivery((d) => ({ ...d, [key]: e.target.value }))
-                          }
-                          className="w-full border-2 border-deep-navy rounded-lg px-4 py-2.5 text-sm bg-transparent text-on-surface focus:border-primary-container focus:outline-none transition-colors"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                  {!deliveryComplete && (
-                    <p className="text-xs text-on-surface-variant mb-6 -mt-3">
-                      {t("fillRequired")}
-                    </p>
+                  {previous === undefined && (
+                    <Loader2 className="w-5 h-5 mb-6 animate-spin text-on-surface-variant" />
                   )}
+                  {previous && (
+                    <div className="mb-6 space-y-3">
+                      <p className="text-sm text-on-surface-variant">{t("previousHint")}</p>
+                      {[
+                        { keep: true, label: t("keepPrevious") },
+                        { keep: false, label: t("useNew") },
+                      ].map((o) => (
+                        <label
+                          key={String(o.keep)}
+                          className={`flex items-start gap-3 p-4 rounded-xl border-2 cursor-pointer transition-colors ${
+                            keepPrevious === o.keep ? "border-deep-navy bg-surface-container" : "border-outline-variant hover:border-deep-navy"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="address"
+                            checked={keepPrevious === o.keep}
+                            onChange={() => setKeepPrevious(o.keep)}
+                            className="mt-1"
+                          />
+                          <span className="min-w-0 text-sm text-on-surface">
+                            <span className="block font-semibold">{o.label}</span>
+                            {o.keep && (
+                              <span className="block mt-1 break-words">
+                                {previous.fullName} · {previous.phone}
+                                <br />
+                                {previous.line1}, {previous.city}
+                              </span>
+                            )}
+                          </span>
+                        </label>
+                      ))}
+                      {keepPrevious && <PinPicker key="previous" value={previous} />}
+                    </div>
+                  )}
+                  {previous !== undefined && !(previous && keepPrevious) && (
+                    <>
+                      <div className="grid grid-cols-2 gap-4 mb-6">
+                        {DELIVERY_FIELDS.map(({ key, labelKey, span }) => (
+                          <div key={key} className={span === 2 ? "col-span-2" : ""}>
+                            <label className="block text-xs font-semibold uppercase tracking-wider text-on-surface-variant mb-1.5">
+                              {t(`fields.${labelKey}`)}
+                              {key !== "zip" && <span className="text-error"> *</span>}
+                            </label>
+                            <input
+                              type="text"
+                              value={delivery[key] ?? ""}
+                              onChange={(e) =>
+                                setDelivery((d) => ({ ...d, [key]: e.target.value }))
+                              }
+                              className="w-full border-2 border-deep-navy rounded-lg px-4 py-2.5 text-sm bg-transparent text-on-surface focus:border-primary-container focus:outline-none transition-colors"
+                            />
+                          </div>
+                        ))}
+                      </div>
+                      {!deliveryComplete && (
+                        <p className="text-xs text-on-surface-variant mb-6 -mt-3">
+                          {t("fillRequired")}
+                        </p>
+                      )}
 
-                  <div className="mb-6">
-                    <p className="block text-xs font-semibold uppercase tracking-wider text-on-surface-variant mb-1.5">
-                      {t("pinLabel")}
-                    </p>
-                    <PinPicker value={pin} onChange={setPin} city={delivery.city} />
-                  </div>
+                      <div className="mb-6">
+                        <p className="block text-xs font-semibold uppercase tracking-wider text-on-surface-variant mb-1.5">
+                          {t("pinLabel")}
+                          <span className="text-error"> *</span>
+                        </p>
+                        <PinPicker value={pin} onChange={setPin} city={delivery.city} />
+                        {!pin && <p className="mt-1 text-xs text-error">{t("pinRequired")}</p>}
+                      </div>
+                    </>
+                  )}
 
                   <h3 className="font-semibold text-on-surface mb-3">{t("shippingMethod")}</h3>
                   <div className="space-y-2">
@@ -579,6 +650,9 @@ function CheckoutContent() {
                   <div className="space-y-3">
                     {[
                       { id: "items", label: t("reviewItems"), content: items.map((i) => `${i.name} ×${i.qty}`).join(", ") },
+                      ...(shipTo
+                        ? [{ id: "address", label: t("reviewAddress"), content: `${shipTo.fullName} · ${shipTo.phone} · ${shipTo.line1}, ${shipTo.city}` }]
+                        : []),
                       {
                         id: "shipping",
                         label: t("reviewShipping"),
@@ -628,7 +702,7 @@ function CheckoutContent() {
               {step < 3 ? (
                 <button
                   onClick={() => setStep((s) => (s + 1) as Step)}
-                  disabled={step === 1 && !deliveryComplete}
+                  disabled={step === 1 && !shipTo}
                   className="flex items-center gap-2 bg-deep-navy text-primary-container px-6 py-2.5 rounded-lg text-button disabled:opacity-50"
                 >
                   {t("continue")} <ChevronRight className="w-4 h-4" />
@@ -636,7 +710,7 @@ function CheckoutContent() {
               ) : (
                 <button
                   onClick={placeOrder}
-                  disabled={placing || (payMethod === "wallet" && insufficientWallet)}
+                  disabled={placing || !shipTo || (payMethod === "wallet" && insufficientWallet)}
                   className="flex items-center gap-2 bg-primary-container text-deep-navy px-6 py-2.5 rounded-lg text-button font-bold disabled:opacity-50"
                 >
                   {placing ? (

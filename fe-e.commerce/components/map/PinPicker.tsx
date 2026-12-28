@@ -5,7 +5,7 @@ import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useState } from "react";
 import L from "leaflet";
 import { useTranslations } from "next-intl";
-import { MapContainer, Marker, TileLayer, useMap } from "react-leaflet";
+import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
 import MapChrome from "./MapChrome";
 import { LocateFixed, Loader2 } from "lucide-react";
 import { defaultPinCenter, type LatLng } from "@/lib/geo";
@@ -15,33 +15,12 @@ export interface Pin {
   lng: number;
 }
 
-const STORAGE_KEY = "ship_pin";
-
 const PIN_ICON = L.divIcon({
   className: "",
   html: `<div style="width:26px;height:26px;border-radius:9999px 9999px 9999px 0;transform:rotate(-45deg);background:#1240e0;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45)"></div>`, // i18n-ignore marker html
   iconSize: [26, 26],
   iconAnchor: [13, 26],
 });
-
-function readSaved(): LatLng | null {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const p = JSON.parse(raw) as Partial<Pin>;
-    if (
-      typeof p.lat === "number" &&
-      typeof p.lng === "number" &&
-      Math.abs(p.lat) <= 90 &&
-      Math.abs(p.lng) <= 180
-    ) {
-      return [p.lat, p.lng];
-    }
-  } catch {
-    // Unreadable storage: fall back to the city default.
-  }
-  return null;
-}
 
 function Recenter({ at }: { at: LatLng }) {
   const map = useMap();
@@ -52,9 +31,15 @@ function Recenter({ at }: { at: LatLng }) {
   return null;
 }
 
+function PlaceOnClick({ onPlace }: { onPlace: (lat: number, lng: number) => void }) {
+  useMapEvents({ click: (e) => onPlace(e.latlng.lat, e.latlng.lng) });
+  return null;
+}
+
 /**
- * Optional delivery pin. Reports a point only after the buyer drags the marker
- * or uses their current location; until then `value` stays null.
+ * The delivery location. No marker shows until the buyer clicks the map or uses
+ * their current location, so nothing looks chosen when it is not. Without
+ * `onChange` it only shows the location.
  */
 export default function PinPicker({
   value,
@@ -62,31 +47,16 @@ export default function PinPicker({
   city,
 }: {
   value: Pin | null;
-  onChange: (pin: Pin) => void;
+  onChange?: (pin: Pin) => void;
   city?: string;
 }) {
   const t = useTranslations("map");
-  const [saved] = useState<LatLng | null>(() => readSaved());
-  const fallback = defaultPinCenter(city);
-  const [fallbackLat, fallbackLng] = fallback;
-  const start = useMemo<LatLng>(
-    () => saved ?? [fallbackLat, fallbackLng],
-    [saved, fallbackLat, fallbackLng],
-  );
-  const at: LatLng = value ? [value.lat, value.lng] : start;
+  const at: LatLng = value ? [value.lat, value.lng] : defaultPinCenter(city);
   const [locating, setLocating] = useState(false);
   // Stored as a code and translated at render so a language switch updates it.
   const [geoError, setGeoError] = useState<"unsupported" | "failed" | null>(null);
 
-  const commit = (lat: number, lng: number) => {
-    const pin = { lat, lng };
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(pin));
-    } catch {
-      // Storage full or blocked: the pin still applies to this order.
-    }
-    onChange(pin);
-  };
+  const commit = (lat: number, lng: number) => onChange?.({ lat, lng });
 
   const handlers = useMemo(
     () => ({
@@ -130,10 +100,13 @@ export default function PinPicker({
           />
           <MapChrome />
           <Recenter at={at} />
-          <Marker position={at} icon={PIN_ICON} draggable eventHandlers={handlers} />
+          {onChange && <PlaceOnClick onPlace={commit} />}
+          {value && (
+            <Marker position={at} icon={PIN_ICON} draggable={!!onChange} eventHandlers={onChange ? handlers : undefined} />
+          )}
         </MapContainer>
       </div>
-      <div className="mt-2 flex flex-wrap items-center gap-3">
+      {onChange && <div className="mt-2 flex flex-wrap items-center gap-3">
         <button
           type="button"
           onClick={locateMe}
@@ -155,7 +128,7 @@ export default function PinPicker({
               })
             : t("dragHint")}
         </span>
-      </div>
+      </div>}
       {geoError && <p className="mt-1 text-xs text-error">{t(geoError === "unsupported" ? "geoUnsupported" : "geoFailed")}</p>}
     </div>
   );
