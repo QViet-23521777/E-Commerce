@@ -296,3 +296,19 @@ test("a buyer can sign out other devices when changing the password", async () =
   await assert.rejects(refreshUserToken(tokens.refreshToken), { message: "INVALID_TOKEN" });
   assert.ok(await refreshUserToken(body.tokens.refreshToken));
 });
+
+test("GET /internal/shops gives active shops, id and name only", async () => {
+  const add = async (name: string, role: RoleName, isActive = true) => {
+    const { user } = await registerUser({ name, email: `${name.replace(/ /g, "")}@x.com`, password: "Passw0rd!x" });
+    await getDb().update(users).set({ roleId: (await getRoleId(role))!, isActive }).where(eq(users.id, user.id));
+    return user.id;
+  };
+  const id = await add("harbor market", "seller");
+  await add("closed shop", "seller", false);
+  await add("just a buyer", "user");
+
+  const res = await app.request("/internal/shops", { headers: S });
+  assert.deepEqual(((await res.json()) as any).data, [{ id, name: "harbor market" }]);
+  assert.equal((await app.request("/internal/shops")).status, 403);
+  assert.equal((await app.request("/internal/shops", { headers: { "x-internal-secret": "wrong" } })).status, 403);
+});

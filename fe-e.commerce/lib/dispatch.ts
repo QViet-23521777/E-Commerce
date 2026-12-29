@@ -147,10 +147,30 @@ export async function inParts(orderIds: string[], send: (part: string[]) => Prom
 }
 
 // Hub staff
+export type AgentNoteKind = "retried" | "asked_driver" | "needs_more" | "advice" | "auto_sent" | "grouped" | "late";
+/** What the dispatch assistant did or found for this hub; `detail` is its own words, Vietnamese only. */
+export type AgentNote = {
+  id: string;
+  kind: AgentNoteKind;
+  dispatchId: string | null;
+  data: { driverCode?: string; count?: number; needKind?: "shipper" | "truck"; minFree?: number; orderIds?: string[] };
+  detail: string | null;
+  createdAt: string;
+  /** How a load the assistant sent out by itself stands now; absent on an older server. */
+  outcome?: { status: "offering" | "waiting" | "accepted" | "cancelled"; driverCode: string | null } | null;
+};
+/** A hub asking this driver to start taking work. */
+export type AgentAsk = { id: string; hubCode: string; hubName: string; count: number | null; createdAt: string };
+export const fetchAgentNotes = () => call<AgentNote[]>(METHOD.get, "/api/hub/agent-notes");
+export const fetchAgentAsks = () => call<AgentAsk[]>(METHOD.get, "/api/shipper/agent-asks");
+
 export const fetchHubDrivers = () => call<{ drivers: DriverCard[]; incoming: Incoming[] }>(METHOD.get, "/api/hub/drivers");
 export const fetchDriverLog = (userId: string) => call<LogEntry[]>(METHOD.get, `/api/hub/drivers/${id(userId)}/log`);
 export const createDispatch = (orderIds: string[], driverId?: string) =>
   call<DispatchView>(METHOD.post, "/api/hub/dispatches", { orderIds, ...(driverId ? { driverId } : {}) });
+/** Asks one of the hub's drivers who is off to start taking work. */
+export const askDriver = (userId: string, dispatchId?: string) =>
+  call<{ code: string | null }>(METHOD.post, `/api/hub/drivers/${id(userId)}/ask`, dispatchId ? { dispatchId } : {});
 export const cancelDispatch = (dispatchId: string) => call<null>(METHOD.post, `/api/hub/dispatches/${id(dispatchId)}/cancel`);
 export const retryDispatch = (dispatchId: string) => call<DispatchView>(METHOD.post, `/api/hub/dispatches/${id(dispatchId)}/retry`);
 export const handOver = (dispatchId: string, orderIds: string[]) =>

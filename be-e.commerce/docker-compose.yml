@@ -55,6 +55,9 @@ services:
     ports:
       - "3003:3003"
     env_file: ./services/inventoryServices/.env.docker
+    environment:
+      # Shop names for the product search.
+      USER_SERVICE_URL: http://user-service:3001
     depends_on:
       postgres:
         condition: service_healthy

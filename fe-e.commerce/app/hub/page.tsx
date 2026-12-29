@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Loader2, Warehouse, AlertCircle, Search, CheckCircle2 } from "lucide-react";
+import AgentNotes from "@/components/dispatch/AgentNotes";
 import AssignDialog from "@/components/dispatch/AssignDialog";
 import DriverList from "@/components/dispatch/DriverList";
 import DriverLog from "@/components/dispatch/DriverLog";
@@ -16,7 +17,9 @@ import { useDispatchRefresh } from "@/components/dispatch/useDispatchRefresh";
 import { PortalEyebrow } from "@/components/StaffHeader";
 import { isLoggedIn } from "@/lib/auth";
 import {
+  askDriver,
   cancelDispatch,
+  createDispatch,
   errorNotice,
   fetchHubDrivers,
   handOver,
@@ -38,7 +41,7 @@ const FILTER_ORDER = ["created", "picked_up", "in_transit", "in_customs", "at_hu
 
 type Loaded = { hub: MyHub | null; drivers: DriverCard[]; incoming: Incoming[]; at: number };
 type Open =
-  | { kind: "assign"; parcels: HubShipment[]; driverId?: string }
+  | { kind: "assign"; parcels: HubShipment[]; driverId?: string; replaces?: string }
   | { kind: "log"; driver: DriverCard }
   | { kind: "transport"; parcels: HubShipment[]; leaving: boolean }
   | null;
@@ -226,13 +229,25 @@ export default function HubPage() {
       return { ok: { key: s.carrier ? "hub.tookBack" : "hub.cancelled" } };
     }, []);
   };
-  const retry = (s: HubShipment) => {
-    if (!sure(s, "hub.confirmResend")) return;
-    void run(async () => {
-      await retryDispatch(s.dispatch!.id);
+  const retryLoad = (dispatchId: string) =>
+    run(async () => {
+      await retryDispatch(dispatchId);
       return { ok: { key: "hub.resent" } };
     }, []);
+  const retry = (s: HubShipment) => {
+    if (sure(s, "hub.confirmResend")) void retryLoad(s.dispatch!.id);
   };
+  const ask = (d: DriverCard, dispatchId?: string) =>
+    run(async () => {
+      await askDriver(d.userId, dispatchId);
+      return { ok: { key: "hub.asked", values: { code: d.code } } };
+    }, []);
+  const invite = (d: DriverCard, parcels: HubShipment[], dispatchId: string) =>
+    run(async () => {
+      await cancelDispatch(dispatchId);
+      await createDispatch(parcels.map((s) => s.orderId), d.userId);
+      return { ok: { key: "hub.invited", values: { code: d.code } } };
+    }, []);
   const saveTransport = (parcels: HubShipment[], p: { company: string; ref: string }) =>
     run(async () => {
       for (const s of parcels) await noteTransport(s.orderId, p);
@@ -268,6 +283,25 @@ export default function HubPage() {
     return `${who} (${clock(left)})`;
   };
 
+  const parcelRow = (s: HubShipment, more: { hint?: string; extra?: ReactNode } = {}) => (
+    <HubParcelRow
+      key={s.orderId}
+      parcel={s}
+      selected={selected.has(s.orderId)}
+      busy={busy}
+      asking={asking(s)}
+      hubName={hub.hub.name}
+      {...more}
+      onToggle={() => toggle(s.orderId)}
+      onDispatch={() => setOpen({ kind: "assign", parcels: [s] })}
+      onHandOver={() => void handOverAll([s])}
+      onScan={(type) => scan([s], type)}
+      onNoteTransport={() => setOpen({ kind: "transport", parcels: [s], leaving: false })}
+      onCancel={() => cancel(s)}
+      onRetry={() => retry(s)}
+    />
+  );
+
   const chips = ["all", ...FILTER_ORDER.filter((k) => counts[k])];
   const free = data.drivers.filter((d) => d.state === "free").length;
 
@@ -294,6 +328,17 @@ export default function HubPage() {
         )}
 
         <div className="space-y-6">
+          <AgentNotes
+            parcels={items}
+            drivers={data.drivers}
+            busy={busy}
+            renderParcel={parcelRow}
+            onAsk={(d, dispatchId) => void ask(d, dispatchId)}
+            onRetry={(dispatchId) => void retryLoad(dispatchId)}
+            onInvite={(d, parcels, dispatchId) => void invite(d, parcels, dispatchId)}
+            onAssign={(parcels, replaces) => setOpen({ kind: "assign", parcels, replaces })}
+            onLog={(driver) => setOpen({ kind: "log", driver })}
+          />
           <DriverList
             drivers={data.drivers}
             canAssign={together && !busy}
@@ -343,23 +388,7 @@ export default function HubPage() {
                   {t("hub.selectAll")}
                 </label>
                 <ul className="divide-y divide-outline-variant">
-                  {visible.map((s) => (
-                    <HubParcelRow
-                      key={s.orderId}
-                      parcel={s}
-                      selected={selected.has(s.orderId)}
-                      busy={busy}
-                      asking={asking(s)}
-                      hubName={hub.hub.name}
-                      onToggle={() => toggle(s.orderId)}
-                      onDispatch={() => setOpen({ kind: "assign", parcels: [s] })}
-                      onHandOver={() => void handOverAll([s])}
-                      onScan={(type) => scan([s], type)}
-                      onNoteTransport={() => setOpen({ kind: "transport", parcels: [s], leaving: false })}
-                      onCancel={() => cancel(s)}
-                      onRetry={() => retry(s)}
-                    />
-                  ))}
+                  {visible.map((s) => parcelRow(s))}
                 </ul>
               </>
             )}
@@ -408,6 +437,8 @@ export default function HubPage() {
           lastMile={open.parcels[0].nextLeg?.mode === "last_mile"}
           drivers={data.drivers}
           initial={open.driverId}
+          replaces={open.replaces}
+          taken={!!open.replaces && !items.some((s) => s.dispatch?.id === open.replaces && s.dispatch?.status !== "accepted")}
           onClose={() => setOpen(null)}
           onSent={() => {
             setOpen(null);

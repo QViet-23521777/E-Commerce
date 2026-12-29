@@ -454,7 +454,7 @@ export const openapiSpec = {
     "/api/products/search": {
       get: {
         tags: ["Products"],
-        summary: "Search products (proxied)",
+        summary: "Search products by name, type, shop or description; accents, spaces and vi/en do not matter (proxied)",
         parameters: [
           {
             name: "q",

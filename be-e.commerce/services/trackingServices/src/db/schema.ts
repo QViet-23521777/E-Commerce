@@ -116,6 +116,8 @@ export const shipments = pgTable(
     currentLegSeq: integer("current_leg_seq").notNull().default(1),
     shipperId: text("shipper_id"),
     eta: timestamp("eta", { withTimezone: true }),
+    // Told to the buyer once and never moved, unlike eta; late means after it.
+    promisedAt: timestamp("promised_at", { withTimezone: true }),
     attempts: integer("attempts").notNull().default(0),
     simSpeed: integer("sim_speed"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -301,6 +303,32 @@ export const dispatchLog = pgTable(
   (t) => [
     index("dispatch_log_created_idx").on(t.createdAt),
     index("dispatch_log_driver_idx").on(t.driverId, t.createdAt),
+  ],
+);
+
+export const AGENT_NOTE_KINDS = ["retried", "asked_driver", "asked_on_duty", "needs_more", "advice", "auto_sent", "grouped", "late"] as const;
+
+// What the dispatch assistant did or found. No driver_id: for the hub's staff;
+// with one: for that driver alone (only "asked_on_duty" is ever sent to one).
+export const agentNotes = pgTable(
+  "agent_notes",
+  {
+    id: id(),
+    hubId: uuid("hub_id")
+      .notNull()
+      .references(() => hubs.id),
+    dispatchId: uuid("dispatch_id"),
+    driverId: text("driver_id"),
+    kind: text("kind").$type<(typeof AGENT_NOTE_KINDS)[number]>().notNull(),
+    data: jsonb("data").$type<Record<string, unknown>>().notNull().default({}),
+    // The assistant's own words, Vietnamese only; never shown to a driver.
+    detail: text("detail"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("agent_notes_hub_idx").on(t.hubId, t.createdAt),
+    index("agent_notes_driver_idx").on(t.driverId, t.createdAt),
+    check("agent_notes_kind_valid", inList("kind", AGENT_NOTE_KINDS)),
   ],
 );
 

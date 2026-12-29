@@ -1,10 +1,10 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
-import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { motion, AnimatePresence } from "motion/react";
-import { MessageCircle, X, Send, Search, ArrowLeft, LogIn } from "lucide-react";
+import { MessageCircle, X, Send, Search, ArrowLeft } from "lucide-react";
 import {
   type ChatConversation,
   type ChatMessage,
@@ -25,12 +25,18 @@ import { CallButton } from "@/components/call/CallButton";
 import { CallMessage } from "@/components/call/CallMessage";
 import { useCallControls } from "@/components/call/CallProvider";
 import { useSocketConnected, useSocketEvent } from "@/lib/socket";
+import { subscribeAuth } from "@/lib/auth";
 import { useFormat } from "@/lib/useFormat";
 import { useCallPreview } from "@/lib/useCallPreview";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
+// The shop inbox already is the message list, so the popup would only repeat it.
+const INBOX_PATH = "/shop/messages";
+
 export default function ChatWidget() {
+  const pathname = usePathname();
+  const onInbox = pathname === INBOX_PATH;
   const t = useTranslations("chat");
   const tRoot = useTranslations(); // chatTimeLabelFor returns a root key ("chat.yesterday")
   const { time, date } = useFormat();
@@ -65,8 +71,9 @@ export default function ChatWidget() {
   // Reflect login state AND drop another account's data the instant the session
   // changes. Logout navigates client-side (no full reload), so without this the
   // widget would keep showing the previous user's threads. We watch the active
-  // user id on an interval + on tab focus/storage events (covers same-tab logout
-  // and cross-tab sign-in) and wipe local chat state whenever it changes.
+  // user id on an interval + on tab focus/auth events (covers same-tab logout
+  // and cross-tab sign-in) and wipe local chat state whenever it changes. Each
+  // portal has its own session, so a route change re-checks it too.
   useEffect(() => {
     const sync = () => {
       const uid = currentUserId();
@@ -77,18 +84,21 @@ export default function ChatWidget() {
         setMessages([]);
         setActiveId(null);
         setDraft(null);
+        setOpen(false);
       }
     };
     sync();
+    // Hidden there, but an open widget would still mark pushed messages read.
+    if (onInbox) setOpen(false);
     const iv = setInterval(sync, 2000);
     window.addEventListener("focus", sync);
-    window.addEventListener("storage", sync);
+    const unsubscribe = subscribeAuth(sync);
     return () => {
       clearInterval(iv);
       window.removeEventListener("focus", sync);
-      window.removeEventListener("storage", sync);
+      unsubscribe();
     };
-  }, []);
+  }, [pathname, onInbox]);
 
   const refreshConversations = useCallback(async () => {
     if (!isChatAvailable()) return;
@@ -235,6 +245,8 @@ export default function ChatWidget() {
   );
   const showThread = Boolean(active || draft);
 
+  if (!loggedIn || onInbox) return null;
+
   return (
     <div className="fixed bottom-6 right-6 z-[100]">
       <AnimatePresence>
@@ -281,196 +293,177 @@ export default function ChatWidget() {
             </div>
 
             {/* Body */}
-            {!loggedIn ? (
-              <div className="flex-1 flex flex-col items-center justify-center text-center px-6 gap-3">
-                <div className="w-12 h-12 rounded-full bg-surface-container border-2 border-deep-navy flex items-center justify-center">
-                  <MessageCircle className="w-5 h-5 text-deep-navy" />
-                </div>
-                <p className="text-sm font-bold text-deep-navy">{t("signInTitle")}</p>
-                <p className="text-xs text-on-surface-variant leading-relaxed">
-                  {t("signInBody")}
-                </p>
-                <Link
-                  href="/login"
-                  className="mt-1 inline-flex items-center gap-1.5 h-9 px-4 bg-primary-container text-deep-navy text-xs font-bold uppercase tracking-wide rounded-lg active:scale-[0.97] transition-transform"
+            <AnimatePresence mode="wait">
+              {!showThread ? (
+                <motion.div
+                  key="list"
+                  initial={{ opacity: 0, x: -16 }}
+                  animate={{ opacity: 1, x: 0, transition: { duration: 0.22, ease: EASE } }}
+                  exit={{ opacity: 0, x: -16, transition: { duration: 0.15 } }}
+                  className="flex flex-col flex-1 min-h-0"
                 >
-                  <LogIn className="w-3.5 h-3.5" />
-                  {t("signIn")}
-                </Link>
-              </div>
-            ) : (
-              <AnimatePresence mode="wait">
-                {!showThread ? (
-                  <motion.div
-                    key="list"
-                    initial={{ opacity: 0, x: -16 }}
-                    animate={{ opacity: 1, x: 0, transition: { duration: 0.22, ease: EASE } }}
-                    exit={{ opacity: 0, x: -16, transition: { duration: 0.15 } }}
-                    className="flex flex-col flex-1 min-h-0"
-                  >
-                    {/* Search */}
-                    <div className="px-3 py-2.5 border-b border-outline-variant shrink-0">
-                      <div className="relative">
-                        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-on-surface-variant pointer-events-none" />
-                        <input
-                          type="text"
-                          placeholder={t("searchShops")}
-                          value={search}
-                          onChange={(e) => setSearch(e.target.value)}
-                          className="w-full border border-outline-variant rounded-lg pl-7 pr-3 py-1.5 text-xs bg-transparent text-on-surface placeholder:text-on-surface-variant outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    {/* Conversation list */}
-                    <div className="flex-1 overflow-y-auto">
-                      {filtered.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center h-full text-center px-6 gap-2">
-                          <MessageCircle className="w-7 h-7 text-outline-variant" />
-                          <p className="text-xs text-on-surface-variant leading-relaxed">
-                            {t.rich("emptyList", {
-                              chat: (chunks) => <span className="font-bold text-deep-navy">{chunks}</span>,
-                            })}
-                          </p>
-                        </div>
-                      ) : (
-                        filtered.map((conv) => (
-                          <button
-                            key={conv.id}
-                            onClick={() => openConversation(conv.id)}
-                            className="w-full text-left flex items-center gap-3 px-4 py-3 border-b border-outline-variant/50 hover:bg-surface-container transition-colors duration-150"
-                          >
-                            <div className="relative shrink-0">
-                              <div className="w-9 h-9 rounded-full bg-deep-navy flex items-center justify-center text-[10px] font-bold text-primary-container">
-                                {chatInitials(conv.otherName)}
-                              </div>
-                            </div>
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center justify-between">
-                                <p className="font-semibold text-xs text-on-surface truncate capitalize">{conv.otherName}</p>
-                                <span className="text-[10px] text-on-surface-variant shrink-0 ml-1">
-                                  {timeLabel(conv.lastMessageAt)}
-                                </span>
-                              </div>
-                              <p className="text-[11px] text-on-surface-variant truncate mt-0.5">
-                                {conv.lastSenderRole === "buyer" ? t("youPrefix") : ""}
-                                {conv.lastMessage ? previewText(conv.lastMessage) : t("startConversation")}
-                              </p>
-                            </div>
-                            {conv.unread > 0 && (
-                              <div className="min-w-4 h-4 px-1 bg-primary-container text-deep-navy rounded-full flex items-center justify-center text-[9px] font-bold shrink-0">
-                                {conv.unread}
-                              </div>
-                            )}
-                          </button>
-                        ))
-                      )}
-                    </div>
-                  </motion.div>
-                ) : (
-                  <motion.div
-                    key="chat"
-                    initial={{ opacity: 0, x: 16 }}
-                    animate={{ opacity: 1, x: 0, transition: { duration: 0.22, ease: EASE } }}
-                    exit={{ opacity: 0, x: 16, transition: { duration: 0.15 } }}
-                    className="flex flex-col flex-1 min-h-0"
-                  >
-                    {/* Messages */}
-                    <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3 bg-background/40">
-                      {draft?.productRef && (
-                        <div className="flex items-center gap-2.5 p-2 bg-surface-container border border-outline-variant rounded-xl">
-                          {draft.productRef.image && (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={draft.productRef.image}
-                              alt={draft.productRef.name}
-                              className="w-9 h-9 rounded-lg object-cover bg-white shrink-0"
-                            />
-                          )}
-                          <div className="min-w-0">
-                            <p className="text-[9px] font-bold uppercase tracking-widest text-on-surface-variant">{t("askingAbout")}</p>
-                            <p className="text-xs font-semibold text-deep-navy truncate">{draft.productRef.name}</p>
-                          </div>
-                        </div>
-                      )}
-                      {messages.length === 0 && !draft && (
-                        <p className="text-center text-[11px] text-on-surface-variant py-8">{t("noMessages")}</p>
-                      )}
-                      <AnimatePresence initial={false}>
-                        {messages.map((msg) => {
-                          if (msg.kind === "call") {
-                            return (
-                              <CallMessage
-                                key={msg.id}
-                                message={msg}
-                                perspective={perspective}
-                                onCallBack={() => activeId && call(activeId)}
-                              />
-                            );
-                          }
-                          const mine = msg.senderRole === perspective;
-                          return (
-                            <motion.div
-                              key={msg.id}
-                              initial={{ opacity: 0, y: 8, scale: 0.97 }}
-                              animate={{ opacity: 1, y: 0, scale: 1, transition: { duration: 0.2, ease: EASE } }}
-                              className={`flex ${mine ? "justify-end" : "justify-start"}`}
-                            >
-                              {!mine && (
-                                <div className="w-5 h-5 rounded-full bg-deep-navy flex items-center justify-center text-[8px] font-bold text-primary-container shrink-0 mr-1.5 mt-1">
-                                  {chatInitials(active?.otherName ?? "")}
-                                </div>
-                              )}
-                              <div className={`max-w-[75%] flex flex-col gap-1 ${mine ? "items-end" : "items-start"}`}>
-                                {msg.productRef && (
-                                  <div className="flex items-center gap-1.5 px-2 py-1 bg-surface-container border border-outline-variant rounded-lg max-w-full">
-                                    {msg.productRef.image && (
-                                      // eslint-disable-next-line @next/next/no-img-element
-                                      <img src={msg.productRef.image} alt="" className="w-5 h-5 rounded object-cover bg-white shrink-0" />
-                                    )}
-                                    <span className="text-[10px] font-semibold text-deep-navy truncate">{msg.productRef.name}</span>
-                                  </div>
-                                )}
-                                <div
-                                  className={`px-3 py-2 rounded-xl text-xs leading-relaxed ${
-                                    mine
-                                      ? "bg-deep-navy text-primary-container rounded-br-sm"
-                                      : "bg-surface-container border border-outline-variant text-on-surface rounded-bl-sm"
-                                  }`}
-                                >
-                                  {msg.text}
-                                </div>
-                                <span className="text-[9px] text-on-surface-variant px-1">{timeLabel(msg.createdAt)}</span>
-                              </div>
-                            </motion.div>
-                          );
-                        })}
-                      </AnimatePresence>
-                      <div ref={bottomRef} />
-                    </div>
-
-                    {/* Input */}
-                    <div className="px-3 py-2.5 border-t-2 border-deep-navy bg-white flex items-center gap-2 shrink-0">
+                  {/* Search */}
+                  <div className="px-3 py-2.5 border-b border-outline-variant shrink-0">
+                    <div className="relative">
+                      <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3 h-3 text-on-surface-variant pointer-events-none" />
                       <input
                         type="text"
-                        value={input}
-                        onChange={(e) => setInput(e.target.value)}
-                        onKeyDown={(e) => e.key === "Enter" && handleSend()}
-                        placeholder={t("typeMessage")}
-                        className="flex-1 border border-outline-variant rounded-lg px-3 py-2 text-xs bg-transparent text-on-surface placeholder:text-on-surface-variant outline-none focus:border-deep-navy transition-colors"
+                        placeholder={t("searchShops")}
+                        value={search}
+                        onChange={(e) => setSearch(e.target.value)}
+                        className="w-full border border-outline-variant rounded-lg pl-7 pr-3 py-1.5 text-xs bg-transparent text-on-surface placeholder:text-on-surface-variant outline-none"
                       />
-                      <button
-                        onClick={handleSend}
-                        disabled={!input.trim() || sending}
-                        className="w-8 h-8 bg-deep-navy text-primary-container rounded-lg flex items-center justify-center disabled:opacity-40 transition-opacity shrink-0 active:scale-[0.93]"
-                      >
-                        <Send className="w-3.5 h-3.5" />
-                      </button>
                     </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            )}
+                  </div>
+
+                  {/* Conversation list */}
+                  <div className="flex-1 overflow-y-auto">
+                    {filtered.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center h-full text-center px-6 gap-2">
+                        <MessageCircle className="w-7 h-7 text-outline-variant" />
+                        <p className="text-xs text-on-surface-variant leading-relaxed">
+                          {t.rich("emptyList", {
+                            chat: (chunks) => <span className="font-bold text-deep-navy">{chunks}</span>,
+                          })}
+                        </p>
+                      </div>
+                    ) : (
+                      filtered.map((conv) => (
+                        <button
+                          key={conv.id}
+                          onClick={() => openConversation(conv.id)}
+                          className="w-full text-left flex items-center gap-3 px-4 py-3 border-b border-outline-variant/50 hover:bg-surface-container transition-colors duration-150"
+                        >
+                          <div className="relative shrink-0">
+                            <div className="w-9 h-9 rounded-full bg-deep-navy flex items-center justify-center text-[10px] font-bold text-primary-container">
+                              {chatInitials(conv.otherName)}
+                            </div>
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between">
+                              <p className="font-semibold text-xs text-on-surface truncate capitalize">{conv.otherName}</p>
+                              <span className="text-[10px] text-on-surface-variant shrink-0 ml-1">
+                                {timeLabel(conv.lastMessageAt)}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-on-surface-variant truncate mt-0.5">
+                              {conv.lastSenderRole === "buyer" ? t("youPrefix") : ""}
+                              {conv.lastMessage ? previewText(conv.lastMessage) : t("startConversation")}
+                            </p>
+                          </div>
+                          {conv.unread > 0 && (
+                            <div className="min-w-4 h-4 px-1 bg-primary-container text-deep-navy rounded-full flex items-center justify-center text-[9px] font-bold shrink-0">
+                              {conv.unread}
+                            </div>
+                          )}
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="chat"
+                  initial={{ opacity: 0, x: 16 }}
+                  animate={{ opacity: 1, x: 0, transition: { duration: 0.22, ease: EASE } }}
+                  exit={{ opacity: 0, x: 16, transition: { duration: 0.15 } }}
+                  className="flex flex-col flex-1 min-h-0"
+                >
+                  {/* Messages */}
+                  <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3 bg-background/40">
+                    {draft?.productRef && (
+                      <div className="flex items-center gap-2.5 p-2 bg-surface-container border border-outline-variant rounded-xl">
+                        {draft.productRef.image && (
+                          // eslint-disable-next-line @next/next/no-img-element
+                          <img
+                            src={draft.productRef.image}
+                            alt={draft.productRef.name}
+                            className="w-9 h-9 rounded-lg object-cover bg-white shrink-0"
+                          />
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-[9px] font-bold uppercase tracking-widest text-on-surface-variant">{t("askingAbout")}</p>
+                          <p className="text-xs font-semibold text-deep-navy truncate">{draft.productRef.name}</p>
+                        </div>
+                      </div>
+                    )}
+                    {messages.length === 0 && !draft && (
+                      <p className="text-center text-[11px] text-on-surface-variant py-8">{t("noMessages")}</p>
+                    )}
+                    <AnimatePresence initial={false}>
+                      {messages.map((msg) => {
+                        if (msg.kind === "call") {
+                          return (
+                            <CallMessage
+                              key={msg.id}
+                              message={msg}
+                              perspective={perspective}
+                              onCallBack={() => activeId && call(activeId)}
+                            />
+                          );
+                        }
+                        const mine = msg.senderRole === perspective;
+                        return (
+                          <motion.div
+                            key={msg.id}
+                            initial={{ opacity: 0, y: 8, scale: 0.97 }}
+                            animate={{ opacity: 1, y: 0, scale: 1, transition: { duration: 0.2, ease: EASE } }}
+                            className={`flex ${mine ? "justify-end" : "justify-start"}`}
+                          >
+                            {!mine && (
+                              <div className="w-5 h-5 rounded-full bg-deep-navy flex items-center justify-center text-[8px] font-bold text-primary-container shrink-0 mr-1.5 mt-1">
+                                {chatInitials(active?.otherName ?? "")}
+                              </div>
+                            )}
+                            <div className={`max-w-[75%] flex flex-col gap-1 ${mine ? "items-end" : "items-start"}`}>
+                              {msg.productRef && (
+                                <div className="flex items-center gap-1.5 px-2 py-1 bg-surface-container border border-outline-variant rounded-lg max-w-full">
+                                  {msg.productRef.image && (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img src={msg.productRef.image} alt="" className="w-5 h-5 rounded object-cover bg-white shrink-0" />
+                                  )}
+                                  <span className="text-[10px] font-semibold text-deep-navy truncate">{msg.productRef.name}</span>
+                                </div>
+                              )}
+                              <div
+                                className={`px-3 py-2 rounded-xl text-xs leading-relaxed ${
+                                  mine
+                                    ? "bg-deep-navy text-primary-container rounded-br-sm"
+                                    : "bg-surface-container border border-outline-variant text-on-surface rounded-bl-sm"
+                                }`}
+                              >
+                                {msg.text}
+                              </div>
+                              <span className="text-[9px] text-on-surface-variant px-1">{timeLabel(msg.createdAt)}</span>
+                            </div>
+                          </motion.div>
+                        );
+                      })}
+                    </AnimatePresence>
+                    <div ref={bottomRef} />
+                  </div>
+
+                  {/* Input */}
+                  <div className="px-3 py-2.5 border-t-2 border-deep-navy bg-white flex items-center gap-2 shrink-0">
+                    <input
+                      type="text"
+                      value={input}
+                      onChange={(e) => setInput(e.target.value)}
+                      onKeyDown={(e) => e.key === "Enter" && handleSend()}
+                      placeholder={t("typeMessage")}
+                      className="flex-1 border border-outline-variant rounded-lg px-3 py-2 text-xs bg-transparent text-on-surface placeholder:text-on-surface-variant outline-none focus:border-deep-navy transition-colors"
+                    />
+                    <button
+                      onClick={handleSend}
+                      disabled={!input.trim() || sending}
+                      className="w-8 h-8 bg-deep-navy text-primary-container rounded-lg flex items-center justify-center disabled:opacity-40 transition-opacity shrink-0 active:scale-[0.93]"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </motion.div>
         )}
       </AnimatePresence>

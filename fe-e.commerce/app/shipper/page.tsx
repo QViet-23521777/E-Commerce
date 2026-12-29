@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { Loader2, Bike, AlertCircle, WifiOff, MapPin } from "lucide-react";
+import AgentAsk from "@/components/dispatch/AgentAsk";
 import DutyBar from "@/components/dispatch/DutyBar";
 import { LogList, useWhen } from "@/components/dispatch/DriverBits";
 import { OFFER_ANSWERED } from "@/components/dispatch/OfferPopup";
@@ -17,22 +18,30 @@ import { errorNotice, fetchMyLog, type LogEntry } from "@/lib/dispatch";
 import { gpsNoticeKey, nextNoticeKey } from "@/lib/gpsNotice";
 import { noticeText, tDesc, type Notice } from "@/lib/i18nKeys";
 import { isLoggedIn } from "@/lib/auth";
+import { legPoints, toLatLng, type GeoPoint } from "@/lib/geo";
+import { shortOrderId } from "@/lib/hubList";
+import { distanceText, routeOrigin, routeTarget, straightMeters, targetKey } from "@/lib/shipperRoute";
 import {
   completeJob,
   fetchShipperJobs,
+  fetchShipperRoute,
   sendLocation,
   type ShipperJob,
   type ShipperMe,
+  type ShipperRoute,
 } from "@/lib/tracking";
 import { ShipperMap } from "@/components/map";
 
 const SEND_EVERY_MS = 7_000;
 const GPS_LOST_MS = 30_000;
+/** How soon to ask again when no road came back. */
+const ROUTE_RETRY_MS = 30_000;
 
 type Dialog = { orderId: string; kind: "delivered" | "failed" } | null;
 
 export default function ShipperPage() {
   const t = useTranslations();
+  const locale = useLocale();
   const at = useWhen();
   const router = useRouter();
   const [loading, setLoading] = useState(true);
@@ -40,7 +49,13 @@ export default function ShipperPage() {
   const [error, setError] = useState<Notice | null>(null);
   const [notice, setNotice] = useState("");
   const [activeId, setActiveId] = useState<string | null>(null);
-  const [me, setMe] = useState<{ lat: number; lng: number } | null>(null);
+  const [me, setMe] = useState<GeoPoint | null>(null);
+  // Where the drawn road starts: follows `me` in steps, so not every GPS tick asks for a road.
+  const [origin, setOrigin] = useState<GeoPoint | null>(null);
+  const [locationOff, setLocationOff] = useState(false);
+  const [pickedId, setPickedId] = useState<string | null>(null);
+  const [road, setRoad] = useState<{ key: string; route: ShipperRoute | null } | null>(null);
+  const [routeTry, setRouteTry] = useState(0);
   const [gpsLost, setGpsLost] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [note, setNote] = useState("");
@@ -66,6 +81,12 @@ export default function ShipperPage() {
     window.addEventListener(OFFER_ANSWERED, reload);
     return () => window.removeEventListener(OFFER_ANSWERED, reload);
   }, [reload]);
+
+  const moveTo = useCallback((p: GeoPoint) => {
+    setMe(p);
+    setOrigin((prev) => routeOrigin(prev, p));
+    setLocationOff(false);
+  }, []);
 
   const acquireWake = useCallback(async () => {
     try {
@@ -112,6 +133,40 @@ export default function ShipperPage() {
       cancelled = true;
     };
   }, [router]);
+
+  // Where I am, from the moment the page opens; while delivering, start() watches instead.
+  const isShipper = data !== null;
+  useEffect(() => {
+    if (!isShipper || activeId || !("geolocation" in navigator)) return;
+    const id = navigator.geolocation.watchPosition(
+      (pos) => moveTo({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+      (err) => {
+        if (err.code === err.PERMISSION_DENIED) setLocationOff(true);
+      },
+      { enableHighAccuracy: true, maximumAge: 15_000, timeout: 20_000 },
+    );
+    return () => navigator.geolocation.clearWatch(id);
+  }, [isShipper, activeId, moveTo]);
+
+  const target = data ? routeTarget(data.jobs, pickedId, activeId, data.parcels, data.hub) : null;
+  const wayKey = targetKey(target);
+  const wayOrder = target?.kind === "stop" ? target.orderId : undefined;
+  useEffect(() => {
+    if (!origin || !wayKey) return;
+    let cancelled = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    fetchShipperRoute(origin, wayOrder)
+      .catch(() => null)
+      .then((route) => {
+        if (cancelled) return;
+        setRoad({ key: wayKey, route });
+        if (!route) retry = setTimeout(() => setRouteTry((n) => n + 1), ROUTE_RETRY_MS);
+      });
+    return () => {
+      cancelled = true;
+      clearTimeout(retry);
+    };
+  }, [origin, wayKey, wayOrder, routeTry]);
 
   // Stop everything when leaving the page.
   useEffect(() => stop, [stop]);
@@ -161,13 +216,14 @@ export default function ShipperPage() {
     lastFix.current = Date.now();
     activeRef.current = orderId;
     setActiveId(orderId);
+    setPickedId(orderId);
     void acquireWake();
     watchId.current = navigator.geolocation.watchPosition(
       (pos) => {
         const { latitude: lat, longitude: lng, accuracy } = pos.coords;
         lastFix.current = Date.now();
         setGpsLost(false);
-        setMe({ lat, lng });
+        moveTo({ lat, lng });
         if (Date.now() - lastSent.current < SEND_EVERY_MS) return;
         lastSent.current = Date.now();
         sendLocation(orderId, { lat, lng, accuracy })
@@ -196,6 +252,7 @@ export default function ShipperPage() {
       (err) => {
         if (err.code === err.PERMISSION_DENIED) {
           setError({ key: "shipper.noPermission" });
+          setLocationOff(true);
           stop();
         }
       },
@@ -234,6 +291,26 @@ export default function ShipperPage() {
     }
   }
 
+  const answered = road !== null && road.key === wayKey;
+  const route = answered ? road.route : null;
+  const roadLine = useMemo(
+    () =>
+      route && origin
+        ? legPoints({
+            seq: 1,
+            mode: "road",
+            status: "in_transit",
+            plannedMin: 0,
+            departedAt: null,
+            fromPoint: origin,
+            toPoint: origin,
+            shape: "path",
+            polyline: route.polyline,
+          })
+        : [],
+    [route, origin],
+  );
+
   if (loading) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
@@ -255,6 +332,26 @@ export default function ShipperPage() {
   }
 
   const jobs: ShipperJob[] = data.jobs;
+  const { lat: hubLat, lng: hubLng } = data.hub;
+  const hubAt = hubLat !== undefined && hubLng !== undefined ? { lat: hubLat, lng: hubLng } : null;
+  // A straight line only once the road is known to be missing, so it never flashes first.
+  const straight = answered && !route;
+  const line = route ? roadLine : straight && me && target ? [toLatLng(me), toLatLng(target.at)] : [];
+  const nameOf = (j: ShipperJob, i: number) => j.recipientName || t("shipper.stopN", { n: i + 1 });
+  /** How far a place is: by road for the one the map leads to, in a straight line for the others. */
+  const wayText = (to: GeoPoint | null, key: string): string | null => {
+    if (!me || !to) return null;
+    if (key === wayKey && !answered) return null;
+    if (key === wayKey && route) {
+      return t("shipper.wayRoad", {
+        distance: distanceText(route.distanceM, locale),
+        minutes: Math.max(1, Math.round(route.durationS / 60)),
+      });
+    }
+    return t("shipper.wayStraight", { distance: distanceText(straightMeters(me, to), locale) });
+  };
+  const dialogIndex = dialog ? jobs.findIndex((j) => j.orderId === dialog.orderId) : -1;
+  const dialogJob = dialogIndex >= 0 ? jobs[dialogIndex] : null;
 
   return (
     <div className="min-h-screen bg-background">
@@ -278,6 +375,7 @@ export default function ShipperPage() {
           </div>
         )}
 
+        <AgentAsk onDuty={data.profile.onDuty} onChange={reload} />
         <DutyBar profile={data.profile} onChange={reload} />
 
         <div className="grid lg:grid-cols-[380px_1fr] gap-6">
@@ -305,27 +403,40 @@ export default function ShipperPage() {
                 <ol className="space-y-3">
                   {jobs.map((j, i) => {
                     const active = activeId === j.orderId;
+                    const shown = wayKey === j.orderId;
+                    const way = wayText(j.dest, j.orderId);
                     return (
                       <li
                         key={j.orderId}
-                        className={`rounded-xl border-2 p-3 ${active ? "border-primary-container bg-primary-container/10" : "border-deep-navy/15"}`}
+                        className={`rounded-xl border-2 p-3 ${active ? "border-primary-container bg-primary-container/10" : shown ? "border-primary-container" : "border-deep-navy/15"}`}
                       >
-                        <div className="flex gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setPickedId(j.orderId)}
+                          aria-pressed={shown}
+                          title={t("shipper.showWay")}
+                          className="flex w-full gap-3 text-left"
+                        >
                           <span className="w-7 h-7 shrink-0 rounded-full bg-deep-navy text-white text-xs font-bold flex items-center justify-center">
                             {i + 1}
                           </span>
-                          <div className="min-w-0 flex-1">
-                            <p className="text-sm font-mono font-bold text-deep-navy break-all">
-                              {j.orderId}
-                            </p>
-                            <p className="text-xs text-on-surface-variant mt-0.5">
-                              {j.destAddress ?? t("shipper.noAddress")}
-                            </p>
-                            <p className="text-xs text-on-surface-variant mt-0.5">
+                          <span className="block min-w-0 flex-1">
+                            <span className="block text-sm font-bold text-deep-navy break-words">{nameOf(j, i)}</span>
+                            <span className="block text-sm text-on-surface mt-0.5 break-words">
+                              {j.destAddress || t("shipper.noAddress")}
+                            </span>
+                            {!j.dest && (
+                              <span className="block text-xs font-semibold text-error mt-1">{t("shipper.noPin")}</span>
+                            )}
+                            {way && <span className="block text-xs font-semibold text-on-surface mt-1">{way}</span>}
+                            <span className="block text-xs text-on-surface-variant mt-0.5">
                               {t("shipper.eta", { time: (j.eta && at(j.eta)) || t("shipper.etaUnknown") })}
-                            </p>
-                          </div>
-                        </div>
+                            </span>
+                            <span className="block text-xs text-on-surface-variant mt-0.5">
+                              {t("shipper.orderCode", { code: shortOrderId(j.orderId) })}
+                            </span>
+                          </span>
+                        </button>
                         <div className="flex flex-wrap gap-1.5 mt-3">
                           {active ? (
                             <button
@@ -363,8 +474,29 @@ export default function ShipperPage() {
             </div>
           </div>
 
-          <div className="h-[420px] lg:h-[calc(100vh-200px)] min-h-[360px] border-2 border-deep-navy rounded-xl overflow-hidden">
-            <ShipperMap jobs={jobs} me={me} activeId={activeId} />
+          <div>
+            {locationOff && !me && (
+              <p className="mb-3 flex items-center gap-2 text-sm text-on-surface">
+                <MapPin className="w-4 h-4 shrink-0" /> {t("shipper.locationOff")}
+              </p>
+            )}
+            {target?.kind === "hub" && me && (
+              <p className="mb-3 text-sm text-on-surface">
+                <span className="font-semibold">{t("shipper.wayToHub", { hub: data.hub.name })}</span>
+                <span className="block">{wayText(target.at, wayKey)}</span>
+              </p>
+            )}
+            <div className="h-[420px] lg:h-[calc(100vh-200px)] min-h-[360px] border-2 border-deep-navy rounded-xl overflow-hidden">
+              <ShipperMap
+                jobs={jobs}
+                hub={hubAt && { name: data.hub.name, at: hubAt }}
+                me={me}
+                target={target?.at ?? null}
+                targetId={wayKey}
+                line={line}
+                straight={straight}
+              />
+            </div>
           </div>
         </div>
 
@@ -391,8 +523,13 @@ export default function ShipperPage() {
             <h3 id="complete-title" className="font-semibold text-on-surface mb-1">
               {dialog.kind === "delivered" ? t("shipper.complete") : t("shipper.failed")}
             </h3>
-            <p className="text-xs font-mono text-on-surface-variant mb-3 break-all">
-              {dialog.orderId}
+            <p className="text-sm text-on-surface-variant mb-3 break-words">
+              {dialogJob && (
+                <span className="block text-on-surface">
+                  {[nameOf(dialogJob, dialogIndex), dialogJob.destAddress].filter(Boolean).join(" · ")}
+                </span>
+              )}
+              {t("shipper.orderCode", { code: shortOrderId(dialog.orderId) })}
             </p>
             <textarea
               value={note}

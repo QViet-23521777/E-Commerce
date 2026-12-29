@@ -15,7 +15,7 @@ const persistEveryMs = () => {
   return (Number.isFinite(v) && v >= 0 ? v : DEFAULT_PERSIST_EVERY_SEC) * 1000;
 };
 
-const inRange = (v: unknown, max: number): v is number =>
+export const inRange = (v: unknown, max: number): v is number =>
   typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= max;
 
 /** Great-circle distance in km. */

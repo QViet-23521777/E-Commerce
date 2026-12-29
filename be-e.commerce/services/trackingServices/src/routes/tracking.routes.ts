@@ -11,14 +11,19 @@ import {
   removeHubStaff,
   scan,
 } from "../services/shipments";
-import { assignShipper, completeDelivery, listShipperJobs, listStaff, removeShipper } from "../services/shippers";
+import { assignShipper, completeDelivery, listShipperJobs, listStaff, removeShipper, routeForShipper } from "../services/shippers";
 import { accountRole } from "../lookup/role";
-import { acceptLocation } from "../gps/location";
+import { acceptLocation, inRange } from "../gps/location";
 import { startSimulation } from "../sim/runner";
 import { MAX_CAPACITY } from "../dispatch/config";
 import { driverCard, driverParcels } from "../dispatch/views";
 import dispatchRoutes from "./dispatch.routes";
-import { fail, handleError, requireAdmin, requireUser, userId } from "./http";
+import { fail, handleError, requireAdmin, requireUser, userId, answer, bodyOf } from "./http";
+import { addNote, agentAuth, agentRetry, type NoteInput } from "../dispatch/agent";
+import { agentGroup, agentQueue, agentSend } from "../dispatch/auto";
+import { lateToTell, tellLate } from "../dispatch/late";
+
+const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 /** Only an account made for the job may get it; throws before anything is written. */
 const requireAccountRole = async (id: string, expected: "hub_staff" | "shipper") => {
@@ -93,6 +98,19 @@ trackingRoutes.get("/shipper/me", async (c) => {
     return handleError(c, e);
   }
 });
+
+// POST so the shipper's position stays out of URLs and access logs.
+trackingRoutes.post(
+  "/shipper/route",
+  answer(async (c) => {
+    const { lat, lng, orderId } = await bodyOf(c);
+    if (!inRange(lat, 90) || !inRange(lng, 180)) throw new ScanError(400, "Toạ độ không hợp lệ");
+    if (orderId !== undefined && (typeof orderId !== "string" || !UUID_RE.test(orderId))) {
+      throw new ScanError(400, "Dữ liệu gửi lên không hợp lệ");
+    }
+    return routeForShipper(userId(c), { lat, lng }, orderId);
+  }),
+);
 
 trackingRoutes.post("/shipper/orders/:orderId/location", async (c) => {
   try {
@@ -210,5 +228,27 @@ internalRoutes.post("/shipments/:orderId/cancel", internalAuth, async (c) => {
     return handleError(c, e);
   }
 });
+
+// The dispatch assistant, with a secret of its own; also not routed by the gateway.
+internalRoutes.post(
+  "/agent/dispatches/:id/retry",
+  agentAuth,
+  answer(async (c) => {
+    const id = c.req.param("id")!;
+    if (!UUID_RE.test(id)) throw new ScanError(404, "Không tìm thấy lượt giao việc");
+    const body: unknown = await c.req.json().catch(() => ({}));
+    return agentRetry(id, (body as { detail?: unknown } | null)?.detail);
+  }),
+);
+internalRoutes.get("/agent/queue", agentAuth, answer(() => agentQueue()));
+internalRoutes.get("/agent/late", agentAuth, answer(() => lateToTell()));
+internalRoutes.post("/agent/late", agentAuth, answer(async (c) => tellLate(await bodyOf(c)), 201));
+internalRoutes.post("/agent/dispatches", agentAuth, answer(async (c) => agentSend(await bodyOf(c)), 201));
+internalRoutes.post("/agent/dispatches/group", agentAuth, answer(async (c) => agentGroup(await bodyOf(c))));
+internalRoutes.post(
+  "/agent/notes",
+  agentAuth,
+  answer(async (c) => addNote((await bodyOf(c)) as unknown as NoteInput), 201),
+);
 
 export default trackingRoutes;

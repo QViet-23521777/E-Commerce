@@ -55,6 +55,9 @@ export interface TrackingView {
   orderId: string;
   status: ShipmentStatus;
   eta: string | null;
+  /** The day promised at the start, and days past it; absent from an older backend. */
+  promisedAt?: string | null;
+  daysLate?: number;
   currentLegSeq: number;
   /** Simulation speed multiplier (1 = real time). */
   speed: number;
@@ -83,6 +86,8 @@ export interface HubShipment {
   /** The shipper carrying it, once out for delivery. */
   shipperId?: string | null;
   createdAt?: string;
+  /** Days past the day promised to the buyer; absent from an older backend. */
+  daysLate?: number;
   /** The leg under way, or the one it waits for at the hub. */
   nextLeg: { from: string; to: string; mode: TrackingLeg["mode"] } | null;
   carrier: { userId: string; code: string | null; plate: string | null } | null;
@@ -106,13 +111,23 @@ export interface MyHub {
 export interface ShipperJob {
   orderId: string;
   status: ShipmentStatus;
+  /** Null for parcels created before names were recorded; absent from an older backend. */
+  recipientName?: string | null;
   destAddress: string | null;
   dest: TrackingPoint | null;
   eta: string | null;
 }
 
+/** The road from the shipper to a stop or their hub. */
+export interface ShipperRoute {
+  polyline: string;
+  distanceM: number;
+  durationS: number;
+}
+
 export interface ShipperMe {
-  hub: { code: string; name: string };
+  /** The position is absent from an older backend. */
+  hub: { code: string; name: string; lat?: number; lng?: number };
   /** Parcels out for delivery to buyers, for the map and GPS. */
   jobs: ShipperJob[];
   profile: DriverCard;
@@ -187,6 +202,15 @@ export async function fetchShipperJobs(): Promise<ShipperMe | null> {
     if ((e as { status?: number })?.status === 403) return null;
     throw e;
   }
+}
+
+/** The road from here to one of my stops, or to my hub without an order; null when there is none. */
+export async function fetchShipperRoute(from: TrackingPoint, orderId?: string): Promise<ShipperRoute | null> {
+  const res = await apiRequest<DataResponse<ShipperRoute | null>>("/api/shipper/route", {
+    method: "POST", // i18n-ignore HTTP method
+    body: { lat: from.lat, lng: from.lng, ...(orderId ? { orderId } : {}) },
+  });
+  return res.data ?? null;
 }
 
 /** Throws `{ status }` on refusal; 422 means the point was out of range or too fast. */

@@ -32,7 +32,7 @@ export type LogType =
 export type DispatchEventMessage = {
   eventId: string;
   type: "dispatch.event";
-  kind: LogType;
+  kind: LogType | "agent_note";
   dispatchId: string | null;
   recipients: string[];
   occurredAt: string;
@@ -66,17 +66,28 @@ export const addLog = async (
     type: e.type,
     data: e.data ?? {},
   });
+  await pushChange(tx, e.type, e.dispatchId ?? null, people, e.dispatchId ?? e.driverId ?? e.hubId);
+};
+
+/** Queues only the push, in the caller's transaction: these people's pages reload. */
+export const pushChange = async (
+  tx: Tx,
+  kind: DispatchEventMessage["kind"],
+  dispatchId: string | null,
+  people: (string | null | undefined)[],
+  key: string,
+): Promise<void> => {
   const message: DispatchEventMessage = {
     eventId: randomUUID(),
     type: "dispatch.event",
-    kind: e.type,
-    dispatchId: e.dispatchId ?? null,
+    kind,
+    dispatchId,
     recipients: [...new Set(people.filter((p): p is string => !!p))],
     occurredAt: new Date().toISOString(),
   };
-  await tx.insert(outbox).values({
-    topic: "tracking-events",
-    key: e.dispatchId ?? e.driverId ?? e.hubId,
-    payload: message,
-  });
+  await tx.insert(outbox).values({ topic: "tracking-events", key, payload: message });
 };
+
+/** The staff of these hubs. */
+export const staffOf = async (tx: Tx, hubIds: string[]): Promise<string[]> =>
+  (await tx.select({ userId: hubStaff.userId }).from(hubStaff).where(inArray(hubStaff.hubId, hubIds))).map((s) => s.userId);

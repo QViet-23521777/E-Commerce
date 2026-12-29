@@ -46,6 +46,12 @@ export const dispatchPaths = {
   },
   "/api/hub/drivers": { get: op("Hub", "My drivers with their state, and loads on the way here") },
   "/api/hub/drivers/{userId}/log": { get: op("Hub", "What happened between my hub and this driver", { ids: ["userId"] }) },
+  "/api/hub/drivers/{userId}/ask": {
+    post: op("Hub", "Ask one of my drivers who is off to start taking work", {
+      ids: ["userId"],
+      body: { dispatchId: text("The load they are needed for") },
+    }),
+  },
   "/api/hub/dispatches": {
     post: op("Hub", "Ask for someone to carry parcels that share the same next stop", {
       body: { orderIds, driverId: text("Asked first; left out, the nearest free driver is") },
@@ -70,6 +76,12 @@ export const dispatchPaths = {
     }),
   },
   "/api/shipper/location": { post: op("Shipper", "My position while on duty", { body: point, required: ["lat", "lng"] }) },
+  "/api/shipper/route": {
+    post: op("Shipper", "Road from my position to a parcel I am delivering, or to my hub without orderId; null when unavailable", {
+      body: { ...point, orderId: { type: "string" } },
+      required: ["lat", "lng"],
+    }),
+  },
   "/api/shipper/offer": { get: op("Shipper", "The offer waiting for my answer, or null") },
   "/api/shipper/offers/{id}/accept": { post: op("Shipper", "Accept an offer", id) },
   "/api/shipper/offers/{id}/decline": { post: op("Shipper", "Decline an offer", id) },

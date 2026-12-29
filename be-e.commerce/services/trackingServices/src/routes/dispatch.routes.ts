@@ -3,6 +3,7 @@ import { handOver, markArrived, markPickedUp, noteTransport, reportParcels, scan
 import { saveDriverLocation, setDuty, updateProfile } from "../dispatch/drivers";
 import { acceptOffer, cancelDispatch, createDispatch, declineOffer, retryDispatch } from "../dispatch/engine";
 import { adminDrivers, adminLegs, adminLog, currentOffer, driverCard, driverLog, hubDriverLog, hubDrivers } from "../dispatch/views";
+import { askDriver, driverAsks, hubNotes } from "../dispatch/agent";
 import { createRequest, decideRequest, isRequestStatus, listRequests, withdrawRequest } from "../dispatch/requests";
 import { ScanError, isScanType } from "../services/shipments";
 import { answer, bodyOf, requireAdmin, userId } from "./http";
@@ -50,8 +51,10 @@ const textOrNothing = (v: unknown): string | undefined => {
 };
 
 // Hub staff
+routes.get("/hub/agent-notes", answer((c) => hubNotes(userId(c))));
 routes.get("/hub/drivers", answer((c) => hubDrivers(userId(c))));
 routes.get("/hub/drivers/:userId/log", answer((c) => hubDriverLog(userId(c), c.req.param("userId")!)));
+routes.post("/hub/drivers/:userId/ask", answer(async (c) => askDriver(userId(c), c.req.param("userId")!, await bodyOf(c)), 201));
 routes.post(
   "/hub/dispatches",
   answer(async (c) => {
@@ -117,6 +120,7 @@ routes.post(
     await saveDriverLocation(userId(c), body as { lat: number; lng: number; accuracy?: number });
   }),
 );
+routes.get("/shipper/agent-asks", answer((c) => driverAsks(userId(c))));
 routes.get("/shipper/offer", answer((c) => currentOffer(userId(c))));
 routes.post("/shipper/offers/:id/accept", answer((c) => acceptOffer(idOf(c, 409, GONE), userId(c))));
 routes.post("/shipper/offers/:id/decline", answer((c) => declineOffer(idOf(c, 409, GONE), userId(c))));

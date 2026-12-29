@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, useMemo, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useState, useMemo, useSyncExternalStore, type FormEvent } from "react";
 import { getUser, getAccessToken, clearTokens, subscribeAuth } from "@/lib/auth";
 import { apiRequest } from "@/lib/api";
 import { useCart, cartCount, clearLocalCart } from "@/lib/cart";
@@ -39,9 +39,10 @@ export default function Navbar() {
 
   // Full page load on purpose: /search reads ?q= only when it mounts, so a
   // router.push from /search itself would not run the new query.
-  function handleSearchKey(e: KeyboardEvent<HTMLInputElement>) {
-    if (e.key !== "Enter") return;
-    window.location.href = `/search?q=${encodeURIComponent(e.currentTarget.value.trim())}`;
+  function handleSearch(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const q = String(new FormData(e.currentTarget).get("q") ?? "").trim().replace(/\s+/g, " ");
+    window.location.href = `/search?q=${encodeURIComponent(q)}`;
   }
 
   return (
@@ -85,15 +86,20 @@ export default function Navbar() {
         {/* Actions */}
         <div className="flex items-center gap-2 sm:gap-4">
           <LanguageSwitcher />
-          <div className="hidden md:flex items-center h-10 px-4 border border-deep-navy rounded-xl bg-white gap-2">
-            <Search className="w-4 h-4 text-outline shrink-0" />
+          <form role="search" onSubmit={handleSearch} className="hidden md:flex items-center h-10 px-4 border border-deep-navy rounded-xl bg-white gap-2">
+            <button type="submit" aria-label={t("search")} title={t("search")} className="shrink-0 text-outline hover:text-deep-navy transition-colors">
+              <Search className="w-4 h-4" />
+            </button>
             <input
               type="text"
+              name="q"
+              maxLength={100}
+              autoComplete="off"
+              aria-label={t("searchPlaceholder")}
               placeholder={t("searchPlaceholder")}
-              className="bg-transparent border-none focus:shadow-none text-sm w-36 placeholder:text-outline"
-              onKeyDown={handleSearchKey}
+              className="bg-transparent border-none focus:shadow-none text-sm w-36 xl:w-60 placeholder:text-outline"
             />
-          </div>
+          </form>
 
           {user ? (
             <div className="relative group">
@@ -186,15 +192,20 @@ export default function Navbar() {
               {t("signOut")}
             </button>
           )}
-          <div className="flex items-center h-10 px-4 border border-deep-navy rounded-xl bg-white gap-2 mt-4">
-            <Search className="w-4 h-4 text-outline shrink-0" />
+          <form role="search" onSubmit={handleSearch} className="flex items-center h-10 px-4 border border-deep-navy rounded-xl bg-white gap-2 mt-4">
+            <button type="submit" aria-label={t("search")} title={t("search")} className="shrink-0 text-outline hover:text-deep-navy transition-colors">
+              <Search className="w-4 h-4" />
+            </button>
             <input
               type="text"
+              name="q"
+              maxLength={100}
+              autoComplete="off"
+              aria-label={t("searchPlaceholder")}
               placeholder={t("searchPlaceholder")}
               className="bg-transparent border-none focus:shadow-none text-sm w-full placeholder:text-outline"
-              onKeyDown={handleSearchKey}
             />
-          </div>
+          </form>
         </div>
       )}
     </header>
