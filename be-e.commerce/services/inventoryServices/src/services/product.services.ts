@@ -1,10 +1,13 @@
 import cloudinary from "../config/cloudinary";
 import { and, asc, desc, eq, getTableColumns, gt, gte, ilike, inArray, lt, lte, or, sql } from "drizzle-orm";
+import type { SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { Conn, getDb } from "../db/client";
 import { escapeLike, guardDb, isUuid } from "../db/pgErrors";
 import { PRODUCT_STATUSES, ProductStatus, inventories, productReviews, products } from "../db/schema";
 import { ProductView, Reply, TRACK_SQL, loadReviews, ownedFilter, toProductView, toPublicReview, toReply, toReviewView, withReviews } from "./product.view";
+import { type SearchUnit, parseQuery, shopHasAll, shopHasWord } from "./search.query";
+import { type Shop, listShops } from "./shop.directory";
 
 /** Lower-case, accent-stripped text used for the `normalize` column and search. */
 export const normalizeQuery = (s: unknown) =>
@@ -378,6 +381,64 @@ const priceBound = (v: unknown, side: "min" | "max") => {
   return Math.min(Number.MAX_SAFE_INTEGER, Math.max(-Number.MAX_SAFE_INTEGER, whole));
 };
 
+// Same folding as foldText (search.query.ts), done by Postgres, with a space on each side.
+const folded = (text: SQL) =>
+  sql`' ' || btrim(regexp_replace(replace(regexp_replace(normalize(lower(${text}), NFD), '[\\u0300-\\u036f]', '', 'g'), 'đ', 'd'), '[^[:alnum:]]+', ' ', 'g')) || ' '`;
+
+// Everything typed reaches Postgres as a bound value, never as SQL text.
+const list = (values: string[]) => sql`${sql.param(values)}::text[]`;
+
+/**
+ * Products matching the keyword, best first by `score`: name, then type, then
+ * shop, then description. Every word must match somewhere. null = no match possible.
+ */
+const keywordMatches = (q: string, shops: Shop[]) => {
+  const query = parseQuery(q);
+  if (!query) return null;
+
+  const soldBy = (has: (name: string) => boolean) => {
+    const ids = shops.filter((s) => has(s.folded)).map((s) => s.id);
+    return ids.length ? sql`f.sellers && ${list(ids)}` : sql`false`;
+  };
+  const unitScore = (u: SearchUnit): SQL => {
+    const own = sql`case
+      when f.name like any(${list(u.words)}) then 10
+      when ${u.inside ? sql`replace(f.name, ' ', '') like ${u.inside}` : sql`false`} then 8
+      when f.type like any(${list(u.words)}) then 6
+      when ${soldBy((n) => shopHasWord(n, u.text))} then 4
+      when f.description like any(${list(u.description)}) then 1
+      else 0 end`;
+    return u.split ? sql`greatest(${own}, least(${sql.join(u.split.map(unitScore), sql`, `)}))` : own;
+  };
+
+  const whole = query.text.length >= 4 ? sql`replace(f.name, ' ', '') like ${`%${query.text}%`}` : sql`false`;
+  const shop = soldBy((n) => shopHasAll(n, query.text));
+  // "offset 0" makes Postgres fold each text once instead of once per comparison.
+  return sql`(
+    select m.id as match_id, m.total + m.bonus as score from (
+      select f.id, u.total, u.worst,
+        (case when f.name = any(${list(query.exact)}) then 100 else 0 end)
+        + (case when ${whole} then 30 else 0 end)
+        + (case when ${shop} then 20 else 0 end) as bonus
+      from (
+        select p.id,
+          ${folded(sql`p.name`)} as name,
+          ${folded(sql`coalesce(p.type, '')`)} as type,
+          ${folded(sql`left(p.description, 2000)`)} as description,
+          array(select i.seller_id from ${inventories} i where i.product_id = p.id) as sellers
+        from ${products} p
+        where p.status = 'approved'
+        offset 0
+      ) f
+      cross join lateral (
+        select sum(s.v) as total, min(s.v) as worst
+        from (values ${sql.join(query.units.map((u) => sql`(${unitScore(u)})`), sql`, `)}) s(v)
+      ) u
+    ) m
+    where m.worst > 0 or m.bonus > 0
+  )`;
+};
+
 export const searchProductsAdvanced = guardDb(async (opts: SearchOptions) => {
   const page = Math.min(Math.max(1, Math.trunc(Number(opts.page)) || 1), 1_000_000);
   const limit = Math.min(Math.max(1, Math.trunc(Number(opts.limit)) || 12), 48);
@@ -393,13 +454,16 @@ export const searchProductsAdvanced = guardDb(async (opts: SearchOptions) => {
     opts.inStock
       ? sql`(select coalesce(sum(i.quantity), 0) from ${inventories} i where i.product_id = ${products.id}) > 0`
       : undefined,
-    typeof opts.q === "string" && opts.q.trim() ? nameContains(opts.q) : undefined,
     opts.type ? textEq(products.type, opts.type) : undefined,
     minPrice !== undefined ? gte(products.price, minPrice) : undefined,
     maxPrice !== undefined ? lte(products.price, maxPrice) : undefined,
     minRating !== undefined ? gte(products.rating, minRating) : undefined,
     opts.onSale ? gt(products.sale, 0) : undefined,
   );
+
+  const keyword = typeof opts.q === "string" && opts.q.trim() ? opts.q : undefined;
+  const matches = keyword === undefined ? undefined : keywordMatches(keyword, await listShops());
+  if (matches === null) return { items: [], total: 0, page, limit, totalPages: 1 };
 
   const sortBy =
     opts.sort === "price_asc"
@@ -412,18 +476,24 @@ export const searchProductsAdvanced = guardDb(async (opts: SearchOptions) => {
             ? desc(products.rating)
             : opts.sort === "popular"
               ? desc(products.numPurchases)
-              : desc(TRACK_SQL); // relevance (default)
+              : matches // relevance (default)
+                ? sql`k.score desc, ${products.numPurchases} desc, ${products.rating} desc`
+                : desc(TRACK_SQL);
 
   // was one $facet { items, total } — now two queries in parallel.
+  const page$ = getDb().select({ ...getTableColumns(products), track: TRACK_SQL }).from(products).$dynamic();
+  const count$ = getDb().select({ total: sql<number>`count(*)::int` }).from(products).$dynamic();
+  if (matches) {
+    page$.innerJoin(sql`${matches} k`, sql`k.match_id = ${products.id}`);
+    count$.innerJoin(sql`${matches} k`, sql`k.match_id = ${products.id}`);
+  }
   const [rows, [{ total }]] = await Promise.all([
-    getDb()
-      .select({ ...getTableColumns(products), track: TRACK_SQL })
-      .from(products)
+    page$
       .where(where)
       .orderBy(sortBy, asc(products.id))
       .offset(skip)
       .limit(limit),
-    getDb().select({ total: sql<number>`count(*)::int` }).from(products).where(where),
+    count$.where(where),
   ]);
   const items = await withReviews(rows);
 

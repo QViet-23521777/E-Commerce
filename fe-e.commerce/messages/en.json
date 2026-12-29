@@ -53,7 +53,8 @@
   "nav": {
     "homeLabel": "ShopIn - Home",
     "live": "Livestream",
-    "searchPlaceholder": "Search products...",
+    "search": "Search",
+    "searchPlaceholder": "Search products, types, shops...",
     "profile": "My account",
     "signIn": "Sign in",
     "signOut": "Sign out",
@@ -326,7 +327,7 @@
     "highlights": "Highlights",
     "inStockOnly": "In stock only",
     "onSale": "On sale",
-    "placeholder": "Search products...",
+    "placeholder": "Search products, types, shops...",
     "submit": "↵ Search",
     "summary": "Showing <b>{shown} of {total, plural, one {# result} other {# results}}</b>",
     "summaryFor": "Showing <b>{shown} of {total, plural, one {# result} other {# results}}</b> for <b>‘{query}’</b>",

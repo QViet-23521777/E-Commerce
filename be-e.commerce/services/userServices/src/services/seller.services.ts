@@ -1,8 +1,8 @@
 import crypto from "crypto";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { guardDb, isForeignKeyViolation } from "../db/pgErrors";
-import { SavedAddress, userProfiles, users } from "../db/schema";
+import { SavedAddress, roles, userProfiles, users } from "../db/schema";
 import { JwtService } from "../utils/jwtService";
 import { getRoleId, getRoleName } from "./role.services";
 import { checkOtp, ensureProfile, findUserById, listWishlist, otpLimits, toAddress } from "./userServices";
@@ -173,3 +173,12 @@ export const getSellerPublicProfile = guardDb(async (userId: string) => {
     avatar: profile?.avatar ?? "",
   };
 });
+
+/** Active shops, id and public name only (the storefront search matches on it). */
+export const listShopNames = guardDb(() =>
+  getDb()
+    .select({ id: users.id, name: users.name })
+    .from(users)
+    .innerJoin(roles, eq(users.roleId, roles.id))
+    .where(and(eq(roles.name, "seller"), eq(users.isActive, true))),
+);

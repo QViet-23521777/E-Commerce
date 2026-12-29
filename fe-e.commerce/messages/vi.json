@@ -53,7 +53,8 @@
   "nav": {
     "homeLabel": "ShopIn - Trang chủ",
     "live": "Livestream",
-    "searchPlaceholder": "Tìm sản phẩm...",
+    "search": "Tìm kiếm",
+    "searchPlaceholder": "Tìm sản phẩm, loại hàng, shop...",
     "profile": "Tài khoản của tôi",
     "signIn": "Đăng nhập",
     "signOut": "Đăng xuất",
@@ -326,7 +327,7 @@
     "highlights": "Nổi bật",
     "inStockOnly": "Chỉ hàng còn",
     "onSale": "Đang giảm giá",
-    "placeholder": "Tìm sản phẩm...",
+    "placeholder": "Tìm sản phẩm, loại hàng, shop...",
     "submit": "↵ Tìm",
     "summary": "Hiển thị <b>{shown} / {total} kết quả</b>",
     "summaryFor": "Hiển thị <b>{shown} / {total} kết quả</b> cho <b>‘{query}’</b>",

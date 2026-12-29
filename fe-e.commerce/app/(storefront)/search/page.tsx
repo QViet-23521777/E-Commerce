@@ -141,7 +141,7 @@ function SearchInner() {
 
   const submitSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    const next = inputValue.trim();
+    const next = inputValue.trim().replace(/\s+/g, " ");
     setQuery(next);
     const url = new URL(window.location.href);
     if (next) url.searchParams.set("q", next);
@@ -252,6 +252,7 @@ function SearchInner() {
               <input
                 type="text"
                 value={inputValue}
+                maxLength={100}
                 onChange={(e) => setInputValue(e.target.value)}
                 placeholder={t("placeholder")}
                 className="flex-1 text-base text-deep-navy bg-transparent border-none outline-none placeholder:text-outline"
