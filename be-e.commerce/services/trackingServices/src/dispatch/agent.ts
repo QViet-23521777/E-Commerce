@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "crypto";
-import { and, desc, eq, gt, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, gt, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import type { Context, Next } from "hono";
 import { getDb } from "../db/client";
 import { AGENT_NOTE_KINDS, agentNotes, dispatches, hubStaff, hubs, shippers } from "../db/schema";
@@ -37,7 +37,7 @@ export const agentAuth = async (c: Context, next: Next) => {
   await next();
 };
 
-const bad = () => new ScanError(400, "Dữ liệu gửi lên không hợp lệ");
+export const bad = () => new ScanError(400, "Dữ liệu gửi lên không hợp lệ");
 
 const intIn = (v: unknown, min: number, max: number): number | undefined => {
   if (v === undefined) return undefined;
@@ -45,7 +45,7 @@ const intIn = (v: unknown, min: number, max: number): number | undefined => {
   return v;
 };
 
-const shortText = (v: unknown, max: number): string | undefined => {
+export const shortText = (v: unknown, max: number): string | undefined => {
   if (v === undefined) return undefined;
   if (typeof v !== "string" || v.length === 0 || v.length > max || v.includes("\0")) throw bad();
   return v;
@@ -76,7 +76,7 @@ export type NoteInput = {
   detail?: unknown;
 };
 
-const insertNote = async (
+export const insertNote = async (
   tx: Tx,
   n: { hubId: string; dispatchId: string | null; driverId: string | null; kind: NoteKind; data: Record<string, unknown>; detail: string | null },
 ) => {
@@ -88,7 +88,8 @@ const insertNote = async (
 /** Stores one note and tells its readers; `{saved: false}` when the same driver was asked too lately. */
 export const addNote = async (input: NoteInput): Promise<{ saved: boolean }> => {
   const kind = input.kind as NoteKind;
-  if (!AGENT_NOTE_KINDS.includes(kind)) throw bad();
+  // The last two are only ever written along with the act itself (auto.ts).
+  if (!AGENT_NOTE_KINDS.includes(kind) || kind === "auto_sent" || kind === "grouped") throw bad();
   if (typeof input.hubId !== "string" || !UUID.test(input.hubId)) throw bad();
   const hubId = input.hubId;
   const dispatchId = input.dispatchId === undefined ? null : input.dispatchId;
@@ -128,7 +129,7 @@ export const addNote = async (input: NoteInput): Promise<{ saved: boolean }> => 
 };
 
 /** Whether this dispatch got a note of this kind within `ms`. */
-const lastNoteAt = async (tx: Tx, dispatchId: string, kind: NoteKind, ms: number): Promise<boolean> => {
+export const lastNoteAt = async (tx: Tx, dispatchId: string, kind: NoteKind, ms: number): Promise<boolean> => {
   const rows = await tx
     .select({ id: agentNotes.id })
     .from(agentNotes)
@@ -176,32 +177,45 @@ export type AgentNoteView = {
   data: Record<string, unknown>;
   detail: string | null;
   createdAt: string;
+  /** How the load the assistant sent out by itself stands now; null for the other notes. */
+  outcome: { status: "offering" | "waiting" | "accepted" | "cancelled"; driverCode: string | null } | null;
 };
+
+const SENT_KINDS: NoteKind[] = ["auto_sent", "grouped"];
 
 /** What the assistant told this worker's hub in the last day, newest first. */
 export const hubNotes = async (staffId: string): Promise<AgentNoteView[]> => {
   const db = getDb();
   const [staff] = await db.select({ hubId: hubStaff.hubId }).from(hubStaff).where(eq(hubStaff.userId, staffId));
   if (!staff) throw new ScanError(403, "Bạn không phải nhân viên của kho nào");
-  const rows = await db
-    .select()
-    .from(agentNotes)
-    .where(
-      and(
-        eq(agentNotes.hubId, staff.hubId),
-        isNull(agentNotes.driverId),
-        gt(agentNotes.createdAt, new Date(now().getTime() - HUB_NOTES_MS)),
-      ),
-    )
-    .orderBy(desc(agentNotes.createdAt))
-    .limit(30);
-  return rows.map((r) => ({
+  // Read apart, so a busy day of loads sent out does not push the advice off the list.
+  const newest = (sent: boolean) =>
+    db
+      .select({ note: agentNotes, status: dispatches.status, driverCode: shippers.code })
+      .from(agentNotes)
+      .leftJoin(dispatches, eq(dispatches.id, agentNotes.dispatchId))
+      .leftJoin(shippers, eq(shippers.userId, dispatches.driverId))
+      .where(
+        and(
+          eq(agentNotes.hubId, staff.hubId),
+          isNull(agentNotes.driverId),
+          (sent ? inArray : notInArray)(agentNotes.kind, SENT_KINDS),
+          gt(agentNotes.createdAt, new Date(now().getTime() - HUB_NOTES_MS)),
+        ),
+      )
+      .orderBy(desc(agentNotes.createdAt))
+      .limit(30);
+  const found = [...(await newest(false)), ...(await newest(true))].sort(
+    (a, b) => b.note.createdAt.getTime() - a.note.createdAt.getTime(),
+  );
+  return found.map(({ note: r, status, driverCode }) => ({
     id: r.id,
     kind: r.kind,
     dispatchId: r.dispatchId,
     data: r.data,
     detail: r.detail,
     createdAt: r.createdAt.toISOString(),
+    outcome: SENT_KINDS.includes(r.kind) && status ? { status, driverCode } : null,
   }));
 };
 

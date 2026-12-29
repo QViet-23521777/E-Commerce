@@ -1964,6 +1964,16 @@
       "needsShipper": "Kho cần thêm ít nhất 1 shipper còn trống từ {minFree} chỗ.",
       "needsTruck": "Kho cần thêm ít nhất 1 xe tải còn trống từ {minFree} chỗ.",
       "advice": "Có đề xuất mới cho lượt đang chờ.",
+      "autoSent": "Đã tự giao lượt {count} kiện.",
+      "grouped": "Đã gom các lượt chưa ai nhận thành một lượt {count} kiện và mời lại.",
+      "history": "Lịch sử tự giao ({count})",
+      "reason": "Vì sao",
+      "outcome": {
+        "offering": "Đang mời người chở",
+        "waiting": "Chưa ai nhận",
+        "accepted": "{code} đã nhận",
+        "cancelled": "Đã hủy hoặc gom vào lượt khác"
+      },
       "why": "Xem đề xuất",
       "more": "Xem thêm {count}",
       "fewer": "Thu gọn",

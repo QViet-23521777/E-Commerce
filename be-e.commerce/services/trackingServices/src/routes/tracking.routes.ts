@@ -20,6 +20,7 @@ import { driverCard, driverParcels } from "../dispatch/views";
 import dispatchRoutes from "./dispatch.routes";
 import { fail, handleError, requireAdmin, requireUser, userId, answer, bodyOf } from "./http";
 import { addNote, agentAuth, agentRetry, type NoteInput } from "../dispatch/agent";
+import { agentGroup, agentQueue, agentSend } from "../dispatch/auto";
 
 const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -238,6 +239,9 @@ internalRoutes.post(
     return agentRetry(id, (body as { detail?: unknown } | null)?.detail);
   }),
 );
+internalRoutes.get("/agent/queue", agentAuth, answer(() => agentQueue()));
+internalRoutes.post("/agent/dispatches", agentAuth, answer(async (c) => agentSend(await bodyOf(c)), 201));
+internalRoutes.post("/agent/dispatches/group", agentAuth, answer(async (c) => agentGroup(await bodyOf(c))));
 internalRoutes.post(
   "/agent/notes",
   agentAuth,

@@ -1,0 +1,2 @@
+ALTER TABLE "agent_notes" DROP CONSTRAINT "agent_notes_kind_valid";--> statement-breakpoint
+ALTER TABLE "agent_notes" ADD CONSTRAINT "agent_notes_kind_valid" CHECK (kind IN ('retried', 'asked_driver', 'asked_on_duty', 'needs_more', 'advice', 'auto_sent', 'grouped'));

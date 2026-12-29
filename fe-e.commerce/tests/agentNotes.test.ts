@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { agentNoteText } from "../lib/agentNotes.ts";
+import { agentNoteText, isHistory, outcomeText } from "../lib/agentNotes.ts";
 import type { AgentNote } from "../lib/dispatch";
 
 const load = (lang: string) => JSON.parse(readFileSync(new URL(`../messages/${lang}.json`, import.meta.url), "utf8"));
@@ -18,6 +18,8 @@ const cases: AgentNote[] = [
   note("needs_more", { needKind: "shipper", minFree: 3 }),
   note("needs_more", {}),
   note("advice"),
+  note("auto_sent", { count: 3 }),
+  note("grouped", { count: 5 }),
   note("something_new"),
 ];
 
@@ -49,4 +51,14 @@ test("a note names the driver code and the numbers the assistant sent", () => {
     key: "dispatch.agent.needsTruck",
     values: { minFree: 12 },
   });
+});
+
+test("loads sent out automatically are history and say how they stand", () => {
+  assert.deepEqual(cases.filter(isHistory).map((n) => n.kind), ["auto_sent", "grouped"]);
+  assert.equal(outcomeText(note("auto_sent")), null, "an older server sends no outcome");
+  for (const status of ["offering", "waiting", "accepted", "cancelled"] as const) {
+    const text = outcomeText({ ...note("auto_sent"), outcome: { status, driverCode: "SP-1" } })!;
+    for (const lang of ["vi", "en"]) assert.equal(typeof lookup(load(lang), text.key), "string", `${lang} ${text.key}`);
+    assert.deepEqual(text.values, status === "accepted" ? { code: "SP-1" } : {});
+  }
 });

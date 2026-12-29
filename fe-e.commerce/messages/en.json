@@ -1964,6 +1964,16 @@
       "needsShipper": "The hub needs at least 1 more shipper with {minFree} free places.",
       "needsTruck": "The hub needs at least 1 more truck with {minFree} free places.",
       "advice": "New advice for a waiting load.",
+      "autoSent": "Sent out a load of {count, plural, one {# parcel} other {# parcels}} automatically.",
+      "grouped": "Grouped loads nobody took into one load of {count, plural, one {# parcel} other {# parcels}} and asked again.",
+      "history": "Automatic dispatch history ({count, plural, one {# load} other {# loads}})",
+      "reason": "Why",
+      "outcome": {
+        "offering": "Asking drivers",
+        "waiting": "Nobody has taken it",
+        "accepted": "Taken by {code}",
+        "cancelled": "Cancelled or grouped into another load"
+      },
       "why": "See advice",
       "more": "Show {count, plural, one {# more note} other {# more notes}}",
       "fewer": "Show fewer",

@@ -10,7 +10,7 @@ import { Candidate, LegKind, mayCarry, pickNext } from "./rules";
 
 // Row locks always go dispatch, driver, parcels. See lockDriver for the other entry.
 
-type DispatchRow = typeof dispatches.$inferSelect;
+export type DispatchRow = typeof dispatches.$inferSelect;
 type OfferRow = typeof dispatchOffers.$inferSelect;
 
 export type DispatchView = {
@@ -67,7 +67,7 @@ const hubOfStaff = async (tx: Tx, staffId: string): Promise<string> => {
   return row.hubId;
 };
 
-const activeCount = async (tx: Tx, dispatchId: string): Promise<number> => {
+export const activeCount = async (tx: Tx, dispatchId: string): Promise<number> => {
   const [r] = await tx
     .select({ n: count() })
     .from(dispatchItems)
@@ -76,7 +76,7 @@ const activeCount = async (tx: Tx, dispatchId: string): Promise<number> => {
 };
 
 /** Everyone who could take this leg: the hub's own drivers, and others already on the way to its destination. */
-const loadCandidates = async (tx: Tx, d: DispatchRow): Promise<Candidate[]> => {
+export const loadCandidates = async (tx: Tx, d: DispatchRow): Promise<Candidate[]> => {
   const toward =
     d.legKind === "last_mile"
       ? new Set<string>()
@@ -188,12 +188,29 @@ const openOfferOf = async (tx: Tx, dispatchId: string): Promise<OfferRow | undef
       .where(and(eq(dispatchOffers.dispatchId, dispatchId), eq(dispatchOffers.status, "open")))
   )[0];
 
-export const createDispatch = async (staffId: string, orderIds: string[], driverId?: string): Promise<DispatchView> => {
+export const createDispatch = (staffId: string, orderIds: string[], driverId?: string): Promise<DispatchView> =>
+  openDispatch({ createdBy: staffId, orderIds, driverId, hubOf: (tx) => hubOfStaff(tx, staffId) });
+
+/**
+ * `preferred` is only a hint: someone who cannot take it is passed over, where
+ * `driverId` refuses the whole dispatch. `then` runs last, in the same transaction;
+ * `check` runs once the parcels are locked.
+ */
+export const openDispatch = async (o: {
+  createdBy: string;
+  orderIds: string[];
+  hubOf: (tx: Tx) => Promise<string>;
+  driverId?: string;
+  preferred?: string;
+  check?: (tx: Tx) => Promise<void>;
+  then?: (tx: Tx, d: DispatchRow, view: DispatchView) => Promise<void>;
+}): Promise<DispatchView> => {
+  const { orderIds, driverId } = o;
   if (orderIds.length === 0 || orderIds.length > MAX_PARCELS) throw new ScanError(400, `Hãy chọn từ 1 đến ${MAX_PARCELS} kiện`);
   if (new Set(orderIds).size !== orderIds.length) throw new ScanError(400, "Danh sách kiện bị trùng");
   try {
     return await getDb().transaction(async (tx) => {
-      const hubId = await hubOfStaff(tx, staffId);
+      const hubId = await o.hubOf(tx);
       // Nobody can see the new dispatch yet, so locking parcels first is safe here.
       const parcels = await tx
         .select()
@@ -203,6 +220,7 @@ export const createDispatch = async (staffId: string, orderIds: string[], driver
         .for("update");
       const missing = orderIds.find((id) => !parcels.some((p) => p.orderId === id));
       if (missing) throw new ScanError(404, `Không tìm thấy đơn ${missing}`);
+      await o.check?.(tx);
       const ids = parcels.map((p) => p.id);
       const legs = await tx.select().from(shipmentLegs).where(inArray(shipmentLegs.shipmentId, ids));
       const taken = await tx
@@ -233,7 +251,7 @@ export const createDispatch = async (staffId: string, orderIds: string[], driver
 
       const [d] = await tx
         .insert(dispatches)
-        .values({ hubId, toHubId, legKind, status: "offering", firstDriverId: driverId ?? null, createdBy: staffId, createdAt: now() })
+        .values({ hubId, toHubId, legKind, status: "offering", firstDriverId: driverId ?? o.preferred ?? null, createdBy: o.createdBy, createdAt: now() })
         .returning();
       await tx.insert(dispatchItems).values(wanted.map((w) => ({ dispatchId: d.id, shipmentId: w.shipmentId, legSeq: w.legSeq })));
 
@@ -258,7 +276,9 @@ export const createDispatch = async (staffId: string, orderIds: string[], driver
         if (named.hasOpenOffer) throw new ScanError(400, "Người này đang trả lời một đơn khác");
       }
       await offerNext(tx, d);
-      return viewOf(tx, d.id);
+      const view = await viewOf(tx, d.id);
+      await o.then?.(tx, d, view);
+      return view;
     });
   } catch (e) {
     if (isUniqueViolation(e)) throw new ScanError(409, "Có kiện đang được giao cho người khác");
@@ -442,7 +462,7 @@ export const retryDispatchAsAgent = async (
     return view;
   });
 
-const retryLocked = async (tx: Tx, d: DispatchRow): Promise<DispatchView> => {
+export const retryLocked = async (tx: Tx, d: DispatchRow): Promise<DispatchView> => {
   if (d.status === "accepted") throw new ScanError(409, "Đơn này đã có người nhận");
   if (d.status === "cancelled") throw new ScanError(409, "Lượt giao việc đã huỷ");
   const offer = await openOfferOf(tx, d.id);

@@ -304,7 +304,7 @@ export const dispatchLog = pgTable(
   ],
 );
 
-export const AGENT_NOTE_KINDS = ["retried", "asked_driver", "asked_on_duty", "needs_more", "advice"] as const;
+export const AGENT_NOTE_KINDS = ["retried", "asked_driver", "asked_on_duty", "needs_more", "advice", "auto_sent", "grouped"] as const;
 
 // What the dispatch assistant did or found. No driver_id: for the hub's staff;
 // with one: for that driver alone (only "asked_on_duty" is ever sent to one).

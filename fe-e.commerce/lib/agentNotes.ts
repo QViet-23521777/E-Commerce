@@ -13,7 +13,22 @@ export const agentNoteText = (n: AgentNote): { key: string; values: Record<strin
         key: n.data.needKind === "truck" ? "dispatch.agent.needsTruck" : "dispatch.agent.needsShipper",
         values: { minFree: n.data.minFree ?? count },
       };
+    case "auto_sent":
+      return { key: "dispatch.agent.autoSent", values: { count } };
+    case "grouped":
+      return { key: "dispatch.agent.grouped", values: { count } };
     default:
       return { key: "dispatch.agent.advice", values: {} };
   }
+};
+
+/** Loads the assistant sent out by itself are history, kept apart from what the hub should act on. */
+export const isHistory = (n: AgentNote): boolean => n.kind === "auto_sent" || n.kind === "grouped";
+
+/** How such a load stands now, or null when the server does not say. */
+export const outcomeText = (n: AgentNote): { key: string; values: Record<string, string> } | null => {
+  if (!n.outcome) return null;
+  const { status, driverCode } = n.outcome;
+  if (status === "accepted") return { key: "dispatch.agent.outcome.accepted", values: { code: driverCode ?? "?" } };
+  return { key: `dispatch.agent.outcome.${status}`, values: {} };
 };

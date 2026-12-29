@@ -124,7 +124,7 @@ export const listStaff = async (): Promise<StaffAssignment[]> => {
  * The buyer's own pin, or null. An order without one is stored at its delivery
  * hub's position, which would lead the shipper back to the hub.
  */
-const pinFinder = async (): Promise<(s: { destLat: number | null; destLng: number | null }) => LatLng | null> => {
+export const pinFinder = async (): Promise<(s: { destLat: number | null; destLng: number | null }) => LatLng | null> => {
   const at = await getDb().select({ lat: hubs.lat, lng: hubs.lng }).from(hubs);
   return ({ destLat: lat, destLng: lng }) =>
     lat === null || lng === null || at.some((h) => h.lat === lat && h.lng === lng) ? null : { lat, lng };
