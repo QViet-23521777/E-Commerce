@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { cancelDispatch, createDispatch, errorNotice, type DriverCard } from "@/lib/dispatch";
+import { cancelDispatch, createDispatch, errorNotice, type DispatchView, type DriverCard } from "@/lib/dispatch";
 import { noticeText, type Notice } from "@/lib/i18nKeys";
 import { DriverLine, StateBadge } from "./DriverBits";
 import Modal from "./Modal";
@@ -31,7 +31,7 @@ export default function AssignDialog({
   /** Someone took them while this was open. */
   taken?: boolean;
   onClose: () => void;
-  onSent: () => void;
+  onSent: (sent: DispatchView) => void;
 }) {
   const t = useTranslations();
   const able = drivers.filter((d) => d.onDuty && (!lastMile || d.kind === "shipper") && d.capacity - d.held >= orderIds.length);
@@ -53,8 +53,7 @@ export default function AssignDialog({
         await cancelDispatch(replaces);
         setEnded(true);
       }
-      await createDispatch(orderIds, driverId || undefined);
-      onSent();
+      onSent(await createDispatch(orderIds, driverId || undefined));
     } catch (e) {
       setError(errorNotice(e, "dispatch.assign.failed"));
       setBusy(false);

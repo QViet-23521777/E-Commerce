@@ -102,6 +102,10 @@ export const loadSituation = (
   return offDuty[0] ? at("offDuty", offDuty[0].code) : at("none");
 };
 
+/** What to tell the hub after sending a load out: nobody may have been free to ask. */
+export const sentNotice = <K extends string>(sent: { status: string }, asked: K): K | "hub.nobodyFree" =>
+  sent.status === "waiting" ? "hub.nobodyFree" : asked;
+
 /** Where a late parcel stands now, said to the person who has to move it. */
 export const lateHint = (s: HubShipment): { key: string; values: Record<string, string> } => {
   const code = s.carrier?.code;

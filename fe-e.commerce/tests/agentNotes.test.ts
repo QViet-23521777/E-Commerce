@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { agentNoteText, isHistory, lateHint, loadSituation, noteCards, ableFor, outcomeText } from "../lib/agentNotes.ts";
+import { agentNoteText, isHistory, lateHint, loadSituation, noteCards, ableFor, outcomeText, sentNotice } from "../lib/agentNotes.ts";
 import type { AgentNote, DriverCard } from "../lib/dispatch";
 import type { HubShipment } from "../lib/tracking";
 
@@ -92,6 +92,12 @@ test("a load still looking for a driver has a card before the assistant writes a
     assert.deepEqual(cards.map((c) => [c.id, c.kind, c.notes.length, c.parcels.length]), [["d2", "load", 0, 2]], status);
   }
   assert.deepEqual(noteCards(notes, [parcel({ dispatch: dispatchOf("d2", "accepted") })]), []);
+});
+
+test("the hub is told when nobody was free to ask", () => {
+  assert.equal(sentNotice({ status: "offering" }, "hub.sent"), "hub.sent");
+  assert.equal(sentNotice({ status: "waiting" }, "hub.sent"), "hub.nobodyFree");
+  for (const lang of ["vi", "en"]) assert.equal(typeof lookup(load(lang), "hub.nobodyFree"), "string", lang);
 });
 
 test("only drivers who could carry it are suggested, those on duty apart from those off", () => {

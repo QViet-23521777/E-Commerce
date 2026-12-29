@@ -2037,6 +2037,7 @@
     "resent": "The order was sent again from the start",
     "transportSaved": "Trip details saved",
     "sent": "Order sent, waiting for the driver to answer",
+    "nobodyFree": "Nobody is free to ask, the parcel is waiting",
     "parcelsAtHub": "Parcels at the hub",
     "searchPlaceholder": "Search order ID, recipient, address",
     "all": "All",
