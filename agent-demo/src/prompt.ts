@@ -25,13 +25,16 @@ Luật của hệ thống (phải tuân theo khi đề xuất):
 Cách làm: dùng công cụ để xem lượt giao, người chở của kho giao, và xe đang tới kho đến (nếu có,
 truyền kho_giao để biết khoảng cách). Đừng đoán khi có thể tra cứu. Gọi người chở bằng mã (ví dụ XT-008).
 
-Trả lời bằng tiếng Việt, ngắn gọn, đúng mẫu:
-NGUYÊN NHÂN: <1-2 câu>
-ĐỀ XUẤT:
-1. <việc nên làm trước, nêu rõ mã người chở và lý do>
-2. <phương án dự phòng>
-NẾU KHÔNG ĐƯỢC: <kho cần thêm gì (loại, số lượng, sức chở), và các bước kho tự làm trong lúc chờ>`;
+Cách viết câu trả lời: như một đồng nghiệp nhắn cho nhân viên kho, tiếng Việt đời thường.
+- Tối đa 3 câu ngắn, một đoạn, không tiêu đề, không gạch đầu dòng, không in đậm, không chào hỏi.
+- Câu 1: đơn này cần gì và vì sao chưa có người chở. Các câu sau: kho nên làm gì trước, không được thì sao.
+- Tránh từ máy móc: "lượt", "chặng", "khả dụng", "nguyên nhân", "đề xuất", "ưu tiên", "thực hiện", "hiện đang".
+- Không viết trạng thái trong ngoặc đơn. Gọi kho bằng tên, không dùng mã như HCM-Q7.
+- Dưới lời nhắn đã có sẵn nút: nhắn người đang nghỉ, mời lại, chọn người chở. Chỉ khuyên việc làm được
+  bằng các nút đó, hoặc tìm thêm người.
+Ví dụ: "Đơn này giao tận nhà khách nên cần một shipper ở Quận 7. Kho chỉ có SP-002 mà bạn ấy đang tắt nhận việc,
+bạn nhắn thử xem. Nếu SP-002 không chạy được thì phải nhờ thêm shipper khác."`;
 
 /** Câu giao việc cho agent, giống nhau ở cả hai bản. */
 export const taskFor = (dispatchId: string, hubCode: string) =>
-  `Lượt giao ${dispatchId} của kho ${hubCode} đang bị kẹt, chưa ai nhận. Hãy tìm nguyên nhân và đề xuất cách xử lý.`;
+  `Lượt giao ${dispatchId} của kho ${hubCode} đang bị kẹt, chưa ai nhận. Hãy tìm hiểu vì sao rồi nhắn cho kho nên làm gì.`;

@@ -2,11 +2,11 @@ import { timingSafeEqual } from "crypto";
 import { and, desc, eq, gt, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import type { Context, Next } from "hono";
 import { getDb } from "../db/client";
-import { AGENT_NOTE_KINDS, agentNotes, dispatches, hubStaff, hubs, shippers } from "../db/schema";
+import { AGENT_NOTE_KINDS, agentNotes, dispatchItems, dispatches, hubStaff, hubs, shippers } from "../db/schema";
 import { ScanError, now } from "../services/shipments";
 import { retryDispatchAsAgent, type DispatchView } from "./engine";
 import { lateParcels } from "./late";
-import { Tx, pushChange, staffOf } from "./log";
+import { Db, Tx, pushChange, staffOf } from "./log";
 
 // The dispatch assistant (agent-demo/): it may ask everyone again and leave notes,
 // nothing else. Its own secret, so it never holds the one every service trusts.
@@ -22,6 +22,8 @@ const HUB_NOTES_MS = 24 * 60 * 60 * 1000;
 const REPEAT_MS: Partial<Record<NoteKind, number>> = { needs_more: 6 * 60 * 60 * 1000, advice: 10 * 60 * 1000 };
 const RETRY_GAP_MS = 10 * 60 * 1000;
 const MAX_RETRIES = 2;
+/** A hub worker may ask the same driver again after this long. */
+const HUB_ASK_GAP_MS = 5 * 60 * 1000;
 const DRIVER_NOTES_MS = 2 * 60 * 60 * 1000;
 
 const secretMatches = (received: string | undefined): boolean => {
@@ -194,8 +196,7 @@ const SENT_KINDS: NoteKind[] = ["auto_sent", "grouped"];
 /** What the assistant told this worker's hub in the last day, newest first. */
 export const hubNotes = async (staffId: string): Promise<AgentNoteView[]> => {
   const db = getDb();
-  const [staff] = await db.select({ hubId: hubStaff.hubId }).from(hubStaff).where(eq(hubStaff.userId, staffId));
-  if (!staff) throw new ScanError(403, "Bạn không phải nhân viên của kho nào");
+  const staff = await staffRow(db, staffId);
   // Read apart, so a busy day of loads sent out does not push the advice off the list.
   const newest = (sent: boolean) =>
     db
@@ -235,6 +236,53 @@ export const hubNotes = async (staffId: string): Promise<AgentNoteView[]> => {
     createdAt: r.createdAt.toISOString(),
     outcome: SENT_KINDS.includes(r.kind) && status ? { status, driverCode } : null,
   }));
+};
+
+const staffRow = async (db: Db | Tx, staffId: string) => {
+  const [staff] = await db.select({ hubId: hubStaff.hubId }).from(hubStaff).where(eq(hubStaff.userId, staffId));
+  if (!staff) throw new ScanError(403, "Bạn không phải nhân viên của kho nào");
+  return staff;
+};
+
+/** A hub worker asks one of their drivers who is off to start taking work. Only the driver turns it on. */
+export const askDriver = async (staffId: string, driverId: string, body: Record<string, unknown>): Promise<{ code: string | null }> => {
+  const dispatchId = body.dispatchId ?? null;
+  if (dispatchId !== null && (typeof dispatchId !== "string" || !UUID.test(dispatchId))) throw bad();
+  return getDb().transaction(async (tx) => {
+    const { hubId } = await staffRow(tx, staffId);
+    const [driver] = await tx.select().from(shippers).where(eq(shippers.userId, driverId)).for("update");
+    if (!driver || driver.hubId !== hubId) throw new ScanError(404, "Không tìm thấy người chở này ở kho của bạn");
+    if (driver.onDuty) throw new ScanError(409, "Người này đang bật nhận việc rồi");
+    let count: number | undefined;
+    if (dispatchId) {
+      const [d] = await tx.select().from(dispatches).where(eq(dispatches.id, dispatchId));
+      if (!d || d.hubId !== hubId) throw new ScanError(404, "Không tìm thấy lượt giao việc");
+      if (d.status === "accepted") throw new ScanError(409, "Đơn này đã có người nhận");
+      if (d.status === "cancelled") throw new ScanError(409, "Lượt giao việc đã huỷ");
+      const items = await tx
+        .select({ id: dispatchItems.id })
+        .from(dispatchItems)
+        .where(and(eq(dispatchItems.dispatchId, dispatchId), eq(dispatchItems.active, true)));
+      count = items.length || undefined;
+    }
+    // Counted apart from the assistant's own asks: a person may follow up on those.
+    const lately = await tx
+      .select({ id: agentNotes.id })
+      .from(agentNotes)
+      .where(
+        and(
+          eq(agentNotes.driverId, driverId),
+          sql`${agentNotes.data} ? 'byHub'`,
+          gt(agentNotes.createdAt, new Date(now().getTime() - HUB_ASK_GAP_MS)),
+        ),
+      )
+      .limit(1);
+    if (lately.length > 0) throw new ScanError(429, "Kho vừa nhắn người này, hãy đợi vài phút rồi nhắn lại");
+    const data = count ? { count } : {};
+    await insertNote(tx, { hubId, dispatchId, driverId, kind: "asked_on_duty", data: { ...data, byHub: true }, detail: null });
+    await insertNote(tx, { hubId, dispatchId, driverId: null, kind: "asked_driver", data: { driverCode: driver.code ?? undefined }, detail: null });
+    return { code: driver.code };
+  });
 };
 
 export type DriverAsk = { id: string; hubCode: string; hubName: string; count: number | null; createdAt: string };

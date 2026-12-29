@@ -1,5 +1,6 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { User } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { parcelActions } from "@/lib/dispatchView";
@@ -34,6 +35,8 @@ export default function HubParcelRow({
   busy,
   asking,
   hubName,
+  hint,
+  extra,
   ...on
 }: {
   parcel: HubShipment;
@@ -43,6 +46,9 @@ export default function HubParcelRow({
   asking: string | null;
   /** This hub; only the one a flight or ship leaves from notes its details. */
   hubName: string;
+  /** What to do about it, and more buttons, where the assistant points at this parcel. */
+  hint?: string;
+  extra?: ReactNode;
 } & ParcelHandlers) {
   const t = useTranslations();
   const can = parcelActions(s);
@@ -94,9 +100,11 @@ export default function HubParcelRow({
           <User className="w-3 h-3 shrink-0" />
           {[s.recipient, s.address].filter(Boolean).join(" · ") || t("hub.row.noRecipient")}
         </p>
+        {hint && <p className="text-xs font-medium text-red-800 mt-0.5">{hint}</p>}
         {note && <p className="text-xs text-violet-700 mt-0.5 tabular-nums">{note}</p>}
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
+        {extra}
         {searching && (
           <>
             <button onClick={on.onRetry} disabled={busy} className={SECONDARY}>

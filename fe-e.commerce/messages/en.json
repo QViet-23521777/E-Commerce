@@ -1844,7 +1844,8 @@
       "sending": "Sending…",
       "send": "Send order",
       "failed": "Could not assign the order.",
-      "cannotCarry": "The driver you chose cannot carry these parcels."
+      "cannotCarry": "The driver you chose cannot carry these parcels.",
+      "taken": "Someone just took this load, there is nothing left to pick."
     },
     "transport": {
       "titleAir": "Flight for {count, plural, one {# parcel} other {# parcels}}",
@@ -1960,7 +1961,7 @@
     },
     "agent": {
       "title": "Dispatch assistant",
-      "intro": "The assistant watches loads nobody has taken, sends them out again when that helps and messages drivers.",
+      "intro": "Watches parcels without a driver and late ones. Decide what to do right here.",
       "retried": "Sent a load of {count, plural, one {# parcel} other {# parcels}} out again from the start: someone can now carry it.",
       "askedDriver": "Asked {code} to turn on \"Take jobs\" for a waiting load.",
       "needsShipper": "The hub needs at least 1 more shipper with {minFree} free places.",
@@ -1977,13 +1978,31 @@
         "accepted": "Taken by {code}",
         "cancelled": "Cancelled or grouped into another load"
       },
-      "why": "See advice",
       "more": "Show {count, plural, one {# more note} other {# more notes}}",
       "fewer": "Show fewer",
       "ask": "{hub} needs you to carry parcels.",
       "askCount": "{hub} needs you to carry {count, plural, one {# parcel} other {# parcels}}.",
       "turnOn": "Turn on jobs",
-      "askHint": "It is your call; ignore it if you are off."
+      "askHint": "It is your call; ignore it if you are off.",
+      "loadTitle": "No driver yet for {codes}",
+      "loadTitleMany": "No driver yet for {count, plural, one {# parcel} other {# parcels}} going together",
+      "askButton": "Ask {code} to take jobs",
+      "retryButton": "Ask everyone again",
+      "pickButton": "Pick a driver",
+      "showParcels": "See {count, plural, one {# parcel} other {# parcels}}",
+      "logButton": "See activity of {code}",
+      "lateHint": {
+        "customs": "Waiting for customs. Check what is still missing.",
+        "delivering": "{code} is out delivering it. Check whether anything is in the way.",
+        "deliveringNoOne": "Out for delivery but not done. Check with the person delivering it.",
+        "coming": "{code} is bringing it to a hub. Ask when it arrives.",
+        "comingNoOne": "On its way to a hub.",
+        "accepted": "{code} took it but has not collected it. Hand it over, or take it back for someone else.",
+        "transport": "Waiting for transport. Put it on the next one leaving.",
+        "asking": "A driver is being asked, give it a moment.",
+        "nobody": "Nobody took it. Ask a driver who is off, or ask everyone again.",
+        "unassigned": "Not assigned to anyone yet. Assign it now."
+      }
     }
   },
   "hub": {
@@ -2035,7 +2054,8 @@
       "waitShipper": "Waiting for the shipper to confirm",
       "late": "{count, plural, one {# day} other {# days}} late",
       "waitHub": "Waiting for another hub"
-    }
+    },
+    "asked": "Asked {code}. They will be offered work once they turn on jobs."
   },
   "shipper": {
     "eyebrow": "Shipper",

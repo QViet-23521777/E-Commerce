@@ -66,39 +66,38 @@ export const ruleBasedAnswer = (dispatchId: string): string => {
     .filter((c) => onlyThese(c, "chỉ còn") && c.driver.capacity - c.driver.held > 0 && c.driver.onDuty)
     .sort(byDistance);
 
-  const ideas: string[] = [];
-  if (ready[0]) ideas.push(`Chọn đích danh ${ready[0].driver.code}: đủ điều kiện, gần nhất (${kmTo(ready[0].driver, d.hubCode) ?? "?"} km).`);
-  if (offDuty[0]) ideas.push(`Liên hệ ${offDuty[0].driver.code} bật "Nhận việc": đủ chỗ và đúng tuyến, chỉ đang tắt.`);
+  const where = hubName(d.hubCode).replace(/^Kho /, "");
+  const parcels = d.size === 1 ? "Đơn này" : `${d.size} đơn này`;
+  const kind = d.legKind === "last_mile" ? "shipper" : d.size > 30 ? "xe tải" : "người chở";
+  const need =
+    d.legKind === "last_mile"
+      ? `${parcels} giao tận nhà khách nên cần một shipper ở ${where}.`
+      : d.legKind === "pickup"
+        ? `${parcels} cần người tới shop lấy về ${hubName(d.hubCode)}.`
+        : `${parcels} cần người chở từ ${hubName(d.hubCode)} tới ${hubName(d.toHubCode)}.`;
+  const km = ready[0] ? kmTo(ready[0].driver, d.hubCode) : null;
+
+  if (ready[0]) return `${need} ${ready[0].driver.code} đang rảnh chỗ${km === null ? "" : `, cách kho ${km} km`}, bạn chọn người này nhé.`;
+  if (offDuty[0]) return `${need} ${offDuty[0].driver.code} chở được nhưng đang tắt nhận việc, bạn nhắn thử xem. Không được thì cần tìm thêm một ${kind}.`;
   if (partial[0]) {
     const free = partial[0].driver.capacity - partial[0].driver.held;
-    ideas.push(`Huỷ lượt, tách thành ${free} + ${d.size - free} kiện để ${partial[0].driver.code} chở trước ${free} kiện.`);
+    return `${need} ${partial[0].driver.code} chỉ còn chỗ cho ${free} kiện, bạn có thể tách ra cho người này chở trước.`;
   }
-  if (ideas.length === 0) ideas.push("Gửi lại từ đầu sau ít phút, khi có người rảnh hoặc bật lại \"Nhận việc\".");
-
-  // Kho cần thêm gì, nếu các cách trên không được (không nhắc tới admin).
-  const needKind = d.legKind === "last_mile" ? "shipper" : d.size > 30 ? "xe hàng" : "shipper hoặc xe hàng";
-  const need =
-    `${hubName(d.hubCode)} cần thêm ít nhất 1 ${needKind} còn trống từ ${d.size} chỗ trở lên` +
-    (d.legKind === "last_mile" ? " để giao tới khách" : ` cho tuyến tới ${hubName(d.toHubCode)}`) +
-    `. Trong lúc chờ: gọi người chở đang tắt "Nhận việc" của kho, hoặc tách lượt thành phần nhỏ hơn.`;
-
-  const why =
-    ready.length > 0
-      ? "Có người đủ điều kiện nhưng chưa được hỏi tới."
-      : "Không còn ai vừa đang bật \"Nhận việc\", vừa đủ chỗ, vừa đúng tuyến mà chưa từ chối.";
-  return (
-    `(Đề xuất theo luật, không dùng AI)\nNGUYÊN NHÂN: ${why}\nĐỀ XUẤT:\n` +
-    `${ideas.map((t, i) => `${i + 1}. ${t}`).join("\n")}\nNẾU KHÔNG ĐƯỢC: ${need}`
-  );
+  const said = offers.some((o) => o.dispatchId === d.id && o.status === "declined");
+  return `${need} ${said ? "Người chở được đều đã từ chối." : "Chưa có ai chở được."} Bạn mời lại sau ít phút, hoặc tìm thêm một ${kind} còn trống ${d.size} chỗ.`;
 };
 
-/** Gắn tên thật sau mã, chỉ để hiện cho nhân viên kho. */
-export const withNames = (text: string): string =>
-  text.replace(/\b(?:SP|XT)-\d{3}\b/g, (code) => {
-    const driver = drivers.find((x) => x.code === code);
+/** Gắn tên thật vào lần nhắc đầu tiên của mỗi mã, chỉ để hiện cho nhân viên kho. */
+export const withNames = (text: string): string => {
+  const seen = new Set<string>();
+  return text.replace(/\*\*/g, "").replace(/(\()?\b((?:SP|XT)-\d{3})\b(\))?/g, (all, open: string | undefined, code: string, close: string | undefined) => {
+    const name = drivers.find((x) => x.code === code)?.name;
     // Dữ liệu thật: database tracking không có tên, nên chỉ hiện mã.
-    return driver?.name ? `${code} (${driver.name})` : code;
+    if (!name || seen.has(code)) return all;
+    seen.add(code);
+    return open && close ? `(${code}, ${name})` : `${open ?? ""}${code} (${name})${close ?? ""}`;
   });
+};
 
 /** In kết quả cuối cùng cho kho: đề xuất có tên thật + phần code soát lại (nếu là đề xuất của AI). */
 export const printResult = (dispatchId: string, hubCode: string, answer: string, fromAI: boolean) => {

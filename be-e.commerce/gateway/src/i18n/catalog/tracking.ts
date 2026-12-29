@@ -11,6 +11,8 @@ export const TRACKING_CATALOG: readonly CatalogEntry[] = [
   { key: "tracking.shipperLeftHub", vi: "Bạn không còn là shipper của kho", en: "You're no longer a shipper at this hub" },
   { key: "tracking.carrierLeftHub", vi: "Người này không còn là người chở của kho nào", en: "This person is no longer a driver at any hub" },
   { key: "tracking.carrierNotInHub", vi: "Không tìm thấy người chở này ở kho của bạn", en: "This driver isn't at your hub" },
+  { key: "tracking.driverAlreadyOn", vi: "Người này đang bật nhận việc rồi", en: "This driver is already taking jobs" },
+  { key: "tracking.driverAskedLately", vi: "Kho vừa nhắn người này, hãy đợi vài phút rồi nhắn lại", en: "Your hub just messaged this driver, please wait a few minutes" },
   { key: "tracking.roleMismatch", vi: "Tài khoản không đúng vai trò để gán", en: "This account doesn't have the right role to be assigned" },
   { key: "tracking.accountCheckFailed", vi: "Chưa kiểm tra được tài khoản, hãy thử lại", en: "Couldn't check the account, please try again" },
 

@@ -3,7 +3,7 @@ import { handOver, markArrived, markPickedUp, noteTransport, reportParcels, scan
 import { saveDriverLocation, setDuty, updateProfile } from "../dispatch/drivers";
 import { acceptOffer, cancelDispatch, createDispatch, declineOffer, retryDispatch } from "../dispatch/engine";
 import { adminDrivers, adminLegs, adminLog, currentOffer, driverCard, driverLog, hubDriverLog, hubDrivers } from "../dispatch/views";
-import { driverAsks, hubNotes } from "../dispatch/agent";
+import { askDriver, driverAsks, hubNotes } from "../dispatch/agent";
 import { createRequest, decideRequest, isRequestStatus, listRequests, withdrawRequest } from "../dispatch/requests";
 import { ScanError, isScanType } from "../services/shipments";
 import { answer, bodyOf, requireAdmin, userId } from "./http";
@@ -54,6 +54,7 @@ const textOrNothing = (v: unknown): string | undefined => {
 routes.get("/hub/agent-notes", answer((c) => hubNotes(userId(c))));
 routes.get("/hub/drivers", answer((c) => hubDrivers(userId(c))));
 routes.get("/hub/drivers/:userId/log", answer((c) => hubDriverLog(userId(c), c.req.param("userId")!)));
+routes.post("/hub/drivers/:userId/ask", answer(async (c) => askDriver(userId(c), c.req.param("userId")!, await bodyOf(c)), 201));
 routes.post(
   "/hub/dispatches",
   answer(async (c) => {

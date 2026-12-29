@@ -39,6 +39,9 @@ hubRoutes.get("/drivers", hub, (c) => Request(c, `${tracking()}/hub/drivers`, "G
 hubRoutes.get("/drivers/:userId/log", hub, validId("userId"), (c) =>
   Request(c, `${tracking()}/hub/drivers/${param(c, "userId")}/log`, "GET"),
 );
+hubRoutes.post("/drivers/:userId/ask", hub, validId("userId"), (c) =>
+  Request(c, `${tracking()}/hub/drivers/${param(c, "userId")}/ask`, "POST"),
+);
 hubRoutes.post("/dispatches", hub, (c) => Request(c, `${tracking()}/hub/dispatches`, "POST"));
 for (const action of ["cancel", "retry", "handover"]) {
   hubRoutes.post(`/dispatches/:id/${action}`, hub, validId("id"), (c) =>

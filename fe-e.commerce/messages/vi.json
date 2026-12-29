@@ -1844,7 +1844,8 @@
       "sending": "Đang gửi…",
       "send": "Gửi đơn",
       "failed": "Không giao được đơn.",
-      "cannotCarry": "Người bạn chọn không chở được các kiện này."
+      "cannotCarry": "Người bạn chọn không chở được các kiện này.",
+      "taken": "Đơn này vừa có người nhận, không cần chọn nữa."
     },
     "transport": {
       "titleAir": "Chuyến bay cho {count} kiện",
@@ -1960,7 +1961,7 @@
     },
     "agent": {
       "title": "Trợ lý điều phối",
-      "intro": "Trợ lý tự xem các lượt giao chưa ai nhận, tự gửi lại khi có ích và nhắn cho người chở.",
+      "intro": "Trợ lý theo dõi các đơn chưa có người chở và đơn quá hẹn. Bạn chọn cách xử lý ngay ở đây.",
       "retried": "Đã gửi lại từ đầu lượt {count} kiện vì có người chở được.",
       "askedDriver": "Đã nhắn {code} bật \"Nhận việc\" để chở lượt đang chờ.",
       "needsShipper": "Kho cần thêm ít nhất 1 shipper còn trống từ {minFree} chỗ.",
@@ -1977,13 +1978,31 @@
         "accepted": "{code} đã nhận",
         "cancelled": "Đã hủy hoặc gom vào lượt khác"
       },
-      "why": "Xem đề xuất",
       "more": "Xem thêm {count}",
       "fewer": "Thu gọn",
       "ask": "{hub} đang cần bạn chở hàng.",
       "askCount": "{hub} đang cần bạn chở {count} kiện.",
       "turnOn": "Bật nhận việc",
-      "askHint": "Bạn tự quyết định; bỏ qua nếu đang nghỉ."
+      "askHint": "Bạn tự quyết định; bỏ qua nếu đang nghỉ.",
+      "loadTitle": "{codes} chưa có người chở",
+      "loadTitleMany": "{count} kiện đi chung chưa có người chở",
+      "askButton": "Nhắn {code} nhận việc",
+      "retryButton": "Mời lại mọi người",
+      "pickButton": "Chọn người chở",
+      "showParcels": "Xem {count} kiện",
+      "logButton": "Xem hoạt động của {code}",
+      "lateHint": {
+        "customs": "Đang chờ thông quan, bạn hỏi hải quan xem còn thiếu gì.",
+        "delivering": "{code} đang đi giao, bạn hỏi thử có vướng gì không.",
+        "deliveringNoOne": "Đang đi giao mà chưa xong, bạn hỏi lại người giao nhé.",
+        "coming": "{code} đang chở tới kho, bạn hỏi khi nào tới.",
+        "comingNoOne": "Đang trên đường tới kho.",
+        "accepted": "{code} đã nhận nhưng chưa lấy hàng, bạn bàn giao hoặc lấy lại cho người khác.",
+        "transport": "Đang chờ chuyến, bạn xếp vào chuyến sớm nhất nhé.",
+        "asking": "Đang hỏi người chở, bạn đợi thêm chút.",
+        "nobody": "Chưa ai nhận chở, bạn nhắn người đang nghỉ hoặc mời lại.",
+        "unassigned": "Chưa giao cho ai, bạn bấm Giao đơn nhé."
+      }
     }
   },
   "hub": {
@@ -2035,7 +2054,8 @@
       "waitShipper": "Chờ shipper xác nhận",
       "late": "Muộn {count} ngày",
       "waitHub": "Chờ kho khác"
-    }
+    },
+    "asked": "Đã nhắn {code}. Khi bật nhận việc, bạn ấy sẽ được mời đơn."
   },
   "shipper": {
     "eyebrow": "Shipper",

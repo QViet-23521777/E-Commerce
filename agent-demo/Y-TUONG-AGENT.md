@@ -33,7 +33,7 @@ Viết ngày 2026-12-25. Dán phần "Lời nhắn cho phiên mới" ở cuối 
 **Đã chốt lại 2026-12-29, làm theo thứ tự:**
 
 1. **Tự giao và gom đơn** (thay cho số 1): **đang chạy thật** từ 2026-12-29. Giao ngay, không ai nhận thì gom kiện cùng hướng rồi mời lại. Kho không cần bấm.
-2. **Đơn trễ** (số 2): code xong 2026-12-29, đang TẮT, chưa đưa lên hệ thống thật. Ngày hẹn cố định (`promised_at`): cùng tỉnh 1 ngày, đường đi tới 350 km là 3 ngày, xa hơn 5 ngày, từ nước ngoài 7 ngày. Báo kho qua `src/late.ts`; người mua thấy trên trang đơn hàng.
+2. **Đơn trễ** (số 2): **đang chạy thật** từ 2026-12-29. Ngày hẹn cố định (`promised_at`): cùng tỉnh 1 ngày, đường đi tới 350 km là 3 ngày, xa hơn 5 ngày, từ nước ngoài 7 ngày. Báo kho qua `src/late.ts`; người mua thấy trên trang đơn hàng.
 3. **Dự báo thiếu người + đổi khu vực** (số 6 và 8, dùng kết quả gom đơn): chỉ được đổi khi không còn kiện, hoặc mọi kiện còn lại đều tới khu mới. Chỉ hiện những khu chọn được. Admin duyệt, và kiểm tra lại luật lúc duyệt.
 
 ## Đã thử trên hệ thống thật (2026-12-25)

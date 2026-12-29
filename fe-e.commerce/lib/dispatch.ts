@@ -153,7 +153,7 @@ export type AgentNote = {
   id: string;
   kind: AgentNoteKind;
   dispatchId: string | null;
-  data: { driverCode?: string; count?: number; needKind?: "shipper" | "truck"; minFree?: number };
+  data: { driverCode?: string; count?: number; needKind?: "shipper" | "truck"; minFree?: number; orderIds?: string[] };
   detail: string | null;
   createdAt: string;
   /** How a load the assistant sent out by itself stands now; absent on an older server. */
@@ -168,6 +168,9 @@ export const fetchHubDrivers = () => call<{ drivers: DriverCard[]; incoming: Inc
 export const fetchDriverLog = (userId: string) => call<LogEntry[]>(METHOD.get, `/api/hub/drivers/${id(userId)}/log`);
 export const createDispatch = (orderIds: string[], driverId?: string) =>
   call<DispatchView>(METHOD.post, "/api/hub/dispatches", { orderIds, ...(driverId ? { driverId } : {}) });
+/** Asks one of the hub's drivers who is off to start taking work. */
+export const askDriver = (userId: string, dispatchId?: string) =>
+  call<{ code: string | null }>(METHOD.post, `/api/hub/drivers/${id(userId)}/ask`, dispatchId ? { dispatchId } : {});
 export const cancelDispatch = (dispatchId: string) => call<null>(METHOD.post, `/api/hub/dispatches/${id(dispatchId)}/cancel`);
 export const retryDispatch = (dispatchId: string) => call<DispatchView>(METHOD.post, `/api/hub/dispatches/${id(dispatchId)}/retry`);
 export const handOver = (dispatchId: string, orderIds: string[]) =>

@@ -46,6 +46,12 @@ export const dispatchPaths = {
   },
   "/api/hub/drivers": { get: op("Hub", "My drivers with their state, and loads on the way here") },
   "/api/hub/drivers/{userId}/log": { get: op("Hub", "What happened between my hub and this driver", { ids: ["userId"] }) },
+  "/api/hub/drivers/{userId}/ask": {
+    post: op("Hub", "Ask one of my drivers who is off to start taking work", {
+      ids: ["userId"],
+      body: { dispatchId: text("The load they are needed for") },
+    }),
+  },
   "/api/hub/dispatches": {
     post: op("Hub", "Ask for someone to carry parcels that share the same next stop", {
       body: { orderIds, driverId: text("Asked first; left out, the nearest free driver is") },

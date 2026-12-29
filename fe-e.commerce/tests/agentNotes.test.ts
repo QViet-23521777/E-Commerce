@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { agentNoteText, isHistory, outcomeText } from "../lib/agentNotes.ts";
-import type { AgentNote } from "../lib/dispatch";
+import { agentNoteText, isHistory, lateHint, noteCards, offDutyFor, outcomeText } from "../lib/agentNotes.ts";
+import type { AgentNote, DriverCard } from "../lib/dispatch";
+import type { HubShipment } from "../lib/tracking";
 
 const load = (lang: string) => JSON.parse(readFileSync(new URL(`../messages/${lang}.json`, import.meta.url), "utf8"));
 const lookup = (json: unknown, key: string) =>
@@ -40,7 +41,7 @@ test("every assistant note has its text in both languages, with the values it fi
 
 test("the shipper banner and the hub panel texts exist in both languages", () => {
   for (const lang of ["vi", "en"]) {
-    for (const k of ["title", "intro", "why", "more", "fewer", "ask", "askCount", "turnOn", "askHint"]) {
+    for (const k of ["title", "intro", "loadTitle", "loadTitleMany", "askButton", "retryButton", "pickButton", "showParcels", "logButton", "more", "fewer", "ask", "askCount", "turnOn", "askHint"]) {
       assert.equal(typeof lookup(load(lang), `dispatch.agent.${k}`), "string", `${lang} ${k}`);
     }
   }
@@ -61,5 +62,55 @@ test("loads sent out automatically are history and say how they stand", () => {
     const text = outcomeText({ ...note("auto_sent"), outcome: { status, driverCode: "SP-1" } })!;
     for (const lang of ["vi", "en"]) assert.equal(typeof lookup(load(lang), text.key), "string", `${lang} ${text.key}`);
     assert.deepEqual(text.values, status === "accepted" ? { code: "SP-1" } : {});
+  }
+});
+
+const parcel = (o: Partial<HubShipment> = {}): HubShipment =>
+  ({ orderId: "o1", status: "at_hub", nextActions: [], nextLeg: { from: "a", to: "b", mode: "last_mile" }, carrier: null, transport: null, dispatch: null, dispatchable: false, ...o }) as HubShipment;
+const dispatchOf = (id: string, status: string) => ({ id, status, orderIds: ["o1"] }) as HubShipment["dispatch"];
+
+test("notes about one load make one card, gone once someone took it", () => {
+  const notes = [
+    { ...note("advice"), id: "3", dispatchId: "d1" },
+    { ...note("needs_more"), id: "2", dispatchId: "d1" },
+    { ...note("late", { orderIds: ["o2"] }), id: "1" },
+    { ...note("auto_sent"), id: "0", dispatchId: "d1" },
+  ];
+  const parcels = [parcel({ dispatch: dispatchOf("d1", "waiting") }), parcel({ orderId: "o2" })];
+  const cards = noteCards(notes, parcels);
+  assert.deepEqual(cards.map((c) => [c.kind, c.notes.length, c.parcels.map((p) => p.orderId)]), [["load", 2, ["o1"]], ["late", 1, ["o2"]]]);
+  assert.deepEqual(noteCards(notes, [parcel({ dispatch: dispatchOf("d1", "accepted") })]), []);
+});
+
+test("only drivers who are off and could carry it are suggested", () => {
+  const driver = (code: string, o: Partial<DriverCard> = {}) => ({ code, kind: "shipper", onDuty: false, capacity: 30, held: 0, ...o }) as DriverCard;
+  const all = [driver("on", { onDuty: true }), driver("truck", { kind: "truck" }), driver("full", { held: 30 }), driver("ok")];
+  assert.deepEqual(offDutyFor([parcel()], all).map((d) => d.code), ["ok"]);
+  const between = parcel({ nextLeg: { from: "a", to: "b", mode: "road" } });
+  assert.deepEqual(offDutyFor([between], all).map((d) => d.code), ["truck", "ok"]);
+});
+
+test("every state of a late parcel has its own words in both languages", () => {
+  const carrier = { userId: "u", code: "SP-1", plate: null };
+  const states = [
+    parcel(),
+    parcel({ dispatch: dispatchOf("d", "waiting") }),
+    parcel({ dispatch: dispatchOf("d", "offering") }),
+    parcel({ carrier }),
+    parcel({ nextLeg: { from: "a", to: "b", mode: "air" } }),
+    parcel({ status: "in_customs" }),
+    parcel({ status: "in_transit", carrier }),
+    parcel({ status: "in_transit" }),
+    parcel({ status: "out_for_delivery", carrier }),
+    parcel({ status: "out_for_delivery" }),
+  ].map(lateHint);
+  assert.equal(new Set(states.map((s) => s.key)).size, states.length);
+  for (const lang of ["vi", "en"]) {
+    const messages = load(lang);
+    for (const { key, values } of states) {
+      const text = lookup(messages, key);
+      assert.equal(typeof text, "string", `${lang} ${key}`);
+      assert.equal((text as string).includes("{code}"), "code" in values, `${lang} ${key}`);
+    }
   }
 });

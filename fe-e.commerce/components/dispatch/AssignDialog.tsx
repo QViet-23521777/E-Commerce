@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { createDispatch, errorNotice, type DriverCard } from "@/lib/dispatch";
+import { cancelDispatch, createDispatch, errorNotice, type DriverCard } from "@/lib/dispatch";
 import { noticeText, type Notice } from "@/lib/i18nKeys";
 import { DriverLine, StateBadge } from "./DriverBits";
 import Modal from "./Modal";
@@ -15,6 +15,8 @@ export default function AssignDialog({
   lastMile,
   drivers,
   initial,
+  replaces,
+  taken,
   onClose,
   onSent,
 }: {
@@ -24,21 +26,33 @@ export default function AssignDialog({
   lastMile: boolean;
   drivers: DriverCard[];
   initial?: string;
+  /** The search under way for these parcels; it ends once a choice is sent. */
+  replaces?: string;
+  /** Someone took them while this was open. */
+  taken?: boolean;
   onClose: () => void;
   onSent: () => void;
 }) {
   const t = useTranslations();
   const able = drivers.filter((d) => d.onDuty && (!lastMile || d.kind === "shipper") && d.capacity - d.held >= orderIds.length);
   const [driverId, setDriverId] = useState(initial && able.some((d) => d.userId === initial) ? initial : "");
+  const [ended, setEnded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Notice | null>(
     initial && !able.some((d) => d.userId === initial) ? { key: "dispatch.assign.cannotCarry" } : null,
   );
 
+  // Ending the old search ourselves also takes it off the list.
+  const gone = !!taken && !busy && !ended;
+
   async function send() {
     setBusy(true);
     setError(null);
     try {
+      if (replaces && !ended) {
+        await cancelDispatch(replaces);
+        setEnded(true);
+      }
       await createDispatch(orderIds, driverId || undefined);
       onSent();
     } catch (e) {
@@ -89,6 +103,7 @@ export default function AssignDialog({
       <p className="text-xs text-on-surface-variant mt-3">
         {t("dispatch.assign.timing")}
       </p>
+      {gone && <p role="alert" className="text-sm text-error mt-3">{t("dispatch.assign.taken")}</p>}
       {error && (
         <p role="alert" className="text-sm text-error mt-3">
           {noticeText(t, error)}
@@ -98,7 +113,7 @@ export default function AssignDialog({
         <button onClick={onClose} disabled={busy} className={SECONDARY}>
           {t("common.close")}
         </button>
-        <button onClick={send} disabled={busy} className={PRIMARY}>
+        <button onClick={send} disabled={busy || gone} className={PRIMARY}>
           {busy ? t("dispatch.assign.sending") : t("dispatch.assign.send")}
         </button>
       </div>

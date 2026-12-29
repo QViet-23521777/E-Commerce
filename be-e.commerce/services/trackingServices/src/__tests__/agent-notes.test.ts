@@ -176,3 +176,28 @@ test("a hub worker reads only their own hub's notes; others are refused", async 
   assert.deepEqual((await send("/api/tracking/hub/agent-notes", { method: "GET", user: "sorter", secret: null })).data, []);
   assert.equal((await send("/api/tracking/hub/agent-notes", { method: "GET", user: "nobody", secret: null })).status, 403);
 });
+
+test("a hub worker asks their own driver who is off, not too often", async () => {
+  const id = await stuck();
+  await makeDriver("b", "HCM-Q7", { onDuty: false });
+  await makeDriver("far", "DNAI", { onDuty: false });
+  const ask = (driver: string, body: unknown = { dispatchId: id }, user = STAFF) =>
+    send(`/api/tracking/hub/drivers/${driver}/ask`, { user, secret: null, body });
+  // The assistant asked already; a person may still follow up.
+  await note({ hubId: await hubIdOf("HCM-Q7"), dispatchId: id, driverId: "b", kind: "asked_on_duty" });
+  const done = await ask("b");
+  assert.equal(done.status, 201);
+  assert.deepEqual(done.data, { code: "B" });
+  assert.equal((await asDriver("/shipper/agent-asks", "b")).data[0].count, 1);
+  assert.deepEqual((await asStaff("/hub/agent-notes")).data.map((n: any) => [n.kind, n.data.driverCode]), [["asked_driver", "B"]]);
+  assert.equal((await ask("b")).status, 429);
+  setNow(() => new Date(Date.now() + 6 * 60_000));
+  assert.equal((await ask("b", {})).status, 201, "without a load");
+
+  assert.equal((await ask("a")).status, 409, "already taking work");
+  assert.equal((await ask("far")).status, 404, "another hub's driver");
+  assert.equal((await ask("b", { dispatchId: "x" })).status, 400);
+  assert.equal((await ask("b", {}, "nobody")).status, 403);
+  await rows(`UPDATE dispatches SET status = 'cancelled' WHERE id = '${id}'`);
+  assert.equal((await ask("b")).status, 409);
+});

@@ -10,6 +10,7 @@ const T = "http://tracking-service/api/tracking";
 const ROUTES: [role: "hub_staff" | "shipper" | "admin", method: string, path: string, upstream: string][] = [
   ["hub_staff", "GET", "/api/hub/drivers", "/hub/drivers"],
   ["hub_staff", "GET", "/api/hub/drivers/u-1/log", "/hub/drivers/u-1/log"],
+  ["hub_staff", "POST", "/api/hub/drivers/u-1/ask", "/hub/drivers/u-1/ask"],
   ["hub_staff", "POST", "/api/hub/dispatches", "/hub/dispatches"],
   ["hub_staff", "POST", "/api/hub/dispatches/d1/cancel", "/hub/dispatches/d1/cancel"],
   ["hub_staff", "POST", "/api/hub/dispatches/d1/retry", "/hub/dispatches/d1/retry"],
