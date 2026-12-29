@@ -20,6 +20,7 @@ const cases: AgentNote[] = [
   note("advice"),
   note("auto_sent", { count: 3 }),
   note("grouped", { count: 5 }),
+  note("late", { count: 2 }),
   note("something_new"),
 ];
 

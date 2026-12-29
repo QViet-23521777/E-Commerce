@@ -4,7 +4,7 @@ import { getDb } from "../db/client";
 import { dispatchItems, dispatchLog, dispatches, shipmentLegs, shipments, shippers } from "../db/schema";
 import { ScanError, now } from "../services/shipments";
 import { pinFinder } from "../services/shippers";
-import { bad, insertNote, lastNoteAt, shortText } from "./agent";
+import { UUID, bad, insertNote, lastNoteAt, shortText, strings } from "./agent";
 import { heldLegs } from "./drivers";
 import { activeCount, loadCandidates, openDispatch, retryLocked, type DispatchView } from "./engine";
 import { Db, Tx, pushChange, staffOf } from "./log";
@@ -19,7 +19,6 @@ const MAX_GROUP = 20;
 const GROUP_GAP_MS = 10 * 60 * 1000;
 const QUEUE_LIMIT = 500;
 const MAX_REASON = 500;
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 type Point = { lat: number; lng: number };
 /** Where a load goes, vague on purpose: a point rounded to about a kilometre, or a shop as a hash. */
@@ -75,7 +74,7 @@ const sendable = (db: Db | Tx, orderIds?: string[]) =>
         ),
       ),
     )
-    .orderBy(asc(shipments.createdAt), asc(shipments.id))
+    .orderBy(asc(shipments.promisedAt), asc(shipments.createdAt), asc(shipments.id)) // late ones first
     .limit(QUEUE_LIMIT);
 
 const vague = (n: number) => Math.round(n * 100) / 100;
@@ -147,13 +146,6 @@ export const agentQueue = async (): Promise<AgentQueue> => {
       ...together(g.map((l) => l.h)),
     })),
   };
-};
-
-const strings = (v: unknown, min: number, max: number): string[] => {
-  if (!Array.isArray(v) || v.length < min || v.length > max) throw bad();
-  const out = v.map((x) => shortText(x, 128));
-  if (out.some((x) => x === undefined) || new Set(out).size !== out.length) throw bad();
-  return out as string[];
 };
 
 /** Sends one load out for the assistant; the hub reads it in its history. */

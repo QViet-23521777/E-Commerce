@@ -24,6 +24,7 @@ import { LegShape, legShape } from "../geo/shape";
 import { Edge } from "../routing/dijkstra";
 import { HubRef, matchHub } from "../routing/match";
 import { userProfile } from "../lookup/users";
+import { daysLate, promiseDays, promisedBy } from "../routing/promise";
 import { PlannedLeg, computeEta, planRoute } from "../routing/plan";
 import { sellerAddress } from "../lookup/seller";
 import { getGpsStore } from "../gps/store";
@@ -62,6 +63,10 @@ export type TrackingView = {
   orderId: string;
   status: string;
   eta: string | null;
+  /** The day told to the buyer at the start; null for orders without a route. */
+  promisedAt: string | null;
+  /** Days past it while still not delivered; 0 when on time. */
+  daysLate: number;
   currentLegSeq: number;
   speed: number;
   lastLocation: { lat: number; lng: number; at: string } | null;
@@ -168,6 +173,9 @@ export const createShipmentForOrder = async (e: OrderProcessing): Promise<{ crea
   const eta = computeEta(at, legs, 1, new Map(refs.map((h) => [h.id, h])));
   const pickupRow = all.find((h) => h.ref.id === pickup.id)!.row;
   const deliveryRow = all.find((h) => h.ref.id === delivery.id)!.row;
+  const linkKm = new Map(links.map((l) => [linkKey(l.fromHubId, l.toHubId), l.distanceKm]));
+  const routeKm = legs.reduce((km, l) => km + (l.fromHubId && l.toHubId ? (linkKm.get(linkKey(l.fromHubId, l.toHubId)) ?? 0) : 0), 0);
+  const promisedAt = promisedBy(at, promiseDays(pickupRow, deliveryRow, routeKm));
   const pin = pinOf(e.shipping);
   const dest = pin ?? { lat: deliveryRow.lat, lng: deliveryRow.lng };
   const linkLines = new Map(links.map((l) => [linkKey(l.fromHubId, l.toHubId), l.polyline]));
@@ -196,6 +204,7 @@ export const createShipmentForOrder = async (e: OrderProcessing): Promise<{ crea
         status: "created",
         currentLegSeq: 1,
         eta,
+        promisedAt,
       })
       .onConflictDoNothing({ target: shipments.orderId })
       .returning({ id: shipments.id });
@@ -571,6 +580,8 @@ const buildView = async (orderId: string, viewer: Viewer): Promise<TrackingView 
     orderId: s.orderId,
     status: s.status,
     eta: s.eta ? s.eta.toISOString() : null,
+    promisedAt: s.promisedAt ? s.promisedAt.toISOString() : null,
+    daysLate: lateBy(s),
     currentLegSeq: s.currentLegSeq,
     speed: s.simSpeed ?? 1,
     lastLocation: await lastLocationOf(s, viewer),
@@ -617,6 +628,10 @@ export const getTrackingForUser = async (orderId: string, userId: string): Promi
   return buildView(orderId, viewer);
 };
 
+/** How many days an order that is still under way is past its promised day. */
+export const lateBy = (s: Pick<ShipmentRow, "status" | "promisedAt">): number =>
+  s.status === "delivered" || s.status === "cancelled" ? 0 : daysLate(s.promisedAt, now());
+
 /** One parcel on a hub's list: enough for staff to recognise it and act on it. */
 export type HubShipmentItem = {
   orderId: string;
@@ -626,6 +641,7 @@ export type HubShipmentItem = {
   address: string | null;
   shipperId: string | null;
   createdAt: string;
+  daysLate: number;
   /** The leg under way, or the one it waits for at the hub. */
   nextLeg: { from: string; to: string; mode: string } | null;
   carrier: { userId: string; code: string | null; plate: string | null } | null;
@@ -703,6 +719,7 @@ export const listHubShipments = async (
           : (s.destAddress ?? null),
         shipperId: s.shipperId ?? null,
         createdAt: s.createdAt.toISOString(),
+        daysLate: lateBy(s),
         nextLeg: leg
           ? {
               from: leg.fromHubId ? (hubNames.get(leg.fromHubId) ?? "") : SELLER,

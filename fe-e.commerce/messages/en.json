@@ -589,6 +589,8 @@
   "tracking": {
     "title": "Order journey",
     "eta": "Estimated delivery: <b>{date}</b>",
+    "promised": "Promised by: <b>{date}</b>",
+    "late": "Your order is {count, plural, one {# day} other {# days}} past the promised day. We are sorry for the delay.",
     "current": "Current",
     "to": "to",
     "arrivedAt": "Arrived {time}",
@@ -1964,6 +1966,7 @@
       "needsShipper": "The hub needs at least 1 more shipper with {minFree} free places.",
       "needsTruck": "The hub needs at least 1 more truck with {minFree} free places.",
       "advice": "New advice for a waiting load.",
+      "late": "{count, plural, one {# parcel is} other {# parcels are}} past the promised delivery day.",
       "autoSent": "Sent out a load of {count, plural, one {# parcel} other {# parcels}} automatically.",
       "grouped": "Grouped loads nobody took into one load of {count, plural, one {# parcel} other {# parcels}} and asked again.",
       "history": "Automatic dispatch history ({count, plural, one {# load} other {# loads}})",
@@ -2030,6 +2033,7 @@
       "noteSea": "Note the ship",
       "noteAir": "Note the flight",
       "waitShipper": "Waiting for the shipper to confirm",
+      "late": "{count, plural, one {# day} other {# days}} late",
       "waitHub": "Waiting for another hub"
     }
   },

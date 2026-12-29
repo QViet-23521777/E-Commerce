@@ -43,13 +43,31 @@ export default function OrderTimeline({
     (a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime(),
   );
 
+  const underWay = tracking.status !== "delivered" && tracking.status !== "cancelled";
+  const late = underWay && !!tracking.daysLate;
+  // Reckoned at the last scan, so a parcel left waiting can outlive it.
+  const etaPassed = validDate(tracking.eta) && validDate(tracking.promisedAt) && late && tracking.eta <= tracking.promisedAt;
+
   return (
     <div className="border-2 border-deep-navy rounded-xl p-6 bg-surface-container-lowest">
       <h2 className="font-semibold text-on-surface mb-1">{t("tracking.title")}</h2>
       {tracking.status === "in_customs" && (
         <p className="text-sm font-medium text-on-surface mb-1">{t("tracking.status.in_customs")}</p>
       )}
-      {tracking.eta && tracking.status !== "delivered" && tracking.status !== "cancelled" && (
+      {underWay && validDate(tracking.promisedAt) && (
+        <p className="text-sm text-on-surface-variant">
+          {t.rich("tracking.promised", {
+            date: date(tracking.promisedAt),
+            b: (chunks) => <span className="font-semibold text-on-surface">{chunks}</span>,
+          })}
+        </p>
+      )}
+      {late && (
+        <p role="status" className="my-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+          {t("tracking.late", { count: tracking.daysLate ?? 0 })}
+        </p>
+      )}
+      {tracking.eta && underWay && !etaPassed && (
         <p className="text-sm text-on-surface-variant mb-4">
           {t.rich("tracking.eta", {
             date: validDate(tracking.eta) ? date(tracking.eta) : "",

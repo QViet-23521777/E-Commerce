@@ -116,6 +116,8 @@ export const shipments = pgTable(
     currentLegSeq: integer("current_leg_seq").notNull().default(1),
     shipperId: text("shipper_id"),
     eta: timestamp("eta", { withTimezone: true }),
+    // Told to the buyer once and never moved, unlike eta; late means after it.
+    promisedAt: timestamp("promised_at", { withTimezone: true }),
     attempts: integer("attempts").notNull().default(0),
     simSpeed: integer("sim_speed"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -304,7 +306,7 @@ export const dispatchLog = pgTable(
   ],
 );
 
-export const AGENT_NOTE_KINDS = ["retried", "asked_driver", "asked_on_duty", "needs_more", "advice", "auto_sent", "grouped"] as const;
+export const AGENT_NOTE_KINDS = ["retried", "asked_driver", "asked_on_duty", "needs_more", "advice", "auto_sent", "grouped", "late"] as const;
 
 // What the dispatch assistant did or found. No driver_id: for the hub's staff;
 // with one: for that driver alone (only "asked_on_duty" is ever sent to one).

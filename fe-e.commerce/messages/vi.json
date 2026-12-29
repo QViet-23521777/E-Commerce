@@ -589,6 +589,8 @@
   "tracking": {
     "title": "Hành trình đơn hàng",
     "eta": "Dự kiến giao: <b>{date}</b>",
+    "promised": "Hẹn giao chậm nhất: <b>{date}</b>",
+    "late": "Đơn của bạn đang chậm {count} ngày so với ngày hẹn. Xin lỗi bạn vì sự chậm trễ này.",
     "current": "Hiện tại",
     "to": "đến",
     "arrivedAt": "Đã đến {time}",
@@ -1964,6 +1966,7 @@
       "needsShipper": "Kho cần thêm ít nhất 1 shipper còn trống từ {minFree} chỗ.",
       "needsTruck": "Kho cần thêm ít nhất 1 xe tải còn trống từ {minFree} chỗ.",
       "advice": "Có đề xuất mới cho lượt đang chờ.",
+      "late": "{count} kiện đã quá ngày hẹn giao.",
       "autoSent": "Đã tự giao lượt {count} kiện.",
       "grouped": "Đã gom các lượt chưa ai nhận thành một lượt {count} kiện và mời lại.",
       "history": "Lịch sử tự giao ({count})",
@@ -2030,6 +2033,7 @@
       "noteSea": "Ghi chuyến tàu",
       "noteAir": "Ghi chuyến bay",
       "waitShipper": "Chờ shipper xác nhận",
+      "late": "Muộn {count} ngày",
       "waitHub": "Chờ kho khác"
     }
   },

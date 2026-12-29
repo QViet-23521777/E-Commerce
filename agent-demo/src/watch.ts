@@ -10,6 +10,7 @@
 import { canAct, carryOut, describePlan, planFor } from "./actions.js";
 import { autoDispatchLoop, autoDispatchOn } from "./auto-dispatch.js";
 import { printResult } from "./checks.js";
+import { lateOn, latePass } from "./late.js";
 import { drivers, offers, type Dispatch } from "./data.js";
 import { loadData } from "./db.js";
 import { MODELS, askWithFallback } from "./gemini-brain.js";
@@ -95,10 +96,13 @@ if (!process.env.GEMINI_API_KEY) {
 console.log(canAct() ? "🛠  Chế độ TỰ LÀM: gửi lại từ đầu, nhắn người chở, báo kho." : "👀 Chế độ CHỈ ĐỀ XUẤT (chưa có TRACKING_AGENT_URL + AGENT_SECRET).");
 console.log(`🤖 Agent tự chạy mỗi ${INTERVAL_MIN} phút. Mô hình: ${MODELS.join(" → ")} → đề xuất theo luật. Dừng: Ctrl+C`);
 
+if (lateOn()) console.log("⏰ ĐƠN GIAO MUỘN đang bật: kiểm tra ở mỗi vòng.");
+
 // Chạy riêng, để kiện mới không phải đợi vòng "đơn kẹt" (vòng này có lúc chờ AI cả phút).
 const autoDispatch = autoDispatchOn() ? autoDispatchLoop(() => stopping) : Promise.resolve();
 
 while (!stopping) {
+  if (lateOn()) await latePass();
   try {
     await round();
   } catch (err) {

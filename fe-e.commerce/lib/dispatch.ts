@@ -147,7 +147,7 @@ export async function inParts(orderIds: string[], send: (part: string[]) => Prom
 }
 
 // Hub staff
-export type AgentNoteKind = "retried" | "asked_driver" | "needs_more" | "advice" | "auto_sent" | "grouped";
+export type AgentNoteKind = "retried" | "asked_driver" | "needs_more" | "advice" | "auto_sent" | "grouped" | "late";
 /** What the dispatch assistant did or found for this hub; `detail` is its own words, Vietnamese only. */
 export type AgentNote = {
   id: string;

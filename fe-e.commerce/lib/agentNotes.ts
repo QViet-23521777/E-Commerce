@@ -13,6 +13,8 @@ export const agentNoteText = (n: AgentNote): { key: string; values: Record<strin
         key: n.data.needKind === "truck" ? "dispatch.agent.needsTruck" : "dispatch.agent.needsShipper",
         values: { minFree: n.data.minFree ?? count },
       };
+    case "late":
+      return { key: "dispatch.agent.late", values: { count } };
     case "auto_sent":
       return { key: "dispatch.agent.autoSent", values: { count } };
     case "grouped":

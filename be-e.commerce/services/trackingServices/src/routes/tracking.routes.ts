@@ -21,6 +21,7 @@ import dispatchRoutes from "./dispatch.routes";
 import { fail, handleError, requireAdmin, requireUser, userId, answer, bodyOf } from "./http";
 import { addNote, agentAuth, agentRetry, type NoteInput } from "../dispatch/agent";
 import { agentGroup, agentQueue, agentSend } from "../dispatch/auto";
+import { lateToTell, tellLate } from "../dispatch/late";
 
 const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -240,6 +241,8 @@ internalRoutes.post(
   }),
 );
 internalRoutes.get("/agent/queue", agentAuth, answer(() => agentQueue()));
+internalRoutes.get("/agent/late", agentAuth, answer(() => lateToTell()));
+internalRoutes.post("/agent/late", agentAuth, answer(async (c) => tellLate(await bodyOf(c)), 201));
 internalRoutes.post("/agent/dispatches", agentAuth, answer(async (c) => agentSend(await bodyOf(c)), 201));
 internalRoutes.post("/agent/dispatches/group", agentAuth, answer(async (c) => agentGroup(await bodyOf(c))));
 internalRoutes.post(

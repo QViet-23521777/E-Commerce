@@ -79,6 +79,11 @@ export default function HubParcelRow({
           >
             {translateOr(t, `tracking.status.${s.status}`, s.status)}
           </span>
+          {!!s.daysLate && (
+            <span className="px-2 py-0.5 rounded-full border text-[11px] font-semibold bg-red-50 text-red-800 border-red-200">
+              {t("hub.row.late", { count: s.daysLate })}
+            </span>
+          )}
         </div>
         {s.nextLeg && (
           <p className="text-xs font-semibold text-on-surface mt-0.5">

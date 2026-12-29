@@ -55,6 +55,9 @@ export interface TrackingView {
   orderId: string;
   status: ShipmentStatus;
   eta: string | null;
+  /** The day promised at the start, and days past it; absent from an older backend. */
+  promisedAt?: string | null;
+  daysLate?: number;
   currentLegSeq: number;
   /** Simulation speed multiplier (1 = real time). */
   speed: number;
@@ -83,6 +86,8 @@ export interface HubShipment {
   /** The shipper carrying it, once out for delivery. */
   shipperId?: string | null;
   createdAt?: string;
+  /** Days past the day promised to the buyer; absent from an older backend. */
+  daysLate?: number;
   /** The leg under way, or the one it waits for at the hub. */
   nextLeg: { from: string; to: string; mode: TrackingLeg["mode"] } | null;
   carrier: { userId: string; code: string | null; plate: string | null } | null;

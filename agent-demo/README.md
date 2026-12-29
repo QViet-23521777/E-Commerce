@@ -105,3 +105,10 @@ Khi thử nên cho agent chạy nhanh: `AGENT_DETACH=1 AGENT_INTERVAL_MIN=1 AGEN
 - Chạy đúng một lần để thử: `AGENT_AUTO_DISPATCH=1 npm run docker -- dispatch`. **Lệnh này giao thật** trên máy chủ mà `TRACKING_AGENT_URL` trỏ tới.
 - Máy chủ phải là bản có `/internal/agent/queue` (migration 0005).
 - Kho vừa huỷ giao, hoặc giao khách thất bại: agent không đụng tới, kho tự giao tay.
+
+## Đơn giao muộn
+Ngày hẹn được lưu lúc tạo vận đơn và không đổi: cùng tỉnh 1 ngày, đường đi tới 350 km là 3 ngày, xa hơn 5 ngày, từ nước ngoài 7 ngày (tính hết ngày đó, giờ Việt Nam). Qua ngày đó là muộn.
+
+- Mỗi vòng của `watch`, agent báo kho đang phụ trách: kiện nào muộn mấy ngày và nên làm gì. Mỗi kiện báo một kho một lần trong 24 giờ. Không gọi AI.
+- Bật: `AGENT_LATE_ORDERS=1` trong `.env`, rồi tạo lại container `watch`. Chạy một lần: `AGENT_LATE_ORDERS=1 npm run docker -- late` (**báo thật** cho kho).
+- Lời khuyên: `src/late.ts`. Luật ngày hẹn: `trackingServices/src/routing/promise.ts` (cần migration 0006).

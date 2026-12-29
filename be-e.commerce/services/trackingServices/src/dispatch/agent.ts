@@ -5,13 +5,14 @@ import { getDb } from "../db/client";
 import { AGENT_NOTE_KINDS, agentNotes, dispatches, hubStaff, hubs, shippers } from "../db/schema";
 import { ScanError, now } from "../services/shipments";
 import { retryDispatchAsAgent, type DispatchView } from "./engine";
+import { lateParcels } from "./late";
 import { Tx, pushChange, staffOf } from "./log";
 
 // The dispatch assistant (agent-demo/): it may ask everyone again and leave notes,
 // nothing else. Its own secret, so it never holds the one every service trusts.
 
 type NoteKind = (typeof AGENT_NOTE_KINDS)[number];
-const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+export const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const MAX_DETAIL = 2000;
 /** A driver is asked at most once per dispatch in this time, and this many times in all. */
 const ASK_AGAIN_MS = 60 * 60 * 1000;
@@ -51,6 +52,13 @@ export const shortText = (v: unknown, max: number): string | undefined => {
   return v;
 };
 
+export const strings = (v: unknown, min: number, max: number): string[] => {
+  if (!Array.isArray(v) || v.length < min || v.length > max) throw bad();
+  const out = v.map((x) => shortText(x, 128));
+  if (out.some((x) => x === undefined) || new Set(out).size !== out.length) throw bad();
+  return out as string[];
+};
+
 /** Only the fields a page knows how to show; anything else is refused, not stored. */
 const dataOf = (v: unknown): Record<string, unknown> => {
   if (v === undefined) return {};
@@ -88,8 +96,8 @@ export const insertNote = async (
 /** Stores one note and tells its readers; `{saved: false}` when the same driver was asked too lately. */
 export const addNote = async (input: NoteInput): Promise<{ saved: boolean }> => {
   const kind = input.kind as NoteKind;
-  // The last two are only ever written along with the act itself (auto.ts).
-  if (!AGENT_NOTE_KINDS.includes(kind) || kind === "auto_sent" || kind === "grouped") throw bad();
+  // The last three are only ever written by the act itself (auto.ts, late.ts).
+  if (!AGENT_NOTE_KINDS.includes(kind) || kind === "auto_sent" || kind === "grouped" || kind === "late") throw bad();
   if (typeof input.hubId !== "string" || !UUID.test(input.hubId)) throw bad();
   const hubId = input.hubId;
   const dispatchId = input.dispatchId === undefined ? null : input.dispatchId;
@@ -208,7 +216,17 @@ export const hubNotes = async (staffId: string): Promise<AgentNoteView[]> => {
   const found = [...(await newest(false)), ...(await newest(true))].sort(
     (a, b) => b.note.createdAt.getTime() - a.note.createdAt.getTime(),
   );
-  return found.map(({ note: r, status, driverCode }) => ({
+  // A late parcel that was delivered or moved on is no longer this hub's to chase.
+  const lateIds = found.flatMap(({ note: n }) => (n.kind === "late" ? (n.data.orderIds as string[]) : []));
+  const stillHere = new Set(
+    lateIds.length === 0 ? [] : (await lateParcels(db, lateIds)).filter((p) => p.hubId === staff.hubId).map((p) => p.orderId),
+  );
+  for (const { note: n } of found) {
+    if (n.kind !== "late") continue;
+    const orderIds = (n.data.orderIds as string[]).filter((o) => stillHere.has(o));
+    n.data = { count: orderIds.length, orderIds };
+  }
+  return found.filter(({ note: n }) => n.kind !== "late" || n.data.count !== 0).map(({ note: r, status, driverCode }) => ({
     id: r.id,
     kind: r.kind,
     dispatchId: r.dispatchId,
