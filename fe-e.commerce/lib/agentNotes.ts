@@ -40,7 +40,7 @@ export const outcomeText = (n: AgentNote): { key: string; values: Record<string,
 export type NoteCard = {
   id: string;
   kind: "load" | "late" | "other";
-  /** Newest first. */
+  /** Newest first; empty while the assistant has not written about this load. */
   notes: AgentNote[];
   /** Still on the hub's list and still a matter for this card. */
   parcels: HubShipment[];
@@ -48,7 +48,10 @@ export type NoteCard = {
 
 const searching = (s: HubShipment) => s.dispatch?.status === "offering" || s.dispatch?.status === "waiting";
 
-/** Notes grouped by what they are about. A load that found its driver has nothing left to decide, so its card goes. */
+/**
+ * Notes grouped by what they are about, and a card for every load still looking for a driver, noted or not:
+ * the assistant writes only after a while, and a new search starts without notes. The card goes once someone takes the load.
+ */
 export function noteCards(notes: readonly AgentNote[], parcels: readonly HubShipment[]): NoteCard[] {
   const cards = new Map<string, NoteCard>();
   for (const n of notes) {
@@ -58,6 +61,10 @@ export function noteCards(notes: readonly AgentNote[], parcels: readonly HubShip
     const card = cards.get(key) ?? { id: key, kind, notes: [], parcels: [] };
     card.notes.push(n);
     cards.set(key, card);
+  }
+  for (const s of parcels) {
+    const id = s.dispatch?.id;
+    if (id && searching(s) && !cards.has(id)) cards.set(id, { id, kind: "load", notes: [], parcels: [] });
   }
   return [...cards.values()]
     .map((c) => {

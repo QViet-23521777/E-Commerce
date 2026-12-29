@@ -84,6 +84,16 @@ test("notes about one load make one card, gone once someone took it", () => {
 
 const driver = (code: string, o: Partial<DriverCard> = {}) => ({ code, kind: "shipper", onDuty: false, capacity: 30, held: 0, ...o }) as DriverCard;
 
+test("a load still looking for a driver has a card before the assistant writes about it", () => {
+  // The hub invited someone in place of d1: d2 is new and has no notes yet.
+  const notes = [{ ...note("advice"), id: "1", dispatchId: "d1" }, { ...note("auto_sent"), id: "2", dispatchId: "d2" }];
+  for (const status of ["offering", "waiting"]) {
+    const cards = noteCards(notes, [parcel({ dispatch: dispatchOf("d2", status) }), parcel({ orderId: "o2", dispatch: dispatchOf("d2", status) })]);
+    assert.deepEqual(cards.map((c) => [c.id, c.kind, c.notes.length, c.parcels.length]), [["d2", "load", 0, 2]], status);
+  }
+  assert.deepEqual(noteCards(notes, [parcel({ dispatch: dispatchOf("d2", "accepted") })]), []);
+});
+
 test("only drivers who could carry it are suggested, those on duty apart from those off", () => {
   const all = [driver("on", { onDuty: true }), driver("truck", { kind: "truck" }), driver("full", { held: 30 }), driver("ok")];
   const codes = (p: HubShipment) => {

@@ -184,7 +184,7 @@ export default function AgentNotes({ parcels, drivers, busy, renderParcel, onAsk
       <ul className="space-y-4">
         {shown.map((c) => (
           <li key={c.id} className="text-sm border-l-4 border-primary-container pl-3">
-            <span className="float-right ml-2 text-xs text-on-surface-variant">{f.time(c.notes[0].createdAt)}</span>
+            {c.notes[0] && <span className="float-right ml-2 text-xs text-on-surface-variant">{f.time(c.notes[0].createdAt)}</span>}
             {c.kind === "load" ? loadCard(c) : c.kind === "late" ? lateCard(c) : <p className="text-on-surface">{line(c.notes[0])}</p>}
           </li>
         ))}
