@@ -87,15 +87,22 @@ export const ruleBasedAnswer = (dispatchId: string): string => {
   return `${need} ${said ? "Người chở được đều đã từ chối." : "Chưa có ai chở được."} Bạn mời lại sau ít phút, hoặc tìm thêm một ${kind} còn trống ${d.size} chỗ.`;
 };
 
+/** Bỏ dấu in đậm, ngoặc kép và ngoặc đơn, để đọc như lời nói bình thường. */
+const plain = (text: string): string =>
+  text
+    .replace(/\*\*|["“”]/g, "")
+    .replace(/\s*\(((?:SP|XT)-\d{3})\)/g, " $1")
+    .replace(/\s*\(([^()]*)\)(?=(\s*(?:[.,;:!?]|$))?)/g, (_all, inside: string, end?: string) => `, ${inside}${end === undefined ? "," : ""}`);
+
 /** Gắn tên thật vào lần nhắc đầu tiên của mỗi mã, chỉ để hiện cho nhân viên kho. */
 export const withNames = (text: string): string => {
   const seen = new Set<string>();
-  return text.replace(/\*\*/g, "").replace(/(\()?\b((?:SP|XT)-\d{3})\b(\))?/g, (all, open: string | undefined, code: string, close: string | undefined) => {
+  return plain(text).replace(/\b(?:SP|XT)-\d{3}\b/g, (code) => {
     const name = drivers.find((x) => x.code === code)?.name;
     // Dữ liệu thật: database tracking không có tên, nên chỉ hiện mã.
-    if (!name || seen.has(code)) return all;
+    if (!name || seen.has(code)) return code;
     seen.add(code);
-    return open && close ? `(${code}, ${name})` : `${open ?? ""}${code} (${name})${close ?? ""}`;
+    return `${name} ${code}`;
   });
 };
 

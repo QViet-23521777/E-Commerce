@@ -1963,9 +1963,9 @@
       "title": "Trợ lý điều phối",
       "intro": "Trợ lý theo dõi các đơn chưa có người chở và đơn quá hẹn. Bạn chọn cách xử lý ngay ở đây.",
       "retried": "Đã gửi lại từ đầu lượt {count} kiện vì có người chở được.",
-      "askedDriver": "Đã nhắn {code} bật \"Nhận việc\" để chở lượt đang chờ.",
-      "needsShipper": "Kho cần thêm ít nhất 1 shipper còn trống từ {minFree} chỗ.",
-      "needsTruck": "Kho cần thêm ít nhất 1 xe tải còn trống từ {minFree} chỗ.",
+      "askedDriver": "Đã nhắn {code} bật nhận việc.",
+      "needsShipper": "Kho cần thêm một shipper còn chỗ cho {minFree} kiện.",
+      "needsTruck": "Kho cần thêm một xe tải còn chỗ cho {minFree} kiện.",
       "advice": "Có đề xuất mới cho lượt đang chờ.",
       "late": "{count} kiện đã quá ngày hẹn giao.",
       "autoSent": "Đã tự giao lượt {count} kiện.",
@@ -1991,6 +1991,19 @@
       "pickButton": "Chọn người chở",
       "showParcels": "Xem {count} kiện",
       "logButton": "Xem hoạt động của {code}",
+      "askButtonHint": "Người này đang nghỉ nhưng còn chỗ chở.",
+      "inviteButton": "Mời riêng {code}",
+      "inviteHint": "Người này đang nhận việc và còn chỗ chở.",
+      "retryHint": "Hỏi lại từng người đang rảnh, gần kho hỏi trước.",
+      "pickHint": "Xem danh sách rồi tự chọn một người.",
+      "details": "Xem ghi chú của trợ lý",
+      "situation": {
+        "asking": "Đang hỏi người chở, đợi họ trả lời.",
+        "untaken": "{code} còn chỗ chở nhưng chưa nhận đơn này.",
+        "untakenMany": "Kho có người còn chỗ chở nhưng chưa ai nhận đơn này.",
+        "offDuty": "Kho hiện chưa có ai rảnh và còn chỗ chở. {code} chở được nhưng đang nghỉ.",
+        "none": "Kho hiện chưa có ai rảnh và còn chỗ chở đơn này."
+      },
       "lateHint": {
         "customs": "Đang chờ thông quan, bạn hỏi hải quan xem còn thiếu gì.",
         "delivering": "{code} đang đi giao, bạn hỏi thử có vướng gì không.",
@@ -2000,7 +2013,7 @@
         "accepted": "{code} đã nhận nhưng chưa lấy hàng, bạn bàn giao hoặc lấy lại cho người khác.",
         "transport": "Đang chờ chuyến, bạn xếp vào chuyến sớm nhất nhé.",
         "asking": "Đang hỏi người chở, bạn đợi thêm chút.",
-        "nobody": "Chưa ai nhận chở, bạn nhắn người đang nghỉ hoặc mời lại.",
+        "nobody": "Chưa ai nhận chở, bạn chọn cách xử lý nhé.",
         "unassigned": "Chưa giao cho ai, bạn bấm Giao đơn nhé."
       }
     }
@@ -2055,7 +2068,8 @@
       "late": "Muộn {count} ngày",
       "waitHub": "Chờ kho khác"
     },
-    "asked": "Đã nhắn {code}. Khi bật nhận việc, bạn ấy sẽ được mời đơn."
+    "asked": "Đã nhắn {code}. Khi bật nhận việc, bạn ấy sẽ được mời đơn.",
+    "invited": "Đã mời {code}, đang chờ trả lời"
   },
   "shipper": {
     "eyebrow": "Shipper",

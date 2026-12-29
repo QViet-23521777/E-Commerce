@@ -19,6 +19,7 @@ import { isLoggedIn } from "@/lib/auth";
 import {
   askDriver,
   cancelDispatch,
+  createDispatch,
   errorNotice,
   fetchHubDrivers,
   handOver,
@@ -241,6 +242,12 @@ export default function HubPage() {
       await askDriver(d.userId, dispatchId);
       return { ok: { key: "hub.asked", values: { code: d.code } } };
     }, []);
+  const invite = (d: DriverCard, parcels: HubShipment[], dispatchId: string) =>
+    run(async () => {
+      await cancelDispatch(dispatchId);
+      await createDispatch(parcels.map((s) => s.orderId), d.userId);
+      return { ok: { key: "hub.invited", values: { code: d.code } } };
+    }, []);
   const saveTransport = (parcels: HubShipment[], p: { company: string; ref: string }) =>
     run(async () => {
       for (const s of parcels) await noteTransport(s.orderId, p);
@@ -328,6 +335,7 @@ export default function HubPage() {
             renderParcel={parcelRow}
             onAsk={(d, dispatchId) => void ask(d, dispatchId)}
             onRetry={(dispatchId) => void retryLoad(dispatchId)}
+            onInvite={(d, parcels, dispatchId) => void invite(d, parcels, dispatchId)}
             onAssign={(parcels, replaces) => setOpen({ kind: "assign", parcels, replaces })}
             onLog={(driver) => setOpen({ kind: "log", driver })}
           />

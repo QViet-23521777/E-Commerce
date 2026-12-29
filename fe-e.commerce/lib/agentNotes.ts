@@ -70,12 +70,29 @@ export function noteCards(notes: readonly AgentNote[], parcels: readonly HubShip
     .filter((c) => c.kind === "other" || c.parcels.length > 0);
 }
 
-/** Drivers of this hub who could take these parcels but are not taking work now. */
-export const offDutyFor = (parcels: readonly HubShipment[], drivers: readonly DriverCard[]): DriverCard[] => {
+/** Drivers of this hub with room for all these parcels: taking work now, or off. Two of each are enough to choose from. */
+export const ableFor = (
+  parcels: readonly HubShipment[],
+  drivers: readonly DriverCard[],
+): { onDuty: DriverCard[]; offDuty: DriverCard[] } => {
   const toBuyer = parcels.some((s) => s.nextLeg?.mode === "last_mile");
-  return drivers
-    .filter((d) => !d.onDuty && (!toBuyer || d.kind === "shipper") && d.capacity - d.held >= parcels.length)
-    .slice(0, 2);
+  const able = drivers.filter((d) => (!toBuyer || d.kind === "shipper") && d.capacity - d.held >= parcels.length);
+  return { onDuty: able.filter((d) => d.onDuty).slice(0, 2), offDuty: able.filter((d) => !d.onDuty).slice(0, 2) };
+};
+
+/** Why a load has no driver, in one sentence, from how things stand now and not from an older note. */
+export const loadSituation = (
+  parcels: readonly HubShipment[],
+  drivers: readonly DriverCard[],
+): { key: string; values: Record<string, string> } => {
+  const at = (name: string, code?: string) => {
+    const values: Record<string, string> = code ? { code } : {};
+    return { key: `dispatch.agent.situation.${name}`, values };
+  };
+  if (parcels[0]?.dispatch?.status === "offering") return at("asking");
+  const { onDuty, offDuty } = ableFor(parcels, drivers);
+  if (onDuty[0]) return onDuty.length > 1 ? at("untakenMany") : at("untaken", onDuty[0].code);
+  return offDuty[0] ? at("offDuty", offDuty[0].code) : at("none");
 };
 
 /** Where a late parcel stands now, said to the person who has to move it. */

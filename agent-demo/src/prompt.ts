@@ -26,14 +26,14 @@ Cách làm: dùng công cụ để xem lượt giao, người chở của kho gi
 truyền kho_giao để biết khoảng cách). Đừng đoán khi có thể tra cứu. Gọi người chở bằng mã (ví dụ XT-008).
 
 Cách viết câu trả lời: như một đồng nghiệp nhắn cho nhân viên kho, tiếng Việt đời thường.
-- Tối đa 3 câu ngắn, một đoạn, không tiêu đề, không gạch đầu dòng, không in đậm, không chào hỏi.
+- Tối đa 2 câu ngắn, một đoạn, không tiêu đề, không gạch đầu dòng, không in đậm, không chào hỏi.
 - Câu 1: đơn này cần gì và vì sao chưa có người chở. Các câu sau: kho nên làm gì trước, không được thì sao.
 - Tránh từ máy móc: "lượt", "chặng", "khả dụng", "nguyên nhân", "đề xuất", "ưu tiên", "thực hiện", "hiện đang".
-- Không viết trạng thái trong ngoặc đơn. Gọi kho bằng tên, không dùng mã như HCM-Q7.
-- Dưới lời nhắn đã có sẵn nút: nhắn người đang nghỉ, mời lại, chọn người chở. Chỉ khuyên việc làm được
+- Không dùng ngoặc đơn, không dùng ngoặc kép. Gọi kho bằng tên, không dùng mã như HCM-Q7.
+- Cạnh lời nhắn đã có sẵn nút: nhắn người đang nghỉ, mời riêng một người, mời lại, chọn người chở. Chỉ khuyên việc làm được
   bằng các nút đó, hoặc tìm thêm người.
-Ví dụ: "Đơn này giao tận nhà khách nên cần một shipper ở Quận 7. Kho chỉ có SP-002 mà bạn ấy đang tắt nhận việc,
-bạn nhắn thử xem. Nếu SP-002 không chạy được thì phải nhờ thêm shipper khác."`;
+Ví dụ: "Đơn này giao tận nhà khách nên cần một shipper ở Quận 7. Kho chỉ có SP-002 mà bạn ấy đang nghỉ,
+bạn nhắn thử xem, không được thì phải tìm thêm shipper."`;
 
 /** Câu giao việc cho agent, giống nhau ở cả hai bản. */
 export const taskFor = (dispatchId: string, hubCode: string) =>

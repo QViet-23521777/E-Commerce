@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { agentNoteText, isHistory, lateHint, noteCards, offDutyFor, outcomeText } from "../lib/agentNotes.ts";
+import { agentNoteText, isHistory, lateHint, loadSituation, noteCards, ableFor, outcomeText } from "../lib/agentNotes.ts";
 import type { AgentNote, DriverCard } from "../lib/dispatch";
 import type { HubShipment } from "../lib/tracking";
 
@@ -41,7 +41,7 @@ test("every assistant note has its text in both languages, with the values it fi
 
 test("the shipper banner and the hub panel texts exist in both languages", () => {
   for (const lang of ["vi", "en"]) {
-    for (const k of ["title", "intro", "loadTitle", "loadTitleMany", "askButton", "retryButton", "pickButton", "showParcels", "logButton", "more", "fewer", "ask", "askCount", "turnOn", "askHint"]) {
+    for (const k of ["title", "intro", "loadTitle", "loadTitleMany", "askButton", "askButtonHint", "inviteButton", "inviteHint", "retryButton", "retryHint", "pickButton", "pickHint", "details", "reason", "showParcels", "logButton", "more", "fewer", "ask", "askCount", "turnOn", "askHint"]) {
       assert.equal(typeof lookup(load(lang), `dispatch.agent.${k}`), "string", `${lang} ${k}`);
     }
   }
@@ -82,12 +82,37 @@ test("notes about one load make one card, gone once someone took it", () => {
   assert.deepEqual(noteCards(notes, [parcel({ dispatch: dispatchOf("d1", "accepted") })]), []);
 });
 
-test("only drivers who are off and could carry it are suggested", () => {
-  const driver = (code: string, o: Partial<DriverCard> = {}) => ({ code, kind: "shipper", onDuty: false, capacity: 30, held: 0, ...o }) as DriverCard;
+const driver = (code: string, o: Partial<DriverCard> = {}) => ({ code, kind: "shipper", onDuty: false, capacity: 30, held: 0, ...o }) as DriverCard;
+
+test("only drivers who could carry it are suggested, those on duty apart from those off", () => {
   const all = [driver("on", { onDuty: true }), driver("truck", { kind: "truck" }), driver("full", { held: 30 }), driver("ok")];
-  assert.deepEqual(offDutyFor([parcel()], all).map((d) => d.code), ["ok"]);
+  const codes = (p: HubShipment) => {
+    const { onDuty, offDuty } = ableFor([p], all);
+    return [onDuty.map((d) => d.code), offDuty.map((d) => d.code)];
+  };
+  assert.deepEqual(codes(parcel()), [["on"], ["ok"]]);
   const between = parcel({ nextLeg: { from: "a", to: "b", mode: "road" } });
-  assert.deepEqual(offDutyFor([between], all).map((d) => d.code), ["truck", "ok"]);
+  assert.deepEqual(codes(between), [["on"], ["truck", "ok"]]);
+});
+
+test("the reason a load has no driver follows how things stand now", () => {
+  const waiting = [parcel({ dispatch: dispatchOf("d", "waiting") })];
+  const on = driver("SP-1", { onDuty: true });
+  const all = [
+    loadSituation([parcel({ dispatch: dispatchOf("d", "offering") })], [on]),
+    loadSituation(waiting, [on]),
+    loadSituation(waiting, [on, driver("SP-2", { onDuty: true })]),
+    loadSituation(waiting, [driver("SP-3")]),
+    loadSituation(waiting, [driver("SP-4", { held: 30 })]),
+  ];
+  assert.deepEqual(all.map((s) => s.key.split(".").pop()), ["asking", "untaken", "untakenMany", "offDuty", "none"]);
+  for (const lang of ["vi", "en"]) {
+    for (const { key, values } of all) {
+      const text = lookup(load(lang), key);
+      assert.equal(typeof text, "string", `${lang} ${key}`);
+      assert.equal((text as string).includes("{code}"), "code" in values, `${lang} ${key}`);
+    }
+  }
 });
 
 test("every state of a late parcel has its own words in both languages", () => {

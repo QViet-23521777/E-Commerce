@@ -1963,9 +1963,9 @@
       "title": "Dispatch assistant",
       "intro": "Watches parcels without a driver and late ones. Decide what to do right here.",
       "retried": "Sent a load of {count, plural, one {# parcel} other {# parcels}} out again from the start: someone can now carry it.",
-      "askedDriver": "Asked {code} to turn on \"Take jobs\" for a waiting load.",
-      "needsShipper": "The hub needs at least 1 more shipper with {minFree} free places.",
-      "needsTruck": "The hub needs at least 1 more truck with {minFree} free places.",
+      "askedDriver": "Asked {code} to start taking jobs.",
+      "needsShipper": "The hub needs one more shipper with room for {minFree, plural, one {# parcel} other {# parcels}}.",
+      "needsTruck": "The hub needs one more truck with room for {minFree, plural, one {# parcel} other {# parcels}}.",
       "advice": "New advice for a waiting load.",
       "late": "{count, plural, one {# parcel is} other {# parcels are}} past the promised delivery day.",
       "autoSent": "Sent out a load of {count, plural, one {# parcel} other {# parcels}} automatically.",
@@ -1991,6 +1991,19 @@
       "pickButton": "Pick a driver",
       "showParcels": "See {count, plural, one {# parcel} other {# parcels}}",
       "logButton": "See activity of {code}",
+      "askButtonHint": "Off right now, but has room.",
+      "inviteButton": "Offer it to {code}",
+      "inviteHint": "Taking jobs now and has room.",
+      "retryHint": "Goes through everyone free again, nearest to the hub first.",
+      "pickHint": "See the list and choose someone yourself.",
+      "details": "See the assistant's notes",
+      "situation": {
+        "asking": "A driver is being asked, waiting for the answer.",
+        "untaken": "{code} has room but has not taken this.",
+        "untakenMany": "Drivers here have room, but nobody has taken this.",
+        "offDuty": "Nobody at the hub is free with enough room right now. {code} could carry it but is off.",
+        "none": "Nobody at the hub is free with enough room for this right now."
+      },
       "lateHint": {
         "customs": "Waiting for customs. Check what is still missing.",
         "delivering": "{code} is out delivering it. Check whether anything is in the way.",
@@ -2000,7 +2013,7 @@
         "accepted": "{code} took it but has not collected it. Hand it over, or take it back for someone else.",
         "transport": "Waiting for transport. Put it on the next one leaving.",
         "asking": "A driver is being asked, give it a moment.",
-        "nobody": "Nobody took it. Ask a driver who is off, or ask everyone again.",
+        "nobody": "Nobody took it yet. Choose what to do.",
         "unassigned": "Not assigned to anyone yet. Assign it now."
       }
     }
@@ -2055,7 +2068,8 @@
       "late": "{count, plural, one {# day} other {# days}} late",
       "waitHub": "Waiting for another hub"
     },
-    "asked": "Asked {code}. They will be offered work once they turn on jobs."
+    "asked": "Asked {code}. They will be offered work once they turn on jobs.",
+    "invited": "Offered to {code}, waiting for an answer"
   },
   "shipper": {
     "eyebrow": "Shipper",

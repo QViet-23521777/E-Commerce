@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Bot, ChevronDown } from "lucide-react";
-import { agentNoteText, isHistory, lateHint, noteCards, offDutyFor, outcomeText, type NoteCard } from "@/lib/agentNotes";
+import { ableFor, agentNoteText, isHistory, lateHint, loadSituation, noteCards, outcomeText, type NoteCard } from "@/lib/agentNotes";
 import { fetchAgentNotes, type AgentNote, type DriverCard } from "@/lib/dispatch";
 import { shortOrderId } from "@/lib/hubList";
 import type { HubShipment } from "@/lib/tracking";
@@ -22,13 +22,15 @@ type Props = {
   renderParcel: (s: HubShipment, more: { hint?: string; extra?: ReactNode }) => ReactNode;
   onAsk: (driver: DriverCard, dispatchId?: string) => void;
   onRetry: (dispatchId: string) => void;
+  /** Offers the parcels to this driver alone, in place of the search `dispatchId`. */
+  onInvite: (driver: DriverCard, parcels: HubShipment[], dispatchId: string) => void;
   /** Picks a driver; `dispatchId` is the search this replaces. */
   onAssign: (parcels: HubShipment[], dispatchId?: string) => void;
   onLog: (driver: DriverCard) => void;
 };
 
 /** What the dispatch assistant found for this hub, with the buttons to act on it. Hidden while there is nothing. */
-export default function AgentNotes({ parcels, drivers, busy, renderParcel, onAsk, onRetry, onAssign, onLog }: Props) {
+export default function AgentNotes({ parcels, drivers, busy, renderParcel, onAsk, onRetry, onInvite, onAssign, onLog }: Props) {
   const t = useTranslations();
   // Keys are picked at run time by the helpers; the test checks each one exists.
   const say = t as unknown as (key: string, values?: Record<string, string | number>) => string;
@@ -68,17 +70,27 @@ export default function AgentNotes({ parcels, drivers, busy, renderParcel, onAsk
     const { key, values } = agentNoteText(n);
     return say(key, values);
   };
-  const askButtons = (list: HubShipment[], dispatchId: string | undefined, style: string) =>
-    offDutyFor(list, drivers).map((d) => (
-      <button key={d.userId} onClick={() => onAsk(d, dispatchId)} disabled={busy} className={style}>
-        {t("dispatch.agent.askButton", { code: d.code })}
-      </button>
-    ));
+  /** One way to deal with a load; a press carries it out. */
+  const option = (key: string, label: string, hint: string, onClick: () => void) => (
+    <button
+      key={key}
+      onClick={onClick}
+      disabled={busy}
+      className="text-left px-3 py-2 rounded-lg border-2 border-deep-navy/20 hover:border-deep-navy active:scale-[0.99] transition-all disabled:opacity-50"
+    >
+      <span className="block text-sm font-semibold text-deep-navy">{label}</span>
+      <span className="block text-xs text-on-surface-variant">{hint}</span>
+    </button>
+  );
 
   const loadCard = (c: NoteCard) => {
     const words = c.notes.find((n) => n.detail);
     const did = c.notes.filter((n) => n.kind !== "advice").slice(0, 3);
     const codes = c.parcels.slice(0, 3).map((s) => shortOrderId(s.orderId)).join(", ");
+    const now = loadSituation(c.parcels, drivers);
+    const { onDuty, offDuty } = ableFor(c.parcels, drivers);
+    const waiting = c.parcels[0].dispatch?.status === "waiting";
+    const why = `${c.id}:why`;
     return (
       <>
         <p className="font-semibold text-on-surface">
@@ -86,28 +98,37 @@ export default function AgentNotes({ parcels, drivers, busy, renderParcel, onAsk
             ? t("dispatch.agent.loadTitleMany", { count: c.parcels.length })
             : t("dispatch.agent.loadTitle", { codes })}
         </p>
-        {words && (
-          <p lang="vi" className="mt-1 whitespace-pre-wrap text-on-surface">
-            {words.detail}
-          </p>
-        )}
-        {did.map((n) => (
-          <p key={n.id} className="mt-1 text-xs text-on-surface-variant">
-            {f.time(n.createdAt)} · {line(n)}
-          </p>
-        ))}
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          {askButtons(c.parcels, c.id, PRIMARY)}
-          {c.parcels[0].dispatch?.status === "waiting" && (
-            <button onClick={() => onRetry(c.id)} disabled={busy} className={SECONDARY}>
-              {t("dispatch.agent.retryButton")}
-            </button>
-          )}
-          <button onClick={() => onAssign(c.parcels, c.id)} disabled={busy} className={SECONDARY}>
-            {t("dispatch.agent.pickButton")}
-          </button>
-          {toggleButton(c.id, t("dispatch.agent.showParcels", { count: c.parcels.length }))}
+        <p className="mt-1 text-on-surface">{say(now.key, now.values)}</p>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          {waiting &&
+            offDuty.map((d) =>
+              option(d.userId, t("dispatch.agent.askButton", { code: d.code }), t("dispatch.agent.askButtonHint"), () => onAsk(d, c.id)),
+            )}
+          {waiting &&
+            onDuty.map((d) =>
+              option(d.userId, t("dispatch.agent.inviteButton", { code: d.code }), t("dispatch.agent.inviteHint"), () => onInvite(d, c.parcels, c.id)),
+            )}
+          {waiting && option("retry", t("dispatch.agent.retryButton"), t("dispatch.agent.retryHint"), () => onRetry(c.id))}
+          {option("pick", t("dispatch.agent.pickButton"), t("dispatch.agent.pickHint"), () => onAssign(c.parcels, c.id))}
         </div>
+        <div className="mt-2 flex flex-wrap items-center gap-4">
+          {toggleButton(c.id, t("dispatch.agent.showParcels", { count: c.parcels.length }))}
+          {(words || did.length > 0) && toggleButton(why, t("dispatch.agent.details"))}
+        </div>
+        {open.has(why) && (
+          <div className="mt-2 text-xs text-on-surface-variant space-y-1">
+            {words && (
+              <p lang="vi" className="whitespace-pre-wrap">
+                {f.time(words.createdAt)} · {words.detail}
+              </p>
+            )}
+            {did.map((n) => (
+              <p key={n.id}>
+                {f.time(n.createdAt)} · {line(n)}
+              </p>
+            ))}
+          </div>
+        )}
         {open.has(c.id) && parcelList(c.parcels.map((s) => renderParcel(s, {})))}
       </>
     );
@@ -121,13 +142,26 @@ export default function AgentNotes({ parcels, drivers, busy, renderParcel, onAsk
         parcelList(
           c.parcels.map((s) => {
             const { key, values } = lateHint(s);
-            const waiting = s.dispatch?.status === "waiting";
+            const search = s.dispatch?.status === "waiting" ? s.dispatch.id : null;
+            const { onDuty, offDuty } = ableFor([s], drivers);
             const driver = drivers.find((d) => d.userId === s.carrier?.userId);
             return renderParcel(s, {
               hint: say(key, values),
               extra: (
                 <>
-                  {waiting && askButtons([s], s.dispatch!.id, PRIMARY)}
+                  {search &&
+                    offDuty.map((d) => (
+                      <button key={d.userId} onClick={() => onAsk(d, search)} disabled={busy} className={PRIMARY}>
+                        {t("dispatch.agent.askButton", { code: d.code })}
+                      </button>
+                    ))}
+                  {/* One of several going together: inviting someone for it alone would break the load up. */}
+                  {search && s.dispatch!.orderIds.length === 1 &&
+                    onDuty.map((d) => (
+                      <button key={d.userId} onClick={() => onInvite(d, [s], search)} disabled={busy} className={PRIMARY}>
+                        {t("dispatch.agent.inviteButton", { code: d.code })}
+                      </button>
+                    ))}
                   {driver && (
                     <button onClick={() => onLog(driver)} className={SECONDARY}>
                       {t("dispatch.agent.logButton", { code: driver.code })}
