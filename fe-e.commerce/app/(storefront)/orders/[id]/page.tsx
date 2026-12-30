@@ -40,6 +40,7 @@ import OrderChat from "@/components/OrderChat";
 import OrderTimeline from "@/components/OrderTimeline";
 import DeliveryNow from "@/components/DeliveryNow";
 import { useDispatchRefresh } from "@/components/dispatch/useDispatchRefresh";
+import { shortOrderId } from "@/lib/orderCode";
 
 const RANK: Record<Order["fulfillmentStatus"], number> = {
   to_confirm: 0,
@@ -332,7 +333,7 @@ export default function OrderDetailPage() {
         <div className="flex items-start justify-between flex-wrap gap-4 mb-8">
           <div>
             <p className="text-label-caps text-primary mb-1">
-              {t("orderNo", { id: order.orderId.slice(0, 8) })}
+              {t("orderNo", { id: shortOrderId(order.orderId) })}
             </p>
             <h1 className="text-display-lg-mobile text-on-surface">
               {t("detailTitle")}

@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { Bot, ChevronDown } from "lucide-react";
 import { ableFor, agentNoteText, isHistory, lateHint, loadSituation, noteCards, outcomeText, restingFor, type NoteCard } from "@/lib/agentNotes";
 import { fetchAgentNotes, type AgentNote, type DriverCard } from "@/lib/dispatch";
-import { shortOrderId } from "@/lib/hubList";
+import { shortOrderId } from "@/lib/orderCode";
 import type { HubShipment } from "@/lib/tracking";
 import { useFormat } from "@/lib/useFormat";
 import { CARD, PRIMARY, SECONDARY } from "./styles";

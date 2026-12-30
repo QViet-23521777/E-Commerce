@@ -26,6 +26,7 @@ import { intlLocale, type Lang } from "@/lib/lang";
 import { translateOr, MONTH_KEYS } from "@/lib/i18nKeys";
 import { useSocketEvent } from "@/lib/socket";
 import { monthlyRevenue, revenueSummary } from "@/lib/analytics";
+import { shortOrderId } from "@/lib/orderCode";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
@@ -452,7 +453,7 @@ export default function DashboardPage() {
                     >
                       <td className="px-6 py-3.5">
                         <p className="text-sm font-bold text-deep-navy font-mono">
-                          #{String(order.orderId).slice(0, 8)}
+                          {shortOrderId(String(order.orderId))}
                         </p>
                         <p className="text-[10px] text-on-surface-variant">
                           {relativeDate(order.paidAt || order.createdAt)}

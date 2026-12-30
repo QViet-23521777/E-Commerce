@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { User } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { parcelActions } from "@/lib/dispatchView";
-import { shortOrderId } from "@/lib/hubList";
+import { shortOrderId } from "@/lib/orderCode";
 import { placeText, translateOr } from "@/lib/i18nKeys";
 import type { HubShipment, ScanType } from "@/lib/tracking";
 import { PRIMARY, SECONDARY } from "./styles";

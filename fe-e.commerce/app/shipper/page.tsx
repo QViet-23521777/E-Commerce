@@ -23,7 +23,7 @@ import { gpsNoticeKey, nextNoticeKey } from "@/lib/gpsNotice";
 import { noticeText, tDesc, type Notice } from "@/lib/i18nKeys";
 import { isLoggedIn } from "@/lib/auth";
 import { legPoints, toLatLng, type GeoPoint } from "@/lib/geo";
-import { shortOrderId } from "@/lib/hubList";
+import { shortOrderId } from "@/lib/orderCode";
 import { distanceText, routeOrigin, routeTarget, straightMeters, targetKey } from "@/lib/shipperRoute";
 import {
   completeJob,

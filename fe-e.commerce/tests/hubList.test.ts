@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { commonActions, filterHubShipments, shortOrderId, statusCounts } from "../lib/hubList.ts";
+import { commonActions, filterHubShipments, statusCounts } from "../lib/hubList.ts";
+import { shortOrderId } from "../lib/orderCode.ts";
 
 const item = (orderId: string, status: string, nextActions: string[], recipient: string | null = null, address: string | null = null) => ({
   orderId,
@@ -16,6 +17,12 @@ const list = [
   item("cccc-3333-91c03e77", "created", ["picked_up"], null, null),
   item("dddd-4444-33ab1c09", "out_for_delivery", [], "Lê D", "Quận 7"),
 ];
+
+test("the code on screen finds the parcel, with or without the #", () => {
+  const rows = [{ orderId: "86d9d311-e150-40d3-847e-0fedb7a215bd", status: "at_hub" }];
+  for (const query of ["#b7a215bd", "B7A215BD"]) assert.equal(filterHubShipments(rows, { query }).length, 1);
+  assert.equal(filterHubShipments(rows, { query: "#86d9d311" }).length, 0);
+});
 
 test("shortOrderId keeps the last 8 characters", () => {
   assert.equal(shortOrderId("86d9d311-e150-40d3-847e-0fedb7a215bd"), "#b7a215bd");

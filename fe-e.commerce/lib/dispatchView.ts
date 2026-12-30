@@ -2,6 +2,7 @@
 // with an explicit .ts (tests run this file as it is); a type-only import is erased.
 
 import { tDesc, translateOr } from "./i18nKeys.ts";
+import { shortOrderId } from "./orderCode.ts";
 import type { MsgDesc } from "./placeLabel";
 
 export type DriverState = "off" | "free" | "busy";
@@ -35,7 +36,7 @@ const LOG_PLAIN: Record<string, string> = {
 export function logDesc(e: { type: string; driverCode: string | null; data: Record<string, unknown> }): LogDesc {
   const d = e.data;
   const who = e.driverCode ?? "";
-  const order = `#${String(d.orderId ?? "").slice(-8)}`; // as shortOrderId() shows it
+  const order = shortOrderId(String(d.orderId ?? ""));
   const count = typeof d.count === "number" ? d.count : null;
   const k = (name: string, values?: Record<string, string | number>): LogDesc => ({
     key: `dispatch.log.${name}`,

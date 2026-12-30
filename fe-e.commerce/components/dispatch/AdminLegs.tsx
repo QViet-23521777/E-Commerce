@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import type { OpenLeg } from "@/lib/dispatch";
-import { shortOrderId } from "@/lib/hubList";
+import { shortOrderId } from "@/lib/orderCode";
 import { placeText, translateOr } from "@/lib/i18nKeys";
 import { useWhen } from "./DriverBits";
 import { CARD } from "./styles";

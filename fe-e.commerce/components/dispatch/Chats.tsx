@@ -20,7 +20,7 @@ import {
 import { chatRows, quickKeys, threadRow, unreadTotal, type ChatPerson, type ChatRow } from "@/lib/staffChatView";
 import { chatTimeLabelFor } from "@/lib/chatTime";
 import { errorNotice } from "@/lib/dispatch";
-import { shortOrderId } from "@/lib/hubList";
+import { shortOrderId } from "@/lib/orderCode";
 import { noticeText, type Notice } from "@/lib/i18nKeys";
 import { useFormat } from "@/lib/useFormat";
 import { ChatAvatar, ChatWindow } from "./ChatWindow";

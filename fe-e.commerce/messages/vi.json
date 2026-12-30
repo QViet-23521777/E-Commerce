@@ -458,17 +458,17 @@
       "paid": {
         "label": "Đã thanh toán",
         "heading": "Cảm ơn bạn!",
-        "summary": "Đơn hàng <b>#{id}</b> đã được đặt và thanh toán."
+        "summary": "Đơn hàng <b>{id}</b> đã được đặt và thanh toán."
       },
       "pending": {
         "label": "Chờ thanh toán",
         "heading": "Sắp xong rồi",
-        "summary": "Đơn hàng <b>#{id}</b> đang chờ xác nhận thanh toán."
+        "summary": "Đơn hàng <b>{id}</b> đang chờ xác nhận thanh toán."
       },
       "failed": {
         "label": "Thanh toán thất bại",
         "heading": "Thanh toán thất bại",
-        "summary": "Không thể hoàn tất đơn hàng <b>#{id}</b>."
+        "summary": "Không thể hoàn tất đơn hàng <b>{id}</b>."
       }
     },
     "notFoundTitle": "Không tìm thấy đơn hàng",
@@ -518,7 +518,7 @@
     "loadFailed": "Không tải được danh sách đơn hàng.",
     "fallbackTitle": "Đơn hàng",
     "moreItems": "{name} và {count} sản phẩm khác",
-    "orderNo": "Đơn hàng #{id}",
+    "orderNo": "Đơn hàng {id}",
     "backToOrders": "Quay lại đơn mua",
     "detailTitle": "Chi tiết đơn hàng",
     "placedOn": "Đặt lúc {date}",
@@ -674,7 +674,7 @@
     "viewAllCount": "Xem tất cả ({count})",
     "noOrdersTitle": "Chưa có đơn hàng",
     "noOrdersBody": "Khi bạn đặt hàng, đơn sẽ hiện ở đây.",
-    "orderNo": "Đơn hàng #{id}",
+    "orderNo": "Đơn hàng {id}",
     "wishlistEmptyTitle": "Danh sách yêu thích đang trống",
     "wishlistEmptyBody": "Nhấn vào biểu tượng trái tim trên sản phẩm để lưu vào đây.",
     "viewProduct": "Xem sản phẩm",
@@ -1083,7 +1083,7 @@
       "trackingPrompt": "Mã vận đơn (không bắt buộc):",
       "cancelOrder": "Hủy đơn hàng",
       "cancelTitle": "Hủy đơn hàng?",
-      "cancelBody": "Đơn hàng <code>#{id}</code> sẽ bị hủy và khách hàng sẽ được thông báo.",
+      "cancelBody": "Đơn hàng <code>{id}</code> sẽ bị hủy và khách hàng sẽ được thông báo.",
       "cancelNote": "Không thể hoàn tác thao tác này. Khoản thanh toán bằng ví sẽ được hoàn tiền tự động.",
       "keepOrder": "Giữ đơn hàng",
       "detailsTitle": "Chi tiết đơn hàng",

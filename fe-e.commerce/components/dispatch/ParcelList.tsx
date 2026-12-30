@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { inParts, reportParcels, type DriverParcel } from "@/lib/dispatch";
 import { groupParcels } from "@/lib/dispatchView";
-import { shortOrderId } from "@/lib/hubList";
+import { shortOrderId } from "@/lib/orderCode";
 import { placeText } from "@/lib/i18nKeys";
 import { problemText, type Problem } from "./DriverBits";
 import { CARD, PRIMARY, SECONDARY } from "./styles";

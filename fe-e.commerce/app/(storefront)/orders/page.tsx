@@ -20,6 +20,7 @@ import {
   type FulfillmentStatus,
 } from "@/lib/orders";
 import { isLoggedIn } from "@/lib/auth";
+import { shortOrderId } from "@/lib/orderCode";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
@@ -91,13 +92,14 @@ export default function OrderHistoryPage() {
 
   const filtered = orders.filter((o) => {
     const matchStatus = filter === "all" || o.fulfillmentStatus === filter;
-    const q = search.toLowerCase();
+    const q = search.trim().toLowerCase();
     const items = o.items ?? [];
     // Match raw item names (or the order info when there are none), never the translated title.
     const matchSearch =
       items.some((i) => i.name.toLowerCase().includes(q)) ||
       (items.length === 0 && (o.orderInfo ?? "").toLowerCase().includes(q)) ||
-      o.orderId.includes(search);
+      o.orderId.toLowerCase().includes(q) ||
+      shortOrderId(o.orderId).toLowerCase().includes(q);
     return matchStatus && matchSearch;
   });
 
@@ -230,7 +232,7 @@ export default function OrderHistoryPage() {
                             </span>
                           </div>
                           <p className="text-xs text-on-surface-variant mt-1">
-                            {t("orderNo", { id: order.orderId.slice(0, 8) })} ·{" "}
+                            {t("orderNo", { id: shortOrderId(order.orderId) })} ·{" "}
                             {order.createdAt && !Number.isNaN(new Date(order.createdAt).getTime())
                               ? date(order.createdAt)
                               : "—"} ·{" "}

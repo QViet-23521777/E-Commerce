@@ -41,6 +41,7 @@ test("the tab keeps only that status; all keeps everything", () => {
 
 test("search matches the id, the buyer and the item names, ignoring case", () => {
   assert.deepEqual(ids(filterShopOrders(rows, "all", "A100")), ["a100"]);
+  assert.deepEqual(ids(filterShopOrders(rows, "all", "#a100 ")), ["a100"]);
   assert.deepEqual(ids(filterShopOrders(rows, "all", "lan")), ["b200"]);
   assert.deepEqual(ids(filterShopOrders(rows, "all", "đĩa")), ["a100"]);
 });

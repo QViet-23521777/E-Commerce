@@ -24,6 +24,7 @@ import {
   type Payment,
   type PaymentStatus,
 } from "@/lib/payments";
+import { shortOrderId } from "@/lib/orderCode";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
@@ -129,7 +130,7 @@ function ConfirmationContent() {
 
   const meta = STATUS_META[payment.status];
   const StatusIcon = meta.icon;
-  const shortId = payment.orderId.slice(0, 8).toUpperCase();
+  const shortId = shortOrderId(payment.orderId);
   const lineItems = snapshot?.items ?? [];
 
   return (

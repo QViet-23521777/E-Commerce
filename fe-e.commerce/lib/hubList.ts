@@ -1,3 +1,5 @@
+import { shortOrderId } from "./orderCode.ts";
+
 // Pure helpers for the hub staff parcel list (/hub): short ids, filters, counts
 // and the actions a multi-selection can take together.
 
@@ -8,11 +10,6 @@ type Listed = {
   recipient?: string | null;
   address?: string | null;
 };
-
-/** "#" and the last 8 characters: enough to tell parcels apart on one hub's list. */
-export function shortOrderId(orderId: string): string {
-  return `#${orderId.slice(-8)}`;
-}
 
 /** Lower case without accents, for searching. */
 export const fold = (s: string) =>
@@ -39,7 +36,7 @@ export function filterHubShipments<T extends Listed>(
   return items.filter((s) => {
     if (opts.status && opts.status !== "all" && s.status !== opts.status) return false;
     if (!q) return true;
-    return fold([s.orderId, s.recipient ?? "", s.address ?? ""].join(" ")).includes(q);
+    return fold([s.orderId, shortOrderId(s.orderId), s.recipient ?? "", s.address ?? ""].join(" ")).includes(q);
   });
 }
 

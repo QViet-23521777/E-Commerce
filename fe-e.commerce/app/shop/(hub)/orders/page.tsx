@@ -41,6 +41,7 @@ import {
 import { isLoggedIn } from "@/lib/auth";
 import { useSocketEvent } from "@/lib/socket";
 import type { TrackingPush } from "@/lib/tracking";
+import { shortOrderId } from "@/lib/orderCode";
 
 const EASE: [number, number, number, number] = [0.23, 1, 0.32, 1];
 
@@ -386,7 +387,7 @@ export default function OrdersPage() {
                       >
                         <td className="px-6 py-3.5">
                           <p className="text-sm font-bold text-deep-navy font-mono">
-                            #{order.id.slice(0, 8)}
+                            {shortOrderId(order.id)}
                           </p>
                         </td>
                         <td className="px-4 py-3.5">
@@ -486,7 +487,7 @@ export default function OrdersPage() {
               <h3 className="font-bold text-deep-navy mb-1">{t("cancelTitle")}</h3>
               <p className="text-sm text-on-surface-variant mb-1">
                 {t.rich("cancelBody", {
-                  id: cancelId.slice(0, 8),
+                  id: shortOrderId(cancelId),
                   code: (chunks) => (
                     <span className="font-mono font-bold text-deep-navy">{chunks}</span>
                   ),
@@ -537,7 +538,7 @@ export default function OrdersPage() {
                 <div>
                   <p className="text-label-caps text-primary mb-0.5">{t("detailsTitle")}</p>
                   <h2 className="font-bold text-deep-navy font-mono">
-                    #{selectedOrder.id.slice(0, 8)}
+                    {shortOrderId(selectedOrder.id)}
                   </h2>
                   <p className="text-xs text-on-surface-variant mt-0.5">
                     {showDateTime(selectedOrder.createdAt)}

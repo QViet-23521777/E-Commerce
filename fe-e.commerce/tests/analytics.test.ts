@@ -13,8 +13,8 @@ test("transactions carry a kind and a short id, not an English label", () => {
   assert.deepEqual(
     txns.map((t) => ({ type: t.type, short: t.short, amount: t.amount, status: t.status })),
     [
-      { type: "refund", short: "#zzzzzzzz", amount: -300, status: "completed" },
-      { type: "payout", short: "#abcdef12", amount: 500, status: "completed" },
+      { type: "refund", short: "#zzzzzz99", amount: -300, status: "completed" },
+      { type: "payout", short: "#f1234567", amount: 500, status: "completed" },
     ],
   );
   assert.ok(!("label" in txns[0]));

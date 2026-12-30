@@ -22,7 +22,8 @@ import { useTranslations } from "next-intl";
 import { useCallback, useEffect, useState } from "react";
 import { isLoggedIn } from "@/lib/auth";
 import { fetchSellerOrders } from "@/lib/orders";
-import { orderRef, toConfirmCount, type OrderNewPush } from "@/lib/newOrders";
+import { toConfirmCount, type OrderNewPush } from "@/lib/newOrders";
+import { shortOrderId } from "@/lib/orderCode";
 import { useSocketConnected, useSocketEvent } from "@/lib/socket";
 import { motion, AnimatePresence } from "motion/react";
 import { useFormat } from "@/lib/useFormat";
@@ -234,8 +235,8 @@ export default function ShopSidebar() {
           >
             <ShoppingBag className="w-4 h-4 text-primary-container shrink-0" />
             <span className="text-sm font-semibold">{notice.amount > 0
-                ? t("newOrderWithAmount", { ref: orderRef(notice.orderId), amount: fmt.price(notice.amount) })
-                : t("newOrder", { ref: orderRef(notice.orderId) })}</span>
+                ? t("newOrderWithAmount", { ref: shortOrderId(notice.orderId), amount: fmt.price(notice.amount) })
+                : t("newOrder", { ref: shortOrderId(notice.orderId) })}</span>
             {pathname !== "/shop/orders" && (
               <Link
                 href="/shop/orders"

@@ -56,6 +56,7 @@ import { fetchAddresses, saveAddresses, type Address } from "@/lib/address";
 import { fetchActivePromotions, type Promotion } from "@/lib/promotions";
 import ChangePasswordSection from "@/components/ChangePasswordSection";
 import TwoFactorToggle from "@/components/TwoFactorToggle";
+import { shortOrderId } from "@/lib/orderCode";
 
 type TabId =
   | "overview"
@@ -1118,7 +1119,7 @@ export default function ProfilePage() {
                             <div className="flex-1 min-w-0">
                               <div className="flex items-start justify-between gap-2">
                                 <div className="min-w-0">
-                                  <p className="text-sm font-bold text-deep-navy">{t("orderNo", { id: order.orderId.slice(-6) })}</p>
+                                  <p className="text-sm font-bold text-deep-navy">{t("orderNo", { id: shortOrderId(order.orderId) })}</p>
                                   <p className="text-xs text-on-surface-variant mt-0.5 truncate">{names || "—"}</p>
                                 </div>
                                 <span className={`text-xs font-bold uppercase tracking-widest shrink-0 ${FULFILLMENT_COLOR[status]}`}>

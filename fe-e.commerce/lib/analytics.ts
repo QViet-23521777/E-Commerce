@@ -1,3 +1,4 @@
+import { shortOrderId } from "./orderCode.ts";
 import type { Order } from "./orders";
 
 // Pure helpers that derive Seller Finance / Dashboard figures from the seller's
@@ -92,7 +93,7 @@ export interface DerivedTransaction {
 export function ordersToTransactions(orders: Order[]): DerivedTransaction[] {
   const txns: DerivedTransaction[] = [];
   for (const o of orders) {
-    const short = `#${String(o.orderId).slice(0, 8)}`;
+    const short = shortOrderId(String(o.orderId));
     if (isCancelled(o)) {
       if (o.refundedAt) {
         txns.push({

@@ -458,17 +458,17 @@
       "paid": {
         "label": "Payment confirmed",
         "heading": "Thank you!",
-        "summary": "Order <b>#{id}</b> has been placed and paid."
+        "summary": "Order <b>{id}</b> has been placed and paid."
       },
       "pending": {
         "label": "Awaiting payment",
         "heading": "Almost there",
-        "summary": "Order <b>#{id}</b> is awaiting payment confirmation."
+        "summary": "Order <b>{id}</b> is awaiting payment confirmation."
       },
       "failed": {
         "label": "Payment failed",
         "heading": "Payment failed",
-        "summary": "Order <b>#{id}</b> could not be completed."
+        "summary": "Order <b>{id}</b> could not be completed."
       }
     },
     "notFoundTitle": "Order not found",
@@ -518,7 +518,7 @@
     "loadFailed": "Failed to load orders.",
     "fallbackTitle": "Order",
     "moreItems": "{name} + {count} more",
-    "orderNo": "Order #{id}",
+    "orderNo": "Order {id}",
     "backToOrders": "Back to orders",
     "detailTitle": "Order details",
     "placedOn": "Placed on {date}",
@@ -674,7 +674,7 @@
     "viewAllCount": "See all ({count})",
     "noOrdersTitle": "No orders yet",
     "noOrdersBody": "When you place an order it will appear here.",
-    "orderNo": "Order #{id}",
+    "orderNo": "Order {id}",
     "wishlistEmptyTitle": "Your wishlist is empty",
     "wishlistEmptyBody": "Tap the heart on a product to save it here.",
     "viewProduct": "View product",
@@ -1083,7 +1083,7 @@
       "trackingPrompt": "Tracking number (optional):",
       "cancelOrder": "Cancel order",
       "cancelTitle": "Cancel order?",
-      "cancelBody": "Order <code>#{id}</code> will be cancelled and the customer will be notified.",
+      "cancelBody": "Order <code>{id}</code> will be cancelled and the customer will be notified.",
       "cancelNote": "This action cannot be undone. A wallet payment will be refunded automatically.",
       "keepOrder": "Keep order",
       "detailsTitle": "Order details",

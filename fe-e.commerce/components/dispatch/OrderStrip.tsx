@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Package } from "lucide-react";
-import { shortOrderId } from "@/lib/hubList";
+import { shortOrderId } from "@/lib/orderCode";
 import type { Goods } from "@/lib/staffChat";
 
 function Item({ item }: { item: Goods }) {

@@ -1,3 +1,5 @@
+import { shortOrderId } from "./orderCode.ts";
+
 // Sort options and tab/search filter of the shop orders page. The keys are
 // internal; the page shows a translated label per key, so neither the order nor
 // the matches depend on the language.
@@ -42,13 +44,14 @@ export function sortShopOrders<T extends SortableOrder>(rows: readonly T[], sort
  * contain the search text. Raw order data only, never translated labels.
  */
 export function filterShopOrders<T extends FilterableOrder>(rows: readonly T[], tab: string, search: string): T[] {
-  const q = search.toLowerCase();
+  const q = search.trim().toLowerCase();
   return rows
     .filter((o) => tab === "all" || o.status === tab)
     .filter(
       (o) =>
         q === "" ||
         o.id.toLowerCase().includes(q) ||
+        shortOrderId(o.id).toLowerCase().includes(q) ||
         o.customer.toLowerCase().includes(q) ||
         o.items.some((i) => i.name.toLowerCase().includes(q)),
     );
