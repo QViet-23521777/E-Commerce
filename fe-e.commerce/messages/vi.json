@@ -2052,6 +2052,40 @@
         "own_area": "Bạn còn {count} kiện trong khu vực hiện tại. Giao xong rồi đổi khu vực nhé.",
         "unknown_place": "Bạn còn {count} kiện chưa xong. Giao xong rồi đổi khu vực nhé."
       }
+    },
+    "chat": {
+      "title": "Tin nhắn",
+      "empty": "Chưa có tin nhắn nào.",
+      "none": "Chưa có ai nhắn. Bạn bấm Nhắn tin ở người chở để bắt đầu.",
+      "pick": "Chọn một cuộc trò chuyện để xem.",
+      "placeholder": "Gõ tin nhắn",
+      "send": "Gửi",
+      "start": "Nhắn",
+      "message": "Nhắn tin",
+      "messageBuyer": "Nhắn khách",
+      "you": "Bạn: {text}",
+      "ownHub": "Kho của bạn",
+      "ownDriver": "Người của kho",
+      "otherHub": "Nhắn kho khác",
+      "driverCode": "Mã người chở, ví dụ SP-003",
+      "buyerOf": "Khách của đơn {order}",
+      "unread": "Bạn có {count} tin nhắn chưa đọc",
+      "withDriver": "Nhắn với người giao {code}",
+      "withDriverPast": "Tin nhắn với người giao",
+      "closedOrder": "Bạn không còn giữ đơn này nên chỉ đọc lại được.",
+      "closedDriver": "Người này không còn chở hàng nên chỉ đọc lại được.",
+      "closedBuyer": "Hiện không có ai đang giao đơn này nên chỉ đọc lại được.",
+      "failed": "Không gửi được tin nhắn.",
+      "openFailed": "Không mở được cuộc trò chuyện.",
+      "quick": {
+        "whereAreYou": "Bạn tới đâu rồi?",
+        "comeToHub": "Bạn về kho lấy hàng nhé",
+        "onMyWay": "Tôi đang tới",
+        "noAnswer": "Khách không nghe máy",
+        "runningLate": "Tôi tới trễ một chút",
+        "comingToYou": "Tôi đang giao tới, bạn chuẩn bị nhận hàng nhé",
+        "arrived": "Tôi tới nơi rồi"
+      }
     }
   },
   "hub": {

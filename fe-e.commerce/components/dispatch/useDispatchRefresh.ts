@@ -49,7 +49,8 @@ export function useDispatchRefresh(load: () => void, paused = false, gatherMs = 
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
 
-  useSocketEvent("dispatch:changed", () => {
+  useSocketEvent<{ kind?: string }>("dispatch:changed", (e) => {
+    if (e?.kind === "chat") return; // messages have their own: useChatChanged
     timer.current ??= setTimeout(run, gatherMs);
   });
   // Whatever was said while the connection was down is lost: look again.

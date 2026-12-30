@@ -32,7 +32,7 @@ export type LogType =
 export type DispatchEventMessage = {
   eventId: string;
   type: "dispatch.event";
-  kind: LogType | "agent_note";
+  kind: LogType | "agent_note" | "chat";
   dispatchId: string | null;
   recipients: string[];
   occurredAt: string;

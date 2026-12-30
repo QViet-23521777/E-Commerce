@@ -2052,6 +2052,40 @@
         "own_area": "You still have {count, plural, one {# parcel} other {# parcels}} in your current area. Finish first, then change area.",
         "unknown_place": "You still have {count, plural, one {# parcel} other {# parcels}} to finish. Finish first, then change area."
       }
+    },
+    "chat": {
+      "title": "Messages",
+      "empty": "No messages yet.",
+      "none": "No messages yet. Press Message next to a driver to start.",
+      "pick": "Pick a conversation to read it.",
+      "placeholder": "Type a message",
+      "send": "Send",
+      "start": "Message",
+      "message": "Message",
+      "messageBuyer": "Message buyer",
+      "you": "You: {text}",
+      "ownHub": "Your hub",
+      "ownDriver": "Your driver",
+      "otherHub": "Message another hub",
+      "driverCode": "Driver code, such as SP-003",
+      "buyerOf": "Buyer of order {order}",
+      "unread": "You have {count, plural, one {# unread message} other {# unread messages}}",
+      "withDriver": "Messages with driver {code}",
+      "withDriverPast": "Messages with the driver",
+      "closedOrder": "You no longer have this order, so you can only read this.",
+      "closedDriver": "This person no longer drives, so you can only read this.",
+      "closedBuyer": "Nobody is delivering this order right now, so you can only read this.",
+      "failed": "Could not send the message.",
+      "openFailed": "Could not open the conversation.",
+      "quick": {
+        "whereAreYou": "Where are you now?",
+        "comeToHub": "Please come to the hub to collect parcels",
+        "onMyWay": "I am on my way",
+        "noAnswer": "The buyer is not answering",
+        "runningLate": "I am running a little late",
+        "comingToYou": "I am on my way to you, please get ready",
+        "arrived": "I have arrived"
+      }
     }
   },
   "hub": {

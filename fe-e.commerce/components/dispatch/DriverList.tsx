@@ -15,12 +15,14 @@ export default function DriverList({
   canAssign,
   onAssign,
   onLog,
+  onMessage,
 }: {
   drivers: DriverCard[];
   /** Parcels that can go together are selected below. */
   canAssign: boolean;
   onAssign: (driver: DriverCard) => void;
   onLog: (driver: DriverCard) => void;
+  onMessage: (driver: DriverCard) => void;
 }) {
   const t = useTranslations();
   const [filter, setFilter] = useState<DriverState | "all">("all");
@@ -54,6 +56,9 @@ export default function DriverList({
               <div className="flex gap-1.5">
                 <button onClick={() => onLog(d)} className={SECONDARY}>
                   {t("dispatch.drivers.viewLog")}
+                </button>
+                <button onClick={() => onMessage(d)} className={SECONDARY}>
+                  {t("dispatch.chat.message")}
                 </button>
                 <button
                   onClick={() => onAssign(d)}

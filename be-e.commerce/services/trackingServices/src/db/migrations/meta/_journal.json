@@ -57,6 +57,13 @@
       "when": 1798604537310,
       "tag": "0007_staffing_areas",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798611358692,
+      "tag": "0008_chat",
+      "breakpoints": true
     }
   ]
 }

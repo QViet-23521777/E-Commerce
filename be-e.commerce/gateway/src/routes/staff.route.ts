@@ -28,8 +28,22 @@ const accountRoutes = (portal: "hub" | "shipper", auth: ReturnType<typeof authen
   return router;
 };
 
+/** Messages: the same routes for both portals. */
+const chatRoutes = (router: Hono, portal: "hub" | "shipper", auth: ReturnType<typeof authenticateStaff>) => {
+  const chats = `/${portal}/chats`;
+  router.get("/chats", auth, (c) => Request(c, `${tracking()}${chats}`, "GET"));
+  router.post("/chats", auth, (c) => Request(c, `${tracking()}${chats}`, "POST"));
+  router.get("/chats/:id", auth, validId("id"), (c) => Request(c, `${tracking()}${chats}/${param(c, "id")}`, "GET"));
+  for (const action of ["messages", "read"]) {
+    router.post(`/chats/:id/${action}`, auth, validId("id"), (c) =>
+      Request(c, `${tracking()}${chats}/${param(c, "id")}/${action}`, "POST"),
+    );
+  }
+};
+
 const hub = authenticateStaff("hub_staff");
 export const hubRoutes = accountRoutes("hub", hub);
+chatRoutes(hubRoutes, "hub", hub);
 
 hubRoutes.get("/me", hub, (c) => Request(c, `${tracking()}/hub/me`, "GET"));
 hubRoutes.post("/scan", hub, (c) => Request(c, `${tracking()}/hub/scan`, "POST"));
@@ -54,6 +68,7 @@ hubRoutes.patch("/shipments/:orderId/transport", hub, validId("orderId"), (c) =>
 
 const shipper = authenticateStaff("shipper");
 export const shipperRoutes = accountRoutes("shipper", shipper);
+chatRoutes(shipperRoutes, "shipper", shipper);
 
 shipperRoutes.get("/me", shipper, (c) => Request(c, `${tracking()}/shipper/me`, "GET"));
 for (const action of ["location", "complete", "picked-up", "arrived"]) {

@@ -96,6 +96,14 @@ export const TRACKING_CATALOG: readonly CatalogEntry[] = [
   { key: "tracking.requestLimit", vi: "Bạn chỉ được gửi {PER_WINDOW} yêu cầu mỗi 30 ngày", en: "You can send only {PER_WINDOW} requests every 30 days" },
   { key: "tracking.rejectReasonRequired", vi: "Hãy ghi lý do từ chối", en: "Enter a reason for rejecting" },
 
+  // Messages
+  { key: "tracking.chatNoDriver", vi: "Không tìm thấy người chở có mã số này", en: "No driver has this code" },
+  { key: "tracking.chatOwnBuyers", vi: "Bạn chỉ nhắn được cho khách của đơn bạn đang giao", en: "You can only message buyers of orders you are delivering" },
+  { key: "tracking.chatLength", vi: "Tin nhắn cần từ 1 đến {MAX_TEXT} ký tự", en: "A message must be 1 to {MAX_TEXT} characters" },
+  { key: "tracking.chatTooFast", vi: "Bạn nhắn nhanh quá, hãy đợi một phút", en: "You're sending too fast, please wait a minute" },
+  { key: "tracking.chatOrderOver", vi: "Bạn không còn giao đơn này nên không nhắn thêm được", en: "You're no longer delivering this order, so you can't write more" },
+  { key: "tracking.chatNoCarrier", vi: "Đơn này hiện chưa có người giao để nhắn", en: "Nobody is delivering this order right now" },
+
   // Location
   { key: "tracking.coordsInvalid", vi: "Toạ độ không hợp lệ", en: "The coordinates are invalid" },
   { key: "tracking.locationFailed", vi: "Không cập nhật được vị trí, thử lại sau", en: "Couldn't update the location, please try again later" },

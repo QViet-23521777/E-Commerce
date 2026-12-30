@@ -332,6 +332,52 @@ export const agentNotes = pgTable(
   ],
 );
 
+// Messages between a driver and exactly one other end: a hub, another driver,
+// or the buyer of a parcel. For two drivers, driver_id is the smaller id.
+export const chatThreads = pgTable(
+  "chat_threads",
+  {
+    id: id(),
+    driverId: text("driver_id").notNull(),
+    hubId: uuid("hub_id").references(() => hubs.id),
+    peerDriverId: text("peer_driver_id"),
+    shipmentId: uuid("shipment_id").references(() => shipments.id, { onDelete: "cascade" }),
+    // The last message each end has seen; a hub's staff share one mark.
+    driverReadId: uuid("driver_read_id"),
+    otherReadId: uuid("other_read_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    unique("chat_threads_driver_hub_unique").on(t.driverId, t.hubId),
+    unique("chat_threads_driver_peer_unique").on(t.driverId, t.peerDriverId),
+    unique("chat_threads_driver_shipment_unique").on(t.driverId, t.shipmentId),
+    index("chat_threads_hub_idx").on(t.hubId),
+    index("chat_threads_peer_idx").on(t.peerDriverId),
+    index("chat_threads_shipment_idx").on(t.shipmentId),
+    check("chat_threads_one_end", sql`num_nonnulls(hub_id, peer_driver_id, shipment_id) = 1`),
+  ],
+);
+
+// Ids are uuidv7, so they also give the order and serve as read marks.
+export const chatMessages = pgTable(
+  "chat_messages",
+  {
+    id: id(),
+    threadId: uuid("thread_id")
+      .notNull()
+      .references(() => chatThreads.id, { onDelete: "cascade" }),
+    senderId: text("sender_id").notNull(),
+    fromDriver: boolean("from_driver").notNull(),
+    text: text("text").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    index("chat_messages_thread_idx").on(t.threadId, t.id),
+    index("chat_messages_sender_idx").on(t.senderId, t.createdAt),
+    check("chat_messages_length", sql`char_length(text) BETWEEN 1 AND 1000`),
+  ],
+);
+
 // Changes a driver may only ask for; an admin decides.
 export const changeRequests = pgTable(
   "change_requests",

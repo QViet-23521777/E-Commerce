@@ -36,6 +36,16 @@ router.get("/orders/:orderId", authenticate, validId("orderId"), (c) =>
   Request(c, `${base()}/orders/${param(c, "orderId")}`, "GET"),
 );
 
+// The buyer writing to whoever is bringing their order.
+router.get("/orders/:orderId/chat", authenticate, validId("orderId"), (c) =>
+  Request(c, `${base()}/orders/${param(c, "orderId")}/chat`, "GET"),
+);
+for (const path of ["chat", "chat/read"]) {
+  router.post(`/orders/:orderId/${path}`, authenticate, validId("orderId"), (c) =>
+    Request(c, `${base()}/orders/${param(c, "orderId")}/${path}`, "POST"),
+  );
+}
+
 router.get("/admin/hubs", ...adminChain, (c) =>
   Request(c, `${base()}/admin/hubs`, "GET"),
 );

@@ -37,6 +37,25 @@ const orderIds = { type: "array", items: { type: "string" } };
 const point = { lat: { type: "number" }, lng: { type: "number" }, accuracy: { type: "number" } };
 const id = { ids: ["id"] };
 
+const chatPaths = (portal: "hub" | "shipper", tag: string) => ({
+  [`/api/${portal}/chats`]: {
+    get: op(tag, "My conversations, newest first"),
+    post: op(tag, "Open a conversation with exactly one of these", {
+      body: {
+        driverCode: text("Code of a driver"),
+        ...(portal === "shipper" ? { hubCode: text("Any hub"), orderId: text("An order I am delivering: writes to its buyer") } : {}),
+      },
+    }),
+  },
+  [`/api/${portal}/chats/{id}`]: { get: op(tag, "One conversation with its latest messages", id) },
+  [`/api/${portal}/chats/{id}/messages`]: {
+    post: op(tag, "Send a message", { ...id, body: { text: text("1 to 500 characters") }, required: ["text"] }),
+  },
+  [`/api/${portal}/chats/{id}/read`]: {
+    post: op(tag, "Mark messages as read", { ...id, body: { upTo: text("Id of the last message seen") }, required: ["upTo"] }),
+  },
+});
+
 export const dispatchPaths = {
   "/api/hub/scans": {
     post: op("Hub", "Scan many parcels at once; each succeeds or fails on its own", {
@@ -94,6 +113,15 @@ export const dispatchPaths = {
     }),
   },
   "/api/shipper/log": { get: op("Shipper", "My latest updates") },
+  ...chatPaths("hub", "Hub"),
+  ...chatPaths("shipper", "Shipper"),
+  "/api/tracking/orders/{orderId}/chat": {
+    get: op("Tracking", "Messages with whoever is bringing my order", { ids: ["orderId"] }),
+    post: op("Tracking", "Write to whoever is bringing my order", { ids: ["orderId"], body: { text: text("1 to 500 characters") }, required: ["text"] }),
+  },
+  "/api/tracking/orders/{orderId}/chat/read": {
+    post: op("Tracking", "Mark messages as read", { ids: ["orderId"], body: { upTo: text("Id of the last message seen") }, required: ["upTo"] }),
+  },
   "/api/shipper/areas": { get: op("Shipper", "Hubs I may ask to move to, given what I still carry") },
   "/api/shipper/requests": {
     get: op("Shipper", "My change requests"),

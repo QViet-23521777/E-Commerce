@@ -36,6 +36,7 @@ import {
   type TrackingGps,
 } from "@/lib/tracking";
 import { useSocketEvent, useSocketConnected } from "@/lib/socket";
+import OrderChat from "@/components/OrderChat";
 import OrderTimeline from "@/components/OrderTimeline";
 import { TrackingMap } from "@/components/map";
 
@@ -511,6 +512,8 @@ export default function OrderDetailPage() {
               onSelectLeg={setFocusSeq}
               selectedSeq={focusSeq}
             />
+
+            {tracking && <OrderChat orderId={tracking.orderId} status={tracking.status} />}
 
             {/* Items */}
             <motion.div

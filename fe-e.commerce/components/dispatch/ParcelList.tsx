@@ -7,12 +7,21 @@ import { groupParcels } from "@/lib/dispatchView";
 import { shortOrderId } from "@/lib/hubList";
 import { placeText } from "@/lib/i18nKeys";
 import { problemText, type Problem } from "./DriverBits";
-import { CARD, PRIMARY } from "./styles";
+import { CARD, PRIMARY, SECONDARY } from "./styles";
 
 const LABEL = { picked_up: "dispatch.parcels.pickedUp", arrived: "dispatch.parcels.arrived" } as const;
 
 /** Loads waiting to be handed over and loads on the road between hubs; deliveries to buyers have their own list. */
-export default function ParcelList({ parcels, onChange }: { parcels: DriverParcel[]; onChange: () => void }) {
+export default function ParcelList({
+  parcels,
+  onChange,
+  onMessage,
+}: {
+  parcels: DriverParcel[];
+  onChange: () => void;
+  /** Writes to the buyer of this order. */
+  onMessage: (orderId: string) => void;
+}) {
   const t = useTranslations();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Problem | null>(null);
@@ -47,8 +56,13 @@ export default function ParcelList({ parcels, onChange }: { parcels: DriverParce
                 {r.address && <p className="text-xs text-on-surface mt-0.5">{r.address}</p>}
                 <ul className="mt-1 max-h-40 overflow-y-auto text-xs text-on-surface-variant space-y-0.5">
                   {r.parcels.map((p) => (
-                    <li key={p.orderId}>
+                    <li key={p.orderId} className="flex items-center justify-between gap-2">
                       <span className="font-mono">{shortOrderId(p.orderId)}</span>
+                      {p.legKind === "last_mile" && (
+                        <button onClick={() => onMessage(p.orderId)} className={SECONDARY}>
+                          {t("dispatch.chat.messageBuyer")}
+                        </button>
+                      )}
                     </li>
                   ))}
                 </ul>

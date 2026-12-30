@@ -17,6 +17,7 @@ import { acceptLocation, inRange } from "../gps/location";
 import { startSimulation } from "../sim/runner";
 import { MAX_CAPACITY } from "../dispatch/config";
 import { driverCard, driverParcels } from "../dispatch/views";
+import chatRoutes from "./chat.routes";
 import dispatchRoutes from "./dispatch.routes";
 import { fail, handleError, requireAdmin, requireUser, userId, answer, bodyOf } from "./http";
 import { addNote, agentAuth, agentRetry, type NoteInput } from "../dispatch/agent";
@@ -36,6 +37,7 @@ const requireAccountRole = async (id: string, expected: "hub_staff" | "shipper")
 const trackingRoutes = new Hono();
 trackingRoutes.use("*", requireUser);
 trackingRoutes.route("/", dispatchRoutes);
+trackingRoutes.route("/", chatRoutes);
 
 trackingRoutes.get("/orders/:orderId", async (c) => {
   try {

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { Loader2, Bike, AlertCircle, WifiOff, MapPin } from "lucide-react";
 import AgentAsk from "@/components/dispatch/AgentAsk";
+import Chats, { UnreadLink } from "@/components/dispatch/Chats";
 import DutyBar from "@/components/dispatch/DutyBar";
 import { LogList, useWhen } from "@/components/dispatch/DriverBits";
 import { OFFER_ANSWERED } from "@/components/dispatch/OfferPopup";
@@ -16,6 +17,7 @@ import { CARD } from "@/components/dispatch/styles";
 import { useDispatchRefresh } from "@/components/dispatch/useDispatchRefresh";
 import { PortalEyebrow } from "@/components/StaffHeader";
 import { errorNotice, fetchMyLog, type LogEntry } from "@/lib/dispatch";
+import type { ChatTarget } from "@/lib/staffChat";
 import { gpsNoticeKey, nextNoticeKey } from "@/lib/gpsNotice";
 import { noticeText, tDesc, type Notice } from "@/lib/i18nKeys";
 import { isLoggedIn } from "@/lib/auth";
@@ -62,6 +64,8 @@ export default function ShipperPage() {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [log, setLog] = useState<LogEntry[]>([]);
+  const [chatWith, setChatWith] = useState<ChatTarget | null>(null);
+  const [unread, setUnread] = useState(0);
 
   const watchId = useRef<number | null>(null);
   const lastSent = useRef(0);
@@ -376,12 +380,13 @@ export default function ShipperPage() {
           </div>
         )}
 
+        <UnreadLink count={unread} />
         <AgentAsk onDuty={data.profile.onDuty} onChange={reload} />
         <DutyBar profile={data.profile} onChange={reload} />
 
         <div className="grid lg:grid-cols-[380px_1fr] gap-6">
           <div className="space-y-6">
-            <ParcelList parcels={data.parcels} onChange={reload} />
+            <ParcelList parcels={data.parcels} onChange={reload} onMessage={(orderId) => setChatWith({ orderId })} />
             <div className="border-2 border-deep-navy rounded-xl p-5 bg-surface-container-lowest">
               <h2 className="font-semibold text-on-surface mb-3">{t("shipper.info")}</h2>
               <dl className="text-sm space-y-1">
@@ -466,6 +471,12 @@ export default function ShipperPage() {
                           >
                             {t("shipper.failed")}
                           </button>
+                          <button
+                            onClick={() => setChatWith({ orderId: j.orderId })}
+                            className="px-2.5 py-1.5 rounded-lg border-2 border-deep-navy/20 text-xs font-semibold text-deep-navy hover:border-deep-navy"
+                          >
+                            {t("dispatch.chat.messageBuyer")}
+                          </button>
                         </div>
                       </li>
                     );
@@ -499,6 +510,10 @@ export default function ShipperPage() {
               />
             </div>
           </div>
+        </div>
+
+        <div className="mt-6">
+          <Chats portal="shipper" hub={data.hub} target={chatWith} onUnread={setUnread} />
         </div>
 
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 mt-6 items-start">

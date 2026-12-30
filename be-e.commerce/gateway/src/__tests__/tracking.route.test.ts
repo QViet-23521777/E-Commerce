@@ -39,6 +39,9 @@ test("no bearer -> 401 on every tracking route, service untouched", async () => 
   try {
     for (const [m, p] of [
       ["GET", "/api/tracking/orders/x"],
+      ["GET", "/api/tracking/orders/x/chat"],
+      ["POST", "/api/tracking/orders/x/chat"],
+      ["POST", "/api/tracking/orders/x/chat/read"],
       ["GET", "/api/tracking/admin/hubs"],
       ["PUT", "/api/tracking/admin/hub-staff/u1"],
       ["DELETE", "/api/tracking/admin/hub-staff/u1"],
@@ -229,5 +232,23 @@ test("GET /admin/staff: 401 without token, 403 for a user, forwarded for an admi
     );
   } finally {
     admin.restore();
+  }
+});
+
+test("a buyer's messages about an order reach the service with their id", async () => {
+  const s = setup("user");
+  try {
+    for (const [method, path] of [["GET", "chat"], ["POST", "chat"], ["POST", "chat/read"]]) {
+      const res = await req(`/api/tracking/orders/ord1/${path}`, {
+        method,
+        headers: { Authorization: `Bearer ${s.token}`, "content-type": "application/json" },
+        ...(method === "GET" ? {} : { body: '{"x":1}' }),
+      });
+      assert.equal(res.status, 200);
+      const last = s.calls.at(-1)!;
+      assert.deepEqual([last.method, last.url, last.headers["x-user-id"]], [method, `http://tracking-service/api/tracking/orders/ord1/${path}`, "user_1"]);
+    }
+  } finally {
+    s.restore();
   }
 });

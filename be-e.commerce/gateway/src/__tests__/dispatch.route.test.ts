@@ -28,6 +28,16 @@ const ROUTES: [role: "hub_staff" | "shipper" | "admin", method: string, path: st
   ["shipper", "POST", "/api/shipper/orders/o1/picked-up", "/shipper/orders/o1/picked-up"],
   ["shipper", "POST", "/api/shipper/orders/o1/arrived", "/shipper/orders/o1/arrived"],
   ["shipper", "GET", "/api/shipper/log", "/shipper/log"],
+  ...["hub", "shipper"].flatMap((p): typeof ROUTES => {
+    const role = p === "hub" ? "hub_staff" : "shipper";
+    return [
+      [role, "GET", `/api/${p}/chats`, `/${p}/chats`],
+      [role, "POST", `/api/${p}/chats`, `/${p}/chats`],
+      [role, "GET", `/api/${p}/chats/r1`, `/${p}/chats/r1`],
+      [role, "POST", `/api/${p}/chats/r1/messages`, `/${p}/chats/r1/messages`],
+      [role, "POST", `/api/${p}/chats/r1/read`, `/${p}/chats/r1/read`],
+    ];
+  }),
   ["shipper", "GET", "/api/shipper/areas", "/shipper/areas"],
   ["shipper", "GET", "/api/shipper/requests", "/shipper/requests"],
   ["shipper", "POST", "/api/shipper/requests", "/shipper/requests"],
