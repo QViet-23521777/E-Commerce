@@ -21,7 +21,7 @@ const HUBS = [Q7, { code: "BD", name: "Kho Bình Dương" }, { code: "DN", name:
 const keys = (rows: { key: string }[]) => rows.map((r) => r.key);
 
 test("a driver sees the present hub on top, then what was said, then whom else to write to", () => {
-  const buyers = [{ orderId: "o1", name: "Nguyễn An" }];
+  const buyers = [{ orderId: "o1", name: "Nguyễn An", address: null }];
   const some = chatRows("shipper", Q7, [peer, bd, q7], HUBS, buyers);
   assert.deepEqual(keys(some.talks), ["q7", "sp", "bd"]);
   assert.deepEqual(keys(some.others), ["order:o1", "hub:DN"]);
@@ -30,7 +30,7 @@ test("a driver sees the present hub on top, then what was said, then whom else t
 });
 
 test("a search needs no accents, and a whole code reaches a driver nobody here knows", () => {
-  const find = (q: string) => chatRows("shipper", Q7, [peer, q7], HUBS, [{ orderId: "o1", name: "Nguyễn An" }], q);
+  const find = (q: string) => chatRows("shipper", Q7, [peer, q7], HUBS, [{ orderId: "o1", name: "Nguyễn An", address: null }], q);
   assert.deepEqual(keys(find("da nang").others), ["hub:DN"]);
   assert.deepEqual(keys(find("nguyen").others), ["order:o1"]);
   assert.deepEqual(keys(find("sp-003").talks), ["sp"], "already talked to");
@@ -47,8 +47,8 @@ test("a hub sees its own drivers by name, and no hub or buyer to start with", ()
 });
 
 test("a buyer is listed once, by name when known, and only for parcels going to them", () => {
-  const parcels = [{ orderId: "o1", legKind: "last_mile" as const }, { orderId: "o2", legKind: "last_mile" as const }, { orderId: "o3", legKind: "line_haul" as never }];
-  assert.deepEqual(buyersOf([{ orderId: "o1", recipientName: "An" }], parcels), [{ orderId: "o1", name: "An" }, { orderId: "o2", name: null }]);
+  const parcels = [{ orderId: "o1", legKind: "last_mile" as const, address: "Q7" }, { orderId: "o2", legKind: "last_mile" as const, address: "Q7" }, { orderId: "o3", legKind: "line_haul" as never, address: null }];
+  assert.deepEqual(buyersOf([{ orderId: "o1", recipientName: "An", destAddress: "Q1" }], parcels), [{ orderId: "o1", name: "An", address: "Q1" }, { orderId: "o2", name: null, address: "Q7" }]);
 });
 
 test("every ready-made line exists in both languages and fits in a message", () => {

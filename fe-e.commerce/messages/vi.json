@@ -2084,6 +2084,12 @@
       "notFound": "Không tìm thấy ai phù hợp.",
       "chatDriver": "Chat với người giao",
       "order": "Đơn {order}",
+      "receiver": "Khách nhận hàng",
+      "goodsAnd": "{name} và {n} món khác",
+      "quantity": "Số lượng: {n}",
+      "moreGoods": "Xem thêm {count} món",
+      "lessGoods": "Thu gọn",
+      "deliverTo": "Giao tới: {address}",
       "quick": {
         "whereAreYou": "Bạn tới đâu rồi?",
         "comeToHub": "Bạn về kho lấy hàng nhé",

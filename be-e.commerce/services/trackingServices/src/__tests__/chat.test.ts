@@ -8,6 +8,7 @@ import { seedHubs } from "../db/seed";
 import { MemoryGpsStore, setGpsStore } from "../gps/store";
 import { setSellerAddressLookup } from "../lookup/seller";
 import { setUserProfileLookup } from "../lookup/users";
+import { setGoodsLookup } from "../lookup/goods";
 import { clearNameCache } from "../dispatch/views";
 import { cancelDispatch } from "../dispatch/engine";
 import { handOver } from "../dispatch/custody";
@@ -41,11 +42,13 @@ before(async () => {
 after(async () => {
   setSellerAddressLookup(null);
   setUserProfileLookup(null);
+  setGoodsLookup(null);
   await teardownTestDb();
 });
 beforeEach(async () => {
   setGpsStore(new MemoryGpsStore());
   clearNameCache();
+  setGoodsLookup(async () => ({}));
   setUserProfileLookup(async (id) => ({ name: `tên ${id}`, email: `${id}@test.local` }));
   await resetTables("shipments", "hub_staff", "shippers", "outbox", "dispatch_log", "dispatches", "chat_threads");
   await assignHubStaff("staff", "HCM-Q7");
@@ -134,6 +137,30 @@ test("a driver and the buyer talk only while the driver has the parcel", async (
   assert.equal((await buyer("POST", { text: "x" })).status, 409);
   assert.equal((await buyer("GET")).data.messages.length, 3, "still there to read");
   assert.equal((await call("a", "GET", `/shipper/chats/${t.id}`)).data.canSend, false);
+});
+
+test("a driver sees what is in the parcels they bring or wrote about, and nobody else's", async () => {
+  let asked: string[][] = [];
+  let down = true;
+  setGoodsLookup(async (ids) => {
+    asked.push([...ids].sort());
+    if (down) throw new Error("down");
+    return Object.fromEntries(ids.map((id) => [id, [{ name: `món ${id}`, image: null, quantity: 1 }]]));
+  });
+  for (const o of ["o1", "o2", "o3"]) await makeParcel(o, { city: Q7, atHub: "HCM-Q7" });
+  await handOver("staff", await giveTo("a", ["o1"], "staff", "HCM-Q7"));
+  await giveTo("a", ["o2"], "staff", "HCM-Q7");
+  await say("a", (await open("a", { orderId: "o1" })).data.id, "alo");
+  const goods = async (user = "a", portal = "shipper") => (await call(user, "GET", `/${portal}/chats`)).data.goods;
+  assert.deepEqual(await goods(), {}, "messages still open when payment-service is down");
+  down = false;
+  assert.deepEqual(Object.keys(await goods()).sort(), ["o1", "o2"]);
+  await completeDelivery("o1", "a", "delivered");
+  asked = [];
+  assert.equal((await goods()).o1[0].name, "món o1", "still named in the history");
+  assert.deepEqual(asked, [], "asked about once");
+  assert.deepEqual(await goods("b"), {});
+  assert.equal(await goods("staff", "hub"), undefined);
 });
 
 test("the next driver of a parcel does not read what the first one and the buyer wrote", async () => {

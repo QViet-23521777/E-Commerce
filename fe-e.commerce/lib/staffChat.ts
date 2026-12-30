@@ -24,6 +24,8 @@ export interface ChatThread {
   last: { text: string; at: string; mine: boolean } | null;
 }
 export type OpenedChat = ChatThread & { canSend: boolean; messages: ChatMessage[] };
+/** One line of an order, as the driver may see it: no price. */
+export type Goods = { name: string; image?: string | null; quantity: number };
 export type ChatHub = { code: string; name: string };
 /** Whom to write to. */
 export type ChatTarget = { hubCode: string } | { driverCode: string } | { orderId: string };
@@ -44,7 +46,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return res.data;
 }
 
-export const fetchChats = (p: StaffChatPortal) => call<{ threads: ChatThread[]; hubs?: ChatHub[] }>(GET, `/api/${p}/chats`);
+export const fetchChats = (p: StaffChatPortal) => call<{ threads: ChatThread[]; hubs?: ChatHub[]; goods?: Record<string, Goods[]> }>(GET, `/api/${p}/chats`);
 export const openChat = (p: StaffChatPortal, to: ChatTarget) => call<OpenedChat>(POST, `/api/${p}/chats`, to);
 export const fetchChat = (p: StaffChatPortal, chatId: string) => call<OpenedChat>(GET, `/api/${p}/chats/${id(chatId)}`);
 export const sendChat = (p: StaffChatPortal, chatId: string, text: string) =>

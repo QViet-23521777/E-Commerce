@@ -6,12 +6,12 @@ import { AnimatePresence } from "motion/react";
 import { MessageCircle } from "lucide-react";
 import { ChatAvatar, ChatWindow } from "@/components/dispatch/ChatWindow";
 import MessageBox from "@/components/dispatch/MessageBox";
+import OrderStrip from "@/components/dispatch/OrderStrip";
 import { useChatChanged } from "@/components/dispatch/useChatChanged";
-import { shortOrderId } from "@/lib/hubList";
-import { fetchOrderChat, readOrderChat, sendOrderChat, type OrderChat as Chat } from "@/lib/staffChat";
+import { fetchOrderChat, readOrderChat, sendOrderChat, type Goods, type OrderChat as Chat } from "@/lib/staffChat";
 
 /** The buyer's chat with whoever is bringing the order. Hidden until someone is. */
-export default function OrderChat({ orderId, status }: { orderId: string; status: string | undefined }) {
+export default function OrderChat({ orderId, status, goods }: { orderId: string; status: string | undefined; goods: Goods[] }) {
   const t = useTranslations("dispatch.chat");
   const [chat, setChat] = useState<Chat | null>(null);
   const [open, setOpen] = useState(false);
@@ -70,7 +70,8 @@ export default function OrderChat({ orderId, status }: { orderId: string; status
       <div className="fixed bottom-6 right-4 sm:right-6 z-[110]">
         <AnimatePresence>
           {open && (
-            <ChatWindow who="driver" title={title} note={t("order", { order: shortOrderId(orderId) })} onClose={() => turn(false)}>
+            <ChatWindow who="driver" title={title} onClose={() => turn(false)}>
+              <OrderStrip orderId={orderId} goods={goods} />
               <MessageBox
                 messages={chat.messages}
                 canSend={chat.canSend}

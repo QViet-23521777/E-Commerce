@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gt, inArray, isNull, lt, or, sql, type SQL } from "
 import { getDb } from "../db/client";
 import { chatMessages, chatThreads, hubStaff, hubs, shipments, shippers } from "../db/schema";
 import { ScanError, now } from "../services/shipments";
+import { goodsOf, type Goods } from "../lookup/goods";
 import { heldLegs } from "./drivers";
 import { pushChange, staffOf, type Db, type Tx } from "./log";
 import { profileOf } from "./views";
@@ -112,6 +113,12 @@ const views = async (v: Viewer, where: SQL): Promise<ChatThreadView[]> => {
 
 const started = sql`EXISTS (SELECT 1 FROM chat_messages x WHERE x.thread_id = ${chatThreads.id})`;
 export const listThreads = (v: Viewer): Promise<ChatThreadView[]> => views(v, and(scopeOf(v), started)!);
+
+/** What is in the parcels a driver talks about or may: written to before, or going to a buyer now. */
+export const chatGoods = async (v: Viewer, threads: ChatThreadView[]): Promise<Record<string, Goods[]>> => {
+  const held = (await heldLegs(getDb(), [v.userId])).filter((h) => h.leg.mode === "last_mile").map((h) => h.shipment.orderId);
+  return goodsOf([...held, ...threads.filter((t) => t.with === "buyer").map((t) => t.title)]);
+};
 
 /** Every hub, for a driver to pick from. */
 export const chatHubs = () => getDb().select({ code: hubs.code, name: hubs.name }).from(hubs).orderBy(asc(hubs.name));

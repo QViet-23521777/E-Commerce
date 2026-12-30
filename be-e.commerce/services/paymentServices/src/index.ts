@@ -5,6 +5,7 @@ import { getDb, pingDb } from "./db/client";
 import { runMigrations } from "./db/migrate";
 import paymentRoutes from "./routes/payment.routes";
 import walletRouter from "./routes/wallet.routes";
+import internalRoutes from "./routes/internal.routes";
 import { startOutboxRelay } from "./events/outbox";
 import { startTrackingConsumer } from "./events/consumer";
 
@@ -17,6 +18,7 @@ app.use("*", async (c, next) => {
 
 app.route("/api/payments", paymentRoutes);
 app.route("/api/wallets", walletRouter);
+app.route("/internal", internalRoutes);
 
 app.get("/health", async (c) => {
   return c.json({

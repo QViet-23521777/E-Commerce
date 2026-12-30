@@ -12,7 +12,7 @@ export const isOwn = (t: ChatThread, myHubCode: string | undefined): boolean =>
   t.ownDriver || (t.with === "hub" && t.hubCode !== null && t.hubCode === myHubCode);
 
 /** Someone the reader may write to now: a buyer being delivered to, or a driver of the hub. */
-export type ChatPerson = { orderId: string; name: string | null } | { driverCode: string; name: string | null };
+export type ChatPerson = { orderId: string; name: string | null; address: string | null } | { driverCode: string; name: string | null };
 
 export interface ChatRow {
   key: string;
@@ -28,10 +28,11 @@ export interface ChatRow {
 }
 
 /** The buyers a driver has parcels for: those out for delivery by name, then those still to collect. */
-export function buyersOf(jobs: readonly Pick<ShipperJob, "orderId" | "recipientName">[], parcels: readonly Pick<DriverParcel, "orderId" | "legKind">[]): ChatPerson[] {
-  const named = new Map<string, string | null>(jobs.map((j) => [j.orderId, j.recipientName ?? null]));
-  for (const p of parcels) if (p.legKind === "last_mile" && !named.has(p.orderId)) named.set(p.orderId, null);
-  return [...named].map(([orderId, name]) => ({ orderId, name }));
+export function buyersOf(jobs: readonly Pick<ShipperJob, "orderId" | "recipientName" | "destAddress">[], parcels: readonly Pick<DriverParcel, "orderId" | "legKind" | "address">[]): ChatPerson[] {
+  const out = jobs.map((j) => ({ orderId: j.orderId, name: j.recipientName ?? null, address: j.destAddress }));
+  const named = new Set(jobs.map((j) => j.orderId));
+  for (const p of parcels) if (p.legKind === "last_mile" && !named.has(p.orderId)) out.push({ orderId: p.orderId, name: null, address: p.address });
+  return out;
 }
 
 const refOf = (p: ChatPerson) => ("orderId" in p ? p.orderId : p.driverCode);

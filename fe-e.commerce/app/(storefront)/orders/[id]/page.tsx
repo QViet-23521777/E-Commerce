@@ -513,7 +513,13 @@ export default function OrderDetailPage() {
               selectedSeq={focusSeq}
             />
 
-            {tracking && <OrderChat orderId={tracking.orderId} status={tracking.status} />}
+            {tracking && (
+              <OrderChat
+                orderId={tracking.orderId}
+                status={tracking.status}
+                goods={items.map((i) => ({ name: i.name, image: i.image, quantity: "quantity" in i ? i.quantity : i.qty }))}
+              />
+            )}
 
             {/* Items */}
             <motion.div

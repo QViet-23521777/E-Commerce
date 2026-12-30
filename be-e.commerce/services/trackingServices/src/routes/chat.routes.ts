@@ -1,5 +1,6 @@
 import { Context, Hono } from "hono";
 import {
+  chatGoods,
   chatHubs,
   driverViewer,
   hubViewer,
@@ -34,8 +35,11 @@ const optional = (v: unknown): string | undefined => {
 for (const [portal, viewerOf] of [["hub", hubViewer], ["shipper", driverViewer]] as const) {
   const viewer = (c: Context) => viewerOf(userId(c));
   routes.get(`/${portal}/chats`, answer(async (c) => {
-    const threads = await listThreads(await viewer(c));
-    return portal === "shipper" ? { threads, hubs: await chatHubs() } : { threads };
+    const v = await viewer(c);
+    const threads = await listThreads(v);
+    if (portal === "hub") return { threads };
+    const [hubs, goods] = await Promise.all([chatHubs(), chatGoods(v, threads)]);
+    return { threads, hubs, goods };
   }));
   routes.post(`/${portal}/chats`, answer(async (c) => {
     const v = await viewer(c);

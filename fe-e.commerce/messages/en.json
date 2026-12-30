@@ -2084,6 +2084,12 @@
       "notFound": "Nobody matches.",
       "chatDriver": "Chat with the driver",
       "order": "Order {order}",
+      "receiver": "Receives this order",
+      "goodsAnd": "{name} and {n} more",
+      "quantity": "Quantity: {n}",
+      "moreGoods": "Show {count, plural, one {# more item} other {# more items}}",
+      "lessGoods": "Show less",
+      "deliverTo": "Deliver to: {address}",
       "quick": {
         "whereAreYou": "Where are you now?",
         "comeToHub": "Please come to the hub to collect parcels",

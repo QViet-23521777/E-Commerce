@@ -13,6 +13,7 @@ import {
   type ChatHub,
   type ChatTarget,
   type ChatThread,
+  type Goods,
   type OpenedChat,
   type StaffChatPortal,
 } from "@/lib/staffChat";
@@ -24,6 +25,7 @@ import { noticeText, type Notice } from "@/lib/i18nKeys";
 import { useFormat } from "@/lib/useFormat";
 import { ChatAvatar, ChatWindow } from "./ChatWindow";
 import MessageBox from "./MessageBox";
+import OrderStrip from "./OrderStrip";
 import { useChatChanged } from "./useChatChanged";
 
 type Props = {
@@ -46,6 +48,7 @@ export default function Chats({ portal, hub, people, target, raised = false }: P
   const [open, setOpen] = useState(false);
   const [threads, setThreads] = useState<ChatThread[] | null>(null);
   const [hubs, setHubs] = useState<ChatHub[]>([]);
+  const [goods, setGoods] = useState<Record<string, Goods[]>>({});
   const [opened, setOpened] = useState<OpenedChat | null>(null);
   const [search, setSearch] = useState("");
   const [error, setError] = useState<Notice | null>(null);
@@ -58,6 +61,7 @@ export default function Chats({ portal, hub, people, target, raised = false }: P
     const all = await fetchChats(portal);
     setThreads(all.threads);
     setHubs(all.hubs ?? []);
+    setGoods(all.goods ?? {});
   }, [portal]);
 
   const show = useCallback(
@@ -121,7 +125,12 @@ export default function Chats({ portal, hub, people, target, raised = false }: P
   const titleOf = (r: ChatRow) => r.name ?? (r.with === "buyer" ? t("dispatch.chat.buyer") : r.ref!);
   const noteOf = (r: ChatRow) => {
     if (r.with === "hub") return null;
-    if (r.with === "buyer") return t("dispatch.chat.buyerOf", { order: shortOrderId(r.ref!) });
+    if (r.with === "buyer") {
+      const order = shortOrderId(r.ref!);
+      const [first, ...rest] = goods[r.ref!] ?? [];
+      if (!first) return t("dispatch.chat.buyerOf", { order });
+      return `${order} · ${rest.length > 0 ? t("dispatch.chat.goodsAnd", { name: first.name, n: rest.length }) : first.name}`;
+    }
     return r.name ? t("dispatch.chat.driverOf", { code: r.ref! }) : t("dispatch.chat.driver");
   };
   const current = opened && threadRow(opened, hub.code, people);
@@ -136,11 +145,19 @@ export default function Chats({ portal, hub, people, target, raised = false }: P
           <ChatWindow
             who={current?.with}
             title={current ? titleOf(current) : t("dispatch.chat.title")}
-            note={current && noteOf(current)}
+            note={current && (current.with === "buyer" ? t("dispatch.chat.receiver") : noteOf(current))}
             label={current?.own && <OwnLabel portal={portal} />}
             onBack={current ? leave : undefined}
             onClose={close}
           >
+            {opened?.with === "buyer" && (
+              <OrderStrip
+                key={`order-${opened.title}`}
+                orderId={opened.title}
+                goods={goods[opened.title] ?? []}
+                address={people.flatMap((p) => ("orderId" in p && p.orderId === opened.title ? [p.address] : []))[0]}
+              />
+            )}
             {opened ? (
               <MessageBox
                 key={opened.id}
