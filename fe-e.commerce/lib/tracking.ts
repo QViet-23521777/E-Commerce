@@ -88,6 +88,8 @@ export interface HubShipment {
   createdAt?: string;
   /** Days past the day promised to the buyer; absent from an older backend. */
   daysLate?: number;
+  /** Times it came back from the buyer; absent from an older backend. */
+  attempts?: number;
   /** The leg under way, or the one it waits for at the hub. */
   nextLeg: { from: string; to: string; mode: TrackingLeg["mode"] } | null;
   carrier: { userId: string; code: string | null; plate: string | null } | null;

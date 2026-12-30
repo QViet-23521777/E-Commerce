@@ -68,7 +68,7 @@ router.post(
     Request(c, `${base()}/admin/shipments/${param(c, "orderId")}/simulate`, "POST"),
 );
 
-for (const list of ["drivers", "legs", "log"]) {
+for (const list of ["drivers", "legs", "log", "staffing"]) {
   router.get(`/admin/${list}`, ...adminChain, (c) => Request(c, `${base()}/admin/${list}`, "GET"));
 }
 

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Bot, ChevronDown } from "lucide-react";
-import { ableFor, agentNoteText, isHistory, lateHint, loadSituation, noteCards, outcomeText, type NoteCard } from "@/lib/agentNotes";
+import { ableFor, agentNoteText, isHistory, lateHint, loadSituation, noteCards, outcomeText, restingFor, type NoteCard } from "@/lib/agentNotes";
 import { fetchAgentNotes, type AgentNote, type DriverCard } from "@/lib/dispatch";
 import { shortOrderId } from "@/lib/hubList";
 import type { HubShipment } from "@/lib/tracking";
@@ -17,6 +17,8 @@ const LINK = "inline-flex items-center gap-1 text-xs font-semibold text-deep-nav
 type Props = {
   parcels: HubShipment[];
   drivers: DriverCard[];
+  /** This hub delivers to buyers and has no shipper left. */
+  noShipper: boolean;
   busy: boolean;
   /** The parcel as the hub's own list shows it, with all its buttons. */
   renderParcel: (s: HubShipment, more: { hint?: string; extra?: ReactNode }) => ReactNode;
@@ -30,7 +32,7 @@ type Props = {
 };
 
 /** What the dispatch assistant found for this hub, with the buttons to act on it. Hidden while there is nothing. */
-export default function AgentNotes({ parcels, drivers, busy, renderParcel, onAsk, onRetry, onInvite, onAssign, onLog }: Props) {
+export default function AgentNotes({ parcels, drivers, noShipper, busy, renderParcel, onAsk, onRetry, onInvite, onAssign, onLog }: Props) {
   const t = useTranslations();
   // Keys are picked at run time by the helpers; the test checks each one exists.
   const say = t as unknown as (key: string, values?: Record<string, string | number>) => string;
@@ -51,7 +53,7 @@ export default function AgentNotes({ parcels, drivers, busy, renderParcel, onAsk
 
   const cards = noteCards(notes, parcels);
   const history = notes.filter(isHistory);
-  if (cards.length === 0 && history.length === 0) return null;
+  if (cards.length === 0 && history.length === 0 && !noShipper) return null;
   const shown = all ? cards : cards.slice(0, SHOWN);
 
   const toggle = (id: string) =>
@@ -175,6 +177,29 @@ export default function AgentNotes({ parcels, drivers, busy, renderParcel, onAsk
     </>
   );
 
+  const forecastCard = (c: NoteCard) => {
+    const { data } = c.notes[0];
+    const resting = restingFor(data.lacks, drivers);
+    const parts = (["toBuyer", "onward", "pickup"] as const).filter((k) => data[k]);
+    return (
+      <>
+        <p className="font-semibold text-on-surface">{line(c.notes[0])}</p>
+        <ul className="mt-1 text-on-surface">
+          {parts.map((k) => (
+            <li key={k}>{t(`dispatch.agent.forecast.${k}`, { count: data[k]! })}</li>
+          ))}
+          {!!data.expected && <li>{t("dispatch.agent.forecast.expected", { count: data.expected })}</li>}
+        </ul>
+        {resting.length === 0 && <p className="mt-1 text-on-surface">{t("dispatch.agent.forecast.nobody")}</p>}
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          {resting.map((d) =>
+            option(d.userId, t("dispatch.agent.askButton", { code: d.code }), t("dispatch.agent.askButtonHint"), () => onAsk(d)),
+          )}
+        </div>
+      </>
+    );
+  };
+
   return (
     <section className={`${CARD} p-5`} aria-label={t("dispatch.agent.title")}>
       <h2 className="flex items-center gap-2 font-semibold text-on-surface mb-1">
@@ -182,10 +207,19 @@ export default function AgentNotes({ parcels, drivers, busy, renderParcel, onAsk
       </h2>
       <p className="text-xs text-on-surface-variant mb-3">{t("dispatch.agent.intro")}</p>
       <ul className="space-y-4">
+        {noShipper && (
+          <li className="text-sm border-l-4 border-error pl-3">
+            <p className="font-semibold text-on-surface">{t("dispatch.agent.noShipper")}</p>
+            <p className="mt-1 text-on-surface">{t("dispatch.agent.noShipperHint")}</p>
+          </li>
+        )}
         {shown.map((c) => (
           <li key={c.id} className="text-sm border-l-4 border-primary-container pl-3">
-            <span className="float-right ml-2 text-xs text-on-surface-variant">{f.time(c.notes[0].createdAt)}</span>
-            {c.kind === "load" ? loadCard(c) : c.kind === "late" ? lateCard(c) : <p className="text-on-surface">{line(c.notes[0])}</p>}
+            {c.notes[0] && <span className="float-right ml-2 text-xs text-on-surface-variant">{f.time(c.notes[0].createdAt)}</span>}
+            {c.kind === "load" && loadCard(c)}
+            {c.kind === "late" && lateCard(c)}
+            {c.kind === "forecast" && forecastCard(c)}
+            {c.kind === "other" && <p className="text-on-surface">{line(c.notes[0])}</p>}
           </li>
         ))}
       </ul>

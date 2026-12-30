@@ -77,19 +77,47 @@ export interface DriverParcel {
   actions: ("picked_up" | "arrived")[];
 }
 
+export type RequestType = "kind" | "capacity" | "hub";
+/** Not enough shippers for the buyers' parcels, or not enough drivers of any kind. */
+export type Lack = "shipper" | "driver" | null;
+export type HubAfter = { shippers: number; lacks: Lack; noShipper: boolean };
+
+/** Where a driver may ask to move, given what they still carry. */
+export interface Areas {
+  options: { code: string; name: string }[];
+  held: number;
+  blocked: "several_areas" | "own_area" | "unknown_place" | null;
+  lastShipper: boolean;
+}
+
+/** A hub without a shipper, or with more to carry in the next day than its drivers have room for. */
+export interface Staffing {
+  hubId: string;
+  hubName: string;
+  toBuyer: number;
+  onward: number;
+  pickup: number;
+  shipperRoom: number;
+  truckRoom: number;
+  lacks: Lack;
+  noShipper: boolean;
+}
+
 export interface ChangeRequest {
   id: string;
   driverId: string;
   driverCode: string;
   name: string | null;
   hubName: string | null;
-  type: "kind" | "capacity";
+  type: RequestType;
   from: string;
   to: string;
   reason: string;
   status: "pending" | "approved" | "rejected" | "withdrawn";
   decisionNote: string | null;
   createdAt: string;
+  /** Both hubs after the move, for a move still to decide. */
+  impact?: { from: HubAfter; to: HubAfter } | null;
 }
 
 export interface OpenLeg {
@@ -147,13 +175,15 @@ export async function inParts(orderIds: string[], send: (part: string[]) => Prom
 }
 
 // Hub staff
-export type AgentNoteKind = "retried" | "asked_driver" | "needs_more" | "advice" | "auto_sent" | "grouped" | "late";
+export type AgentNoteKind = "retried" | "asked_driver" | "needs_more" | "advice" | "auto_sent" | "grouped" | "late" | "forecast";
+/** What the hub has to move in the next day; `expected` is a guess for the busy hours. */
+export type Forecast = { toBuyer: number; onward: number; pickup: number; expected: number; shippersOn: number; lacks: Lack };
 /** What the dispatch assistant did or found for this hub; `detail` is its own words, Vietnamese only. */
 export type AgentNote = {
   id: string;
   kind: AgentNoteKind;
   dispatchId: string | null;
-  data: { driverCode?: string; count?: number; needKind?: "shipper" | "truck"; minFree?: number; orderIds?: string[] };
+  data: { driverCode?: string; count?: number; needKind?: "shipper" | "truck"; minFree?: number; orderIds?: string[] } & Partial<Forecast>;
   detail: string | null;
   createdAt: string;
   /** How a load the assistant sent out by itself stands now; absent on an older server. */
@@ -164,7 +194,7 @@ export type AgentAsk = { id: string; hubCode: string; hubName: string; count: nu
 export const fetchAgentNotes = () => call<AgentNote[]>(METHOD.get, "/api/hub/agent-notes");
 export const fetchAgentAsks = () => call<AgentAsk[]>(METHOD.get, "/api/shipper/agent-asks");
 
-export const fetchHubDrivers = () => call<{ drivers: DriverCard[]; incoming: Incoming[] }>(METHOD.get, "/api/hub/drivers");
+export const fetchHubDrivers = () => call<{ drivers: DriverCard[]; incoming: Incoming[]; noShipper?: boolean }>(METHOD.get, "/api/hub/drivers");
 export const fetchDriverLog = (userId: string) => call<LogEntry[]>(METHOD.get, `/api/hub/drivers/${id(userId)}/log`);
 export const createDispatch = (orderIds: string[], driverId?: string) =>
   call<DispatchView>(METHOD.post, "/api/hub/dispatches", { orderIds, ...(driverId ? { driverId } : {}) });
@@ -193,7 +223,8 @@ export const reportParcels = (action: "picked_up" | "arrived", orderIds: string[
   call<BulkResult>(METHOD.post, "/api/shipper/parcels", { action, orderIds });
 export const fetchMyLog = () => call<LogEntry[]>(METHOD.get, "/api/shipper/log");
 export const fetchMyRequests = () => call<ChangeRequest[]>(METHOD.get, "/api/shipper/requests");
-export const createRequest = (r: { type: "kind" | "capacity"; value: string | number; reason: string }) =>
+export const fetchAreas = () => call<Areas>(METHOD.get, "/api/shipper/areas");
+export const createRequest = (r: { type: RequestType; value: string | number; reason: string }) =>
   call<ChangeRequest>(METHOD.post, "/api/shipper/requests", r);
 export const withdrawRequest = (requestId: string) => call<null>(METHOD.post, `/api/shipper/requests/${id(requestId)}/withdraw`);
 
@@ -202,6 +233,7 @@ export const fetchAllDrivers = () => call<DriverCard[]>(METHOD.get, "/api/tracki
 export const fetchOpenLegs = () => call<OpenLeg[]>(METHOD.get, "/api/tracking/admin/legs");
 export const fetchActivity = () => call<LogEntry[]>(METHOD.get, "/api/tracking/admin/log");
 export const fetchPendingRequests = () => call<ChangeRequest[]>(METHOD.get, "/api/tracking/admin/requests?status=pending");
+export const fetchStaffing = () => call<Staffing[]>(METHOD.get, "/api/tracking/admin/staffing");
 export const approveRequest = (requestId: string) =>
   call<ChangeRequest>(METHOD.post, `/api/tracking/admin/requests/${id(requestId)}/approve`);
 export const rejectRequest = (requestId: string, note: string) =>

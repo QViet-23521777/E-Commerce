@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Loader2, Warehouse, AlertCircle, Search, CheckCircle2 } from "lucide-react";
 import AgentNotes from "@/components/dispatch/AgentNotes";
+import { sentNotice } from "@/lib/agentNotes";
 import AssignDialog from "@/components/dispatch/AssignDialog";
 import DriverList from "@/components/dispatch/DriverList";
 import DriverLog from "@/components/dispatch/DriverLog";
@@ -39,7 +40,7 @@ import { fetchMyHub, type HubShipment, type MyHub, type ScanType } from "@/lib/t
 // Filter chips, in the order a parcel moves through a hub.
 const FILTER_ORDER = ["created", "picked_up", "in_transit", "in_customs", "at_hub", "out_for_delivery"];
 
-type Loaded = { hub: MyHub | null; drivers: DriverCard[]; incoming: Incoming[]; at: number };
+type Loaded = { hub: MyHub | null; drivers: DriverCard[]; incoming: Incoming[]; noShipper?: boolean; at: number };
 type Open =
   | { kind: "assign"; parcels: HubShipment[]; driverId?: string; replaces?: string }
   | { kind: "log"; driver: DriverCard }
@@ -231,8 +232,7 @@ export default function HubPage() {
   };
   const retryLoad = (dispatchId: string) =>
     run(async () => {
-      await retryDispatch(dispatchId);
-      return { ok: { key: "hub.resent" } };
+      return { ok: { key: sentNotice(await retryDispatch(dispatchId), "hub.resent") } };
     }, []);
   const retry = (s: HubShipment) => {
     if (sure(s, "hub.confirmResend")) void retryLoad(s.dispatch!.id);
@@ -245,8 +245,8 @@ export default function HubPage() {
   const invite = (d: DriverCard, parcels: HubShipment[], dispatchId: string) =>
     run(async () => {
       await cancelDispatch(dispatchId);
-      await createDispatch(parcels.map((s) => s.orderId), d.userId);
-      return { ok: { key: "hub.invited", values: { code: d.code } } };
+      const sent = await createDispatch(parcels.map((s) => s.orderId), d.userId);
+      return { ok: { key: sentNotice(sent, "hub.invited"), values: { code: d.code } } };
     }, []);
   const saveTransport = (parcels: HubShipment[], p: { company: string; ref: string }) =>
     run(async () => {
@@ -331,6 +331,7 @@ export default function HubPage() {
           <AgentNotes
             parcels={items}
             drivers={data.drivers}
+            noShipper={data.noShipper ?? false}
             busy={busy}
             renderParcel={parcelRow}
             onAsk={(d, dispatchId) => void ask(d, dispatchId)}
@@ -440,11 +441,11 @@ export default function HubPage() {
           replaces={open.replaces}
           taken={!!open.replaces && !items.some((s) => s.dispatch?.id === open.replaces && s.dispatch?.status !== "accepted")}
           onClose={() => setOpen(null)}
-          onSent={() => {
+          onSent={(sent) => {
             setOpen(null);
             setSelected(new Set());
             setError(null);
-            setNotice({ key: "hub.sent" });
+            setNotice({ key: sentNotice(sent, "hub.sent") });
             void load();
           }}
         />

@@ -1781,7 +1781,8 @@
       "vehicleType": "vehicle type",
       "kind": "driver type",
       "capacity": "capacity",
-      "profile": "profile"
+      "profile": "profile",
+      "hub": "area"
     },
     "kind": {
       "truck": "Truck",
@@ -1919,7 +1920,8 @@
       "reasonPlaceholder": "Reason (at least {min} characters)",
       "limit": "At most 2 requests every 30 days.",
       "submit": "Send to admin for approval",
-      "failed": "Could not send the request."
+      "failed": "Could not send the request.",
+      "hubLine": "Change area: {from} → {to}"
     },
     "admin": {
       "loadFailed": "Could not load the delivery overview.",
@@ -1957,7 +1959,16 @@
         "notePlaceholder": "Reason for rejecting, the driver will read it",
         "noteAria": "Reason for rejecting",
         "sendReject": "Send rejection",
-        "failed": "Could not handle the request."
+        "failed": "Could not handle the request.",
+        "after": "{hub} will have {count, plural, one {# shipper} other {# shippers}}",
+        "afterShort": "{hub} will have {count, plural, one {# shipper} other {# shippers}} and still too few drivers",
+        "afterNone": "{hub} will have no shipper left"
+      },
+      "staffing": {
+        "title": "{count, plural, one {# hub needs} other {# hubs need}} more people",
+        "noShipper": "No shipper left. {count, plural, one {# parcel} other {# parcels}} to deliver to buyers in the next 24 hours.",
+        "shipper": "Not enough shippers: {count, plural, one {# parcel} other {# parcels}} to deliver to buyers, room for only {room}.",
+        "driver": "Not enough drivers: {count, plural, one {# parcel} other {# parcels}} to carry, room for only {room}."
       }
     },
     "agent": {
@@ -2015,7 +2026,31 @@
         "transport": "Waiting for transport. Put it on the next one leaving.",
         "asking": "A driver is being asked, give it a moment.",
         "nobody": "Nobody took it yet. Choose what to do.",
-        "unassigned": "Not assigned to anyone yet. Assign it now."
+        "unassigned": "Not assigned to anyone yet. Assign it now.",
+        "failed": "Delivery failed {count, plural, one {# time} other {# times}}. Agree on a new time with the buyer, then send it out again."
+      },
+      "noShipper": "This hub has no shipper left and needs more people.",
+      "noShipperHint": "Admins see this too and can send someone.",
+      "forecast": {
+        "shipper": "Not enough shippers for the next 24 hours.",
+        "driver": "Not enough drivers for the next 24 hours.",
+        "toBuyer": "{count, plural, one {# parcel} other {# parcels}} to deliver to buyers",
+        "onward": "{count, plural, one {# parcel} other {# parcels}} to take to the next hub",
+        "pickup": "{count, plural, one {# parcel} other {# parcels}} to collect from shops",
+        "expected": "Busy hours are coming, about {count, plural, one {# more parcel} other {# more parcels}} expected",
+        "nobody": "Nobody who is off could carry them. The hub needs more people."
+      }
+    },
+    "area": {
+      "title": "Ask to change area",
+      "now": "You belong to {hub}.",
+      "pick": "Choose a new area",
+      "onlyWay": "You still hold {count, plural, one {# parcel} other {# parcels}}, so you can only choose the area they are going to.",
+      "lastShipper": "You are the last shipper of {hub}. If you move, nobody there can deliver to buyers.",
+      "blocked": {
+        "several_areas": "You still have {count, plural, one {# parcel} other {# parcels}} going to different places. Deliver some first, then change area.",
+        "own_area": "You still have {count, plural, one {# parcel} other {# parcels}} in your current area. Finish first, then change area.",
+        "unknown_place": "You still have {count, plural, one {# parcel} other {# parcels}} to finish. Finish first, then change area."
       }
     }
   },
@@ -2037,6 +2072,7 @@
     "resent": "The order was sent again from the start",
     "transportSaved": "Trip details saved",
     "sent": "Order sent, waiting for the driver to answer",
+    "nobodyFree": "Nobody is free to ask, the parcel is waiting",
     "parcelsAtHub": "Parcels at the hub",
     "searchPlaceholder": "Search order ID, recipient, address",
     "all": "All",

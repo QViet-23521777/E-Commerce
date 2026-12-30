@@ -642,6 +642,8 @@ export type HubShipmentItem = {
   shipperId: string | null;
   createdAt: string;
   daysLate: number;
+  /** Times it went out to the buyer and came back. */
+  attempts: number;
   /** The leg under way, or the one it waits for at the hub. */
   nextLeg: { from: string; to: string; mode: string } | null;
   carrier: { userId: string; code: string | null; plate: string | null } | null;
@@ -720,6 +722,7 @@ export const listHubShipments = async (
         shipperId: s.shipperId ?? null,
         createdAt: s.createdAt.toISOString(),
         daysLate: lateBy(s),
+        attempts: s.attempts,
         nextLeg: leg
           ? {
               from: leg.fromHubId ? (hubNames.get(leg.fromHubId) ?? "") : SELLER,

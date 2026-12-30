@@ -1781,7 +1781,8 @@
       "vehicleType": "loại xe",
       "kind": "loại người chở",
       "capacity": "sức chở",
-      "profile": "hồ sơ"
+      "profile": "hồ sơ",
+      "hub": "khu vực"
     },
     "kind": {
       "truck": "xe hàng",
@@ -1919,7 +1920,8 @@
       "reasonPlaceholder": "Lý do (ít nhất {min} ký tự)",
       "limit": "Tối đa 2 yêu cầu mỗi 30 ngày.",
       "submit": "Gửi admin duyệt",
-      "failed": "Không gửi được yêu cầu."
+      "failed": "Không gửi được yêu cầu.",
+      "hubLine": "Đổi khu vực: {from} → {to}"
     },
     "admin": {
       "loadFailed": "Không tải được tình hình vận chuyển.",
@@ -1957,7 +1959,16 @@
         "notePlaceholder": "Lý do từ chối, người chở sẽ đọc được",
         "noteAria": "Lý do từ chối",
         "sendReject": "Gửi từ chối",
-        "failed": "Không xử lý được yêu cầu."
+        "failed": "Không xử lý được yêu cầu.",
+        "after": "{hub} sẽ có {count} shipper",
+        "afterShort": "{hub} sẽ có {count} shipper và vẫn thiếu người chở",
+        "afterNone": "{hub} sẽ không còn shipper nào"
+      },
+      "staffing": {
+        "title": "{count} kho cần thêm người",
+        "noShipper": "Không còn shipper nào. 24 giờ tới có {count} kiện cần giao tới khách.",
+        "shipper": "Thiếu shipper: {count} kiện cần giao tới khách, chỉ còn chỗ chở {room} kiện.",
+        "driver": "Thiếu người chở: {count} kiện cần chở, chỉ còn chỗ chở {room} kiện."
       }
     },
     "agent": {
@@ -2015,7 +2026,31 @@
         "transport": "Đang chờ chuyến, bạn xếp vào chuyến sớm nhất nhé.",
         "asking": "Đang hỏi người chở, bạn đợi thêm chút.",
         "nobody": "Chưa ai nhận chở, bạn chọn cách xử lý nhé.",
-        "unassigned": "Chưa giao cho ai, bạn bấm Giao đơn nhé."
+        "unassigned": "Chưa giao cho ai, bạn bấm Giao đơn nhé.",
+        "failed": "Đã giao hụt {count} lần, bạn hẹn lại khách rồi giao lại nhé."
+      },
+      "noShipper": "Kho không còn shipper nào, cần thêm người.",
+      "noShipperHint": "Admin cũng thấy tin này để điều người tới.",
+      "forecast": {
+        "shipper": "Kho sắp thiếu shipper trong 24 giờ tới.",
+        "driver": "Kho sắp thiếu người chở trong 24 giờ tới.",
+        "toBuyer": "{count} kiện giao tới khách",
+        "onward": "{count} kiện chở tới kho kế tiếp",
+        "pickup": "{count} kiện lấy ở shop",
+        "expected": "Sắp tới giờ cao điểm, dự kiến thêm {count} kiện",
+        "nobody": "Không còn ai đang nghỉ mà chở được, kho cần thêm người."
+      }
+    },
+    "area": {
+      "title": "Xin đổi khu vực",
+      "now": "Bạn đang thuộc {hub}.",
+      "pick": "Chọn khu vực mới",
+      "onlyWay": "Bạn còn {count} kiện đang giữ, nên chỉ chọn được khu vực mà các kiện này đi tới.",
+      "lastShipper": "Bạn là shipper cuối cùng của {hub}. Bạn chuyển đi thì kho này không còn ai giao tới khách.",
+      "blocked": {
+        "several_areas": "Bạn còn {count} kiện đi nhiều nơi khác nhau. Giao bớt rồi đổi khu vực nhé.",
+        "own_area": "Bạn còn {count} kiện trong khu vực hiện tại. Giao xong rồi đổi khu vực nhé.",
+        "unknown_place": "Bạn còn {count} kiện chưa xong. Giao xong rồi đổi khu vực nhé."
       }
     }
   },
@@ -2037,6 +2072,7 @@
     "resent": "Đã gửi lại đơn từ đầu",
     "transportSaved": "Đã lưu thông tin chuyến",
     "sent": "Đã gửi đơn, đang chờ người chở trả lời",
+    "nobodyFree": "Chưa có ai rảnh để mời, đơn đang chờ",
     "parcelsAtHub": "Kiện hàng tại kho",
     "searchPlaceholder": "Tìm mã đơn, người nhận, địa chỉ",
     "all": "Tất cả",

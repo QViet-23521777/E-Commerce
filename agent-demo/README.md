@@ -112,3 +112,9 @@ Ngày hẹn được lưu lúc tạo vận đơn và không đổi: cùng tỉnh
 - Mỗi vòng của `watch`, agent báo kho đang phụ trách: kiện nào muộn mấy ngày và nên làm gì. Mỗi kiện báo một kho một lần trong 24 giờ. Không gọi AI.
 - Bật: `AGENT_LATE_ORDERS=1` trong `.env`, rồi tạo lại container `watch`. Chạy một lần: `AGENT_LATE_ORDERS=1 npm run docker -- late` (**báo thật** cho kho).
 - Lời khuyên: `src/late.ts`. Luật ngày hẹn: `trackingServices/src/routing/promise.ts` (cần migration 0006).
+
+## Dự báo thiếu người
+Mỗi vòng, agent so số kiện cần chở trong 24 giờ tới của từng kho (giao tới khách, chở tới kho kế tiếp, lấy ở shop) với sức chở còn trống của người đang nhận việc. Thiếu thì báo kho, mỗi kho một lần trong 3 giờ. Máy chủ tính lại trước khi ghi. Không gọi AI.
+
+- Bật: `AGENT_FORECAST=1` trong `.env`, rồi tạo lại container `watch`. Cần migration 0007.
+- Giờ cao điểm: `AGENT_PEAK_HOURS=1`, mặc định tắt. Chỉ chạy với kho có ít nhất 14 ngày có hàng và 200 kiện trong 28 ngày. Luật: `src/forecast.ts`.

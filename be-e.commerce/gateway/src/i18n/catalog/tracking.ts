@@ -89,6 +89,8 @@ export const TRACKING_CATALOG: readonly CatalogEntry[] = [
   { key: "tracking.vehicleTypeLength", vi: "Loại xe cần từ 1 đến {max} ký tự", en: "The vehicle type must be 1 to {max} characters" },
   { key: "tracking.requestDecided", vi: "Yêu cầu này đã được xử lý", en: "This request has already been handled" },
   { key: "tracking.reasonLength", vi: "Lý do cần từ {MIN_REASON} đến {MAX_REASON} ký tự", en: "The reason must be {MIN_REASON} to {MAX_REASON} characters" },
+  { key: "tracking.moveHolding", vi: "Còn {held} kiện chưa giao xong nên chưa chuyển sang kho này được", en: "{held} parcel(s) still to finish, so moving to this hub isn't possible yet" },
+  { key: "tracking.moveNotAllowed", vi: "Không chuyển sang kho này được", en: "Moving to this hub isn't possible" },
   { key: "tracking.sameAsCurrent", vi: "Giá trị này giống hiện tại", en: "This value is the same as the current one" },
   { key: "tracking.requestPending", vi: "Bạn đang có một yêu cầu chờ duyệt", en: "You already have a request waiting for review" },
   { key: "tracking.requestLimit", vi: "Bạn chỉ được gửi {PER_WINDOW} yêu cầu mỗi 30 ngày", en: "You can send only {PER_WINDOW} requests every 30 days" },

@@ -43,7 +43,7 @@ export const DRIVER_KINDS = ["shipper", "truck"] as const;
 export const LEG_KINDS = ["pickup", "transfer", "last_mile"] as const;
 export const DISPATCH_STATUSES = ["offering", "waiting", "accepted", "cancelled"] as const;
 export const OFFER_STATUSES = ["open", "accepted", "declined", "expired", "cancelled"] as const;
-export const REQUEST_TYPES = ["kind", "capacity"] as const;
+export const REQUEST_TYPES = ["kind", "capacity", "hub"] as const;
 export const REQUEST_STATUSES = ["pending", "approved", "rejected", "withdrawn"] as const;
 
 export type ShipmentStatus = (typeof SHIPMENT_STATUSES)[number];
@@ -306,7 +306,7 @@ export const dispatchLog = pgTable(
   ],
 );
 
-export const AGENT_NOTE_KINDS = ["retried", "asked_driver", "asked_on_duty", "needs_more", "advice", "auto_sent", "grouped", "late"] as const;
+export const AGENT_NOTE_KINDS = ["retried", "asked_driver", "asked_on_duty", "needs_more", "advice", "auto_sent", "grouped", "late", "forecast"] as const;
 
 // What the dispatch assistant did or found. No driver_id: for the hub's staff;
 // with one: for that driver alone (only "asked_on_duty" is ever sent to one).
