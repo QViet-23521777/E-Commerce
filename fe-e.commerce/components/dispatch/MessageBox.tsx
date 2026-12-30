@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
+import { Send } from "lucide-react";
 import { MAX_MESSAGE, type ChatMessage } from "@/lib/staffChat";
 import { errorNotice } from "@/lib/dispatch";
 import { noticeText, type Notice } from "@/lib/i18nKeys";
 import { useWhen } from "./DriverBits";
-import { FIELD, PRIMARY, chip } from "./styles";
+import { FIELD, chip } from "./styles";
 
 /** The messages of one conversation and the box to write in. Give it a `key` per conversation. */
 export default function MessageBox({
@@ -50,25 +51,29 @@ export default function MessageBox({
   }
 
   return (
-    <div className="space-y-3">
-      {messages.length === 0 ? (
-        <p className="text-sm text-on-surface-variant">{t("dispatch.chat.empty")}</p>
-      ) : (
-        <ul ref={box} role="log" aria-label={t("dispatch.chat.title")} tabIndex={0} className="max-h-80 overflow-y-auto space-y-2 pr-1">
-          {messages.map((m) => (
-            <li key={m.id} className={`flex ${m.mine ? "justify-end" : "justify-start"}`}>
-              <div className={`max-w-[80%] rounded-xl px-3 py-2 text-sm ${m.mine ? "bg-deep-navy text-white" : "bg-ice-blue text-on-surface"}`}>
-                <p className="whitespace-pre-wrap break-words">{m.text}</p>
-                <p className={`mt-0.5 text-[11px] ${m.mine ? "text-white/70" : "text-on-surface-variant"}`}>
-                  {[m.sender, at(m.at)].filter(Boolean).join(" · ")}
-                </p>
-              </div>
-            </li>
-          ))}
-        </ul>
+    <>
+      <ul ref={box} role="log" aria-label={t("dispatch.chat.title")} tabIndex={0} className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-3 bg-background/40">
+        {messages.length === 0 && <li className="py-8 text-center text-sm text-on-surface-variant">{t("dispatch.chat.empty")}</li>}
+        {messages.map((m) => (
+          <li key={m.id} className={`flex flex-col gap-1 ${m.mine ? "items-end" : "items-start"}`}>
+            <p
+              className={`max-w-[80%] px-3 py-2 rounded-xl text-sm whitespace-pre-wrap break-words ${
+                m.mine ? "bg-deep-navy text-white rounded-br-sm" : "bg-surface-container border border-outline-variant text-on-surface rounded-bl-sm"
+              }`}
+            >
+              {m.text}
+            </p>
+            <span className="px-1 text-[11px] text-on-surface-variant">{[m.sender, at(m.at)].filter(Boolean).join(" · ")}</span>
+          </li>
+        ))}
+      </ul>
+      {error && (
+        <p role="alert" className="px-4 py-2 text-sm text-error shrink-0">
+          {noticeText(t, error)}
+        </p>
       )}
       {canSend ? (
-        <>
+        <div className="px-3 py-2.5 border-t-2 border-deep-navy space-y-2 shrink-0">
           {quick.length > 0 && (
             <div className="flex flex-wrap gap-1.5">
               {quick.map((q) => (
@@ -93,19 +98,19 @@ export default function MessageBox({
               aria-label={t("dispatch.chat.placeholder")}
               className={FIELD}
             />
-            <button type="submit" disabled={busy || !text.trim()} className={PRIMARY}>
-              {t("dispatch.chat.send")}
+            <button
+              type="submit"
+              disabled={busy || !text.trim()}
+              aria-label={t("dispatch.chat.send")}
+              className="w-10 h-10 shrink-0 bg-deep-navy text-primary-container rounded-lg flex items-center justify-center disabled:opacity-40"
+            >
+              <Send className="w-4 h-4" />
             </button>
           </form>
-        </>
+        </div>
       ) : (
-        <p className="text-sm text-on-surface-variant">{closedText}</p>
+        <p className="px-4 py-3 border-t border-outline-variant text-sm text-on-surface-variant shrink-0">{closedText}</p>
       )}
-      {error && (
-        <p role="alert" className="text-sm text-error">
-          {noticeText(t, error)}
-        </p>
-      )}
-    </div>
+    </>
   );
 }

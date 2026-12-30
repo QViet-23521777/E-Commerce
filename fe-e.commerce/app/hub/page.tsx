@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Loader2, Warehouse, AlertCircle, Search, CheckCircle2 } from "lucide-react";
 import AgentNotes from "@/components/dispatch/AgentNotes";
-import Chats, { UnreadLink } from "@/components/dispatch/Chats";
+import Chats from "@/components/dispatch/Chats";
 import { sentNotice } from "@/lib/agentNotes";
 import type { ChatTarget } from "@/lib/staffChat";
 import AssignDialog from "@/components/dispatch/AssignDialog";
@@ -121,10 +121,10 @@ export default function HubPage() {
   }, [load]);
 
   const [chatWith, setChatWith] = useState<ChatTarget | null>(null);
-  const [unread, setUnread] = useState(0);
 
   const hub = data?.hub ?? null;
   const items = useMemo(() => hub?.shipments ?? [], [hub]);
+  const people = useMemo(() => (data?.drivers ?? []).map((d) => ({ driverCode: d.code, name: d.name })), [data]);
   const driverById = useMemo(() => new Map((data?.drivers ?? []).map((d) => [d.userId, d])), [data]);
   const counts = useMemo(() => statusCounts(items), [items]);
   const visible = useMemo(() => filterHubShipments(items, { status, query }), [items, status, query]);
@@ -332,7 +332,7 @@ export default function HubPage() {
           </div>
         )}
 
-        <UnreadLink count={unread} />
+        <Chats portal="hub" hub={hub.hub} people={people} target={chatWith} raised={selectedItems.length > 0} />
         <div className="space-y-6">
           <AgentNotes
             parcels={items}
@@ -353,7 +353,6 @@ export default function HubPage() {
             onLog={(driver) => setOpen({ kind: "log", driver })}
             onMessage={(d) => setChatWith({ driverCode: d.code })}
           />
-          <Chats portal="hub" hub={hub.hub} target={chatWith} onUnread={setUnread} />
           <IncomingList incoming={data.incoming} />
 
           <section className={CARD}>

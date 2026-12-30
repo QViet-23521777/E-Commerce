@@ -14,7 +14,8 @@ export function shortOrderId(orderId: string): string {
   return `#${orderId.slice(-8)}`;
 }
 
-const fold = (s: string) =>
+/** Lower case without accents, for searching. */
+export const fold = (s: string) =>
   s
     .normalize("NFD")
     .replace(/[̀-ͯ]/g, "")

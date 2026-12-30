@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { Loader2, Bike, AlertCircle, WifiOff, MapPin } from "lucide-react";
 import AgentAsk from "@/components/dispatch/AgentAsk";
-import Chats, { UnreadLink } from "@/components/dispatch/Chats";
+import Chats from "@/components/dispatch/Chats";
 import DutyBar from "@/components/dispatch/DutyBar";
 import { LogList, useWhen } from "@/components/dispatch/DriverBits";
 import { OFFER_ANSWERED } from "@/components/dispatch/OfferPopup";
@@ -18,6 +18,7 @@ import { useDispatchRefresh } from "@/components/dispatch/useDispatchRefresh";
 import { PortalEyebrow } from "@/components/StaffHeader";
 import { errorNotice, fetchMyLog, type LogEntry } from "@/lib/dispatch";
 import type { ChatTarget } from "@/lib/staffChat";
+import { buyersOf } from "@/lib/staffChatView";
 import { gpsNoticeKey, nextNoticeKey } from "@/lib/gpsNotice";
 import { noticeText, tDesc, type Notice } from "@/lib/i18nKeys";
 import { isLoggedIn } from "@/lib/auth";
@@ -65,7 +66,6 @@ export default function ShipperPage() {
   const [busy, setBusy] = useState(false);
   const [log, setLog] = useState<LogEntry[]>([]);
   const [chatWith, setChatWith] = useState<ChatTarget | null>(null);
-  const [unread, setUnread] = useState(0);
 
   const watchId = useRef<number | null>(null);
   const lastSent = useRef(0);
@@ -153,6 +153,7 @@ export default function ShipperPage() {
     return () => navigator.geolocation.clearWatch(id);
   }, [isShipper, activeId, moveTo]);
 
+  const people = useMemo(() => (data ? buyersOf(data.jobs, data.parcels) : []), [data]);
   const target = data ? routeTarget(data.jobs, pickedId, activeId, data.parcels, data.hub) : null;
   const wayKey = targetKey(target);
   const wayOrder = target?.kind === "stop" ? target.orderId : undefined;
@@ -380,7 +381,6 @@ export default function ShipperPage() {
           </div>
         )}
 
-        <UnreadLink count={unread} />
         <AgentAsk onDuty={data.profile.onDuty} onChange={reload} />
         <DutyBar profile={data.profile} onChange={reload} />
 
@@ -512,9 +512,7 @@ export default function ShipperPage() {
           </div>
         </div>
 
-        <div className="mt-6">
-          <Chats portal="shipper" hub={data.hub} target={chatWith} onUnread={setUnread} />
-        </div>
+        <Chats portal="shipper" hub={data.hub} people={people} target={chatWith} />
 
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 mt-6 items-start">
           <ProfileForm profile={data.profile} onChange={reload} />

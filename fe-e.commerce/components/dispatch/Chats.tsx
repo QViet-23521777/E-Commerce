@@ -1,7 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
+import { AnimatePresence } from "motion/react";
+import { MessageCircle, Search, X } from "lucide-react";
 import {
   fetchChat,
   fetchChats,
@@ -14,36 +16,40 @@ import {
   type OpenedChat,
   type StaffChatPortal,
 } from "@/lib/staffChat";
-import { isOwn, ownHubFirst, quickKeys, unreadTotal } from "@/lib/staffChatView";
+import { chatRows, quickKeys, threadRow, unreadTotal, type ChatPerson, type ChatRow } from "@/lib/staffChatView";
+import { chatTimeLabelFor } from "@/lib/chatTime";
 import { errorNotice } from "@/lib/dispatch";
 import { shortOrderId } from "@/lib/hubList";
 import { noticeText, type Notice } from "@/lib/i18nKeys";
+import { useFormat } from "@/lib/useFormat";
+import { ChatAvatar, ChatWindow } from "./ChatWindow";
 import MessageBox from "./MessageBox";
-import { CARD, FIELD, SECONDARY } from "./styles";
 import { useChatChanged } from "./useChatChanged";
 
 type Props = {
   portal: StaffChatPortal;
   /** The hub the reader belongs to now. */
   hub: ChatHub;
+  /** Whom the page knows they may write to. */
+  people: ChatPerson[];
   /** Someone picked elsewhere on the page; a new object opens their conversation. */
   target: ChatTarget | null;
-  onUnread: (count: number) => void;
+  /** Leaves room for a bar at the bottom of the screen. */
+  raised?: boolean;
 };
 
-const CHATS_ID = "chats";
-const toChats = () => document.getElementById(CHATS_ID)?.scrollIntoView({ behavior: "smooth", block: "start" });
-
-/** Every conversation of a hub or a driver, and the one being read. */
-export default function Chats({ portal, hub, target, onUnread }: Props) {
+/** The round chat button of a hub or a driver, with every conversation behind it. */
+export default function Chats({ portal, hub, people, target, raised = false }: Props) {
   const t = useTranslations();
   // Keys are picked at run time by the helpers; the test checks each one exists.
   const say = t as unknown as (key: string) => string;
+  const [open, setOpen] = useState(false);
   const [threads, setThreads] = useState<ChatThread[] | null>(null);
   const [hubs, setHubs] = useState<ChatHub[]>([]);
   const [opened, setOpened] = useState<OpenedChat | null>(null);
-  const [code, setCode] = useState("");
+  const [search, setSearch] = useState("");
   const [error, setError] = useState<Notice | null>(null);
+  /** The conversation on screen; null while the list or nothing is shown. */
   const openId = useRef<string | null>(null);
   /** Only the answer to the latest question is shown. */
   const asked = useRef(0);
@@ -52,8 +58,7 @@ export default function Chats({ portal, hub, target, onUnread }: Props) {
     const all = await fetchChats(portal);
     setThreads(all.threads);
     setHubs(all.hubs ?? []);
-    onUnread(unreadTotal(all.threads));
-  }, [portal, onUnread]);
+  }, [portal]);
 
   const show = useCallback(
     async (get: () => Promise<OpenedChat>) => {
@@ -78,8 +83,21 @@ export default function Chats({ portal, hub, target, onUnread }: Props) {
   }, [portal, show, loadList]);
   useChatChanged(refresh);
 
-  const open = useCallback(
-    (to: ChatTarget | { id: string }) => {
+  /** Back to the list; an answer still on its way no longer opens or marks anything. */
+  const leave = useCallback(() => {
+    asked.current++;
+    openId.current = null;
+    setOpened(null);
+    setError(null);
+  }, []);
+  const close = () => {
+    leave();
+    setSearch("");
+    setOpen(false);
+  };
+
+  const enter = useCallback(
+    (to: ChatRow["open"]) => {
       setError(null);
       show(() => ("id" in to ? fetchChat(portal, to.id) : openChat(portal, to)))
         .then(loadList)
@@ -90,103 +108,104 @@ export default function Chats({ portal, hub, target, onUnread }: Props) {
   useEffect(() => {
     if (!target) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- a press elsewhere on the page opens it
-    open(target);
-    toChats();
-  }, [target, open]);
+    leave();
+    setOpen(true);
+    enter(target);
+  }, [target, leave, enter]);
+
+  const rows = useMemo(() => chatRows(portal, hub, threads ?? [], hubs, people, search), [portal, hub, threads, hubs, people, search]);
 
   if (!threads) return null;
 
-  const titleOf = (c: ChatThread) => (c.with === "buyer" ? t("dispatch.chat.buyerOf", { order: shortOrderId(c.title) }) : c.title);
-  const list = portal === "shipper" ? ownHubFirst(threads, hub.code) : threads;
-  const noOwnYet = portal === "shipper" && !threads.some((c) => c.with === "hub" && c.hubCode === hub.code);
+  const unread = unreadTotal(threads);
+  const titleOf = (r: ChatRow) => r.name ?? (r.with === "buyer" ? t("dispatch.chat.buyer") : r.ref!);
+  const noteOf = (r: ChatRow) => {
+    if (r.with === "hub") return null;
+    if (r.with === "buyer") return t("dispatch.chat.buyerOf", { order: shortOrderId(r.ref!) });
+    return r.name ? t("dispatch.chat.driverOf", { code: r.ref! }) : t("dispatch.chat.driver");
+  };
+  const current = opened && threadRow(opened, hub.code, people);
+  const row = (r: ChatRow) => (
+    <Row key={r.key} title={titleOf(r)} note={noteOf(r)} row={r} label={r.own ? <OwnLabel portal={portal} /> : null} onClick={() => enter(r.open)} />
+  );
 
   return (
-    <section id={CHATS_ID} className={`${CARD} p-5 scroll-mt-20`}>
-      <h2 className="font-semibold text-on-surface mb-3">{t("dispatch.chat.title")}</h2>
-      <div className="grid gap-5 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-start">
-        <div className="space-y-3 min-w-0">
-          <ul className="space-y-1.5 max-h-96 overflow-y-auto">
-            {noOwnYet && (
-              <Row portal={portal} title={hub.name} own on={opened?.hubCode === hub.code} onClick={() => open({ hubCode: hub.code })} />
-            )}
-            {list.map((c) => (
-              <Row
-                key={c.id}
-                portal={portal}
-                title={titleOf(c)}
-                own={isOwn(c, hub.code)}
-                on={opened?.id === c.id}
-                onClick={() => open({ id: c.id })}
-                last={c.last}
-                unread={c.unread}
-              />
-            ))}
-          </ul>
-          {threads.length === 0 && portal === "hub" && <p className="text-sm text-on-surface-variant">{t("dispatch.chat.none")}</p>}
-          {portal === "shipper" && (
-            <select
-              value=""
-              onChange={(e) => e.target.value && open({ hubCode: e.target.value })}
-              aria-label={t("dispatch.chat.otherHub")}
-              className={FIELD}
-            >
-              <option value="">{t("dispatch.chat.otherHub")}</option>
-              {hubs
-                .filter((h) => h.code !== hub.code)
-                .map((h) => (
-                  <option key={h.code} value={h.code}>
-                    {h.name}
-                  </option>
-                ))}
-            </select>
-          )}
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              open({ driverCode: code.trim() });
-            }}
-            className="flex gap-2"
+    <div className={`fixed ${raised ? "bottom-24" : "bottom-6"} right-4 sm:right-6 z-[1000]`}>
+      <AnimatePresence>
+        {open && (
+          <ChatWindow
+            who={current?.with}
+            title={current ? titleOf(current) : t("dispatch.chat.title")}
+            note={current && noteOf(current)}
+            label={current?.own && <OwnLabel portal={portal} />}
+            onBack={current ? leave : undefined}
+            onClose={close}
           >
-            <input
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              maxLength={20}
-              placeholder={t("dispatch.chat.driverCode")}
-              aria-label={t("dispatch.chat.driverCode")}
-              className={FIELD}
-            />
-            <button type="submit" disabled={!code.trim()} className={`${SECONDARY} shrink-0`}>
-              {t("dispatch.chat.start")}
-            </button>
-          </form>
-          {error && (
-            <p role="alert" className="text-sm text-error">
-              {noticeText(t, error)}
-            </p>
-          )}
-        </div>
-        {opened ? (
-          <div className="min-w-0">
-            <p className="flex items-center gap-2 font-semibold text-deep-navy mb-3">
-              {titleOf(opened)} {isOwn(opened, hub.code) && <OwnLabel portal={portal} />}
-            </p>
-            <MessageBox
-              key={opened.id}
-              messages={opened.messages}
-              canSend={opened.canSend}
-              closedText={t(opened.with === "buyer" ? "dispatch.chat.closedOrder" : "dispatch.chat.closedDriver")}
-              quick={quickKeys(portal, opened.with).map((k) => say(`dispatch.chat.quick.${k}`))}
-              onSend={async (text) => {
-                await show(() => sendChat(portal, opened.id, text));
-                await loadList().catch(() => {});
-              }}
-            />
-          </div>
-        ) : (
-          <p className="text-sm text-on-surface-variant">{t("dispatch.chat.pick")}</p>
+            {opened ? (
+              <MessageBox
+                key={opened.id}
+                messages={opened.messages}
+                canSend={opened.canSend}
+                closedText={t(opened.with === "buyer" ? "dispatch.chat.closedOrder" : "dispatch.chat.closedDriver")}
+                quick={quickKeys(portal, opened.with).map((k) => say(`dispatch.chat.quick.${k}`))}
+                onSend={async (text) => {
+                  await show(() => sendChat(portal, opened.id, text));
+                  await loadList().catch(() => {});
+                }}
+              />
+            ) : (
+              <>
+                <div className="relative px-3 py-2.5 border-b border-outline-variant shrink-0">
+                  <Search aria-hidden className="absolute left-6 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-on-surface-variant pointer-events-none" />
+                  <input
+                    value={search}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setError(null);
+                    }}
+                    maxLength={60}
+                    placeholder={t(portal === "hub" ? "dispatch.chat.searchHub" : "dispatch.chat.searchShipper")}
+                    aria-label={t(portal === "hub" ? "dispatch.chat.searchHub" : "dispatch.chat.searchShipper")}
+                    className="w-full border border-outline-variant rounded-lg pl-9 pr-3 py-2 text-sm bg-transparent text-on-surface placeholder:text-on-surface-variant outline-none focus:border-deep-navy"
+                  />
+                </div>
+                {error && (
+                  <p role="alert" className="px-4 py-2 text-sm text-error shrink-0">
+                    {noticeText(t, error)}
+                  </p>
+                )}
+                <div className="flex-1 overflow-y-auto">
+                  <ul>{rows.talks.map(row)}</ul>
+                  {rows.others.length > 0 && (
+                    <>
+                      <p className="px-4 pt-4 pb-1.5 text-xs font-semibold text-on-surface-variant">{t("dispatch.chat.others")}</p>
+                      <ul>{rows.others.map(row)}</ul>
+                    </>
+                  )}
+                  {rows.talks.length + rows.others.length === 0 && (
+                    <p className="px-6 py-10 text-center text-sm text-on-surface-variant">{t("dispatch.chat.notFound")}</p>
+                  )}
+                </div>
+              </>
+            )}
+          </ChatWindow>
         )}
-      </div>
-    </section>
+      </AnimatePresence>
+      <button
+        onClick={() => (open ? close() : setOpen(true))}
+        aria-expanded={open}
+        aria-label={open ? t("dispatch.chat.close") : unread > 0 ? t("dispatch.chat.unread", { count: unread }) : t("dispatch.chat.open")}
+        className="relative w-14 h-14 bg-deep-navy text-primary-container rounded-full flex items-center justify-center border-2 border-primary-container/20 hover:border-primary-container/50 active:scale-[0.92] transition"
+        style={{ boxShadow: "0 8px 24px rgba(0,26,65,0.3)" }}
+      >
+        {open ? <X className="w-5 h-5" /> : <MessageCircle className="w-5 h-5" />}
+        {!open && unread > 0 && (
+          <span aria-hidden className="absolute -top-1 -right-1 min-w-5 h-5 px-1 bg-error text-white rounded-full flex items-center justify-center text-[11px] font-bold border-2 border-white">
+            {unread}
+          </span>
+        )}
+      </button>
+    </div>
   );
 }
 
@@ -200,58 +219,43 @@ function OwnLabel({ portal }: { portal: StaffChatPortal }) {
   );
 }
 
-function Row({
-  portal,
-  title,
-  own,
-  on,
-  onClick,
-  last,
-  unread = 0,
-}: {
-  portal: StaffChatPortal;
-  title: string;
-  own: boolean;
-  on: boolean;
-  onClick: () => void;
-  last?: ChatThread["last"];
-  unread?: number;
-}) {
+function Row({ title, note, row, label, onClick }: { title: string; note: string | null; row: ChatRow; label: React.ReactNode; onClick: () => void }) {
   const t = useTranslations();
+  const { time, date } = useFormat();
+  const last = row.thread?.last;
+  const unread = row.thread?.unread ?? 0;
+  const when = last ? chatTimeLabelFor(last.at, { time, date }) : null;
   return (
     <li>
       <button
         onClick={onClick}
-        aria-pressed={on}
-        className={`w-full text-left px-3 py-2 rounded-lg border-2 ${on ? "border-deep-navy" : "border-deep-navy/15 hover:border-deep-navy/40"} ${own ? "bg-amber-50" : ""}`}
+        className={`w-full text-left flex items-center gap-3 px-4 py-3 border-b border-outline-variant/50 transition-colors ${row.own && row.with === "hub" ? "bg-amber-50 hover:bg-amber-100" : "hover:bg-surface-container"}`}
       >
-        <span className="flex items-center gap-2">
-          <span className="min-w-0 truncate text-sm font-semibold text-deep-navy">{title}</span>
-          {own && <OwnLabel portal={portal} />}
-          {unread > 0 && (
-            <span className="ml-auto shrink-0 min-w-5 px-1.5 py-0.5 rounded-full bg-error text-white text-[11px] font-bold text-center">
-              <span aria-hidden>{unread}</span>
-              <span className="sr-only">{t("dispatch.chat.unread", { count: unread })}</span>
+        <ChatAvatar who={row.with} />
+        <span className="flex-1 min-w-0">
+          <span className="flex items-center gap-2">
+            <span className="min-w-0 truncate text-sm font-semibold text-on-surface">{title}</span>
+            {when && <span className="ml-auto shrink-0 text-[11px] text-on-surface-variant">{"key" in when ? t(when.key) : when.text}</span>}
+          </span>
+          {(note || label) && (
+            <span className="flex items-center gap-2 text-xs text-on-surface-variant mt-0.5">
+              {note && <span className="min-w-0 truncate">{note}</span>}
+              {label}
+            </span>
+          )}
+          {last && (
+            <span className={`block truncate text-xs mt-0.5 ${unread > 0 ? "font-semibold text-on-surface" : "text-on-surface-variant"}`}>
+              {last.mine ? t("dispatch.chat.you", { text: last.text }) : last.text}
             </span>
           )}
         </span>
-        {last && (
-          <span className="block truncate text-xs text-on-surface-variant mt-0.5">
-            {last.mine ? t("dispatch.chat.you", { text: last.text }) : last.text}
+        {unread > 0 && (
+          <span className="shrink-0 min-w-5 px-1.5 py-0.5 rounded-full bg-error text-white text-[11px] font-bold text-center">
+            <span aria-hidden>{unread}</span>
+            <span className="sr-only">{t("dispatch.chat.unread", { count: unread })}</span>
           </span>
         )}
       </button>
     </li>
-  );
-}
-
-/** Says at the top of the page that messages wait further down. */
-export function UnreadLink({ count }: { count: number }) {
-  const t = useTranslations();
-  if (count === 0) return null;
-  return (
-    <button onClick={toChats} className="mb-4 w-full text-left rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-3 text-sm font-semibold text-deep-navy">
-      {t("dispatch.chat.unread", { count })}
-    </button>
   );
 }
