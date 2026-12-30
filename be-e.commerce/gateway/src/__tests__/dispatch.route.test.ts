@@ -22,6 +22,7 @@ const ROUTES: [role: "hub_staff" | "shipper" | "admin", method: string, path: st
   ["shipper", "PATCH", "/api/shipper/profile", "/shipper/profile"],
   ["shipper", "POST", "/api/shipper/location", "/shipper/location"],
   ["shipper", "POST", "/api/shipper/route", "/shipper/route"],
+  ["shipper", "POST", "/api/shipper/trip", "/shipper/trip"],
   ["shipper", "GET", "/api/shipper/offer", "/shipper/offer"],
   ["shipper", "POST", "/api/shipper/offers/f1/accept", "/shipper/offers/f1/accept"],
   ["shipper", "POST", "/api/shipper/offers/f1/decline", "/shipper/offers/f1/decline"],

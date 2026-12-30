@@ -36,6 +36,11 @@ router.get("/orders/:orderId", authenticate, validId("orderId"), (c) =>
   Request(c, `${base()}/orders/${param(c, "orderId")}`, "GET"),
 );
 
+// The road from the shipper to the buyer, while they are on the way to this order.
+router.get("/orders/:orderId/way", authenticate, validId("orderId"), (c) =>
+  Request(c, `${base()}/orders/${param(c, "orderId")}/way`, "GET"),
+);
+
 // The buyer writing to whoever is bringing their order.
 router.get("/orders/:orderId/chat", authenticate, validId("orderId"), (c) =>
   Request(c, `${base()}/orders/${param(c, "orderId")}/chat`, "GET"),

@@ -101,6 +101,12 @@ export const dispatchPaths = {
       required: ["lat", "lng"],
     }),
   },
+  "/api/shipper/trip": {
+    post: op("Shipper", "Start or pause my delivery trip, or choose the next order", {
+      body: { action: { type: "string", enum: ["start", "stop", "next"] }, orderId: text("For next"), ...point },
+      required: ["action"],
+    }),
+  },
   "/api/shipper/offer": { get: op("Shipper", "The offer waiting for my answer, or null") },
   "/api/shipper/offers/{id}/accept": { post: op("Shipper", "Accept an offer", id) },
   "/api/shipper/offers/{id}/decline": { post: op("Shipper", "Decline an offer", id) },
@@ -115,6 +121,9 @@ export const dispatchPaths = {
   "/api/shipper/log": { get: op("Shipper", "My latest updates") },
   ...chatPaths("hub", "Hub"),
   ...chatPaths("shipper", "Shipper"),
+  "/api/tracking/orders/{orderId}/way": {
+    get: op("Tracking", "Road from the shipper to me while they are on the way to this order; null otherwise", { ids: ["orderId"] }),
+  },
   "/api/tracking/orders/{orderId}/chat": {
     get: op("Tracking", "Messages with whoever is bringing my order", { ids: ["orderId"] }),
     post: op("Tracking", "Write to whoever is bringing my order", { ids: ["orderId"], body: { text: text("1 to 500 characters") }, required: ["text"] }),

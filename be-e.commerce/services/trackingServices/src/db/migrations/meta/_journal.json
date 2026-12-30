@@ -64,6 +64,13 @@
       "when": 1798611358692,
       "tag": "0008_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798637528766,
+      "tag": "0009_trip",
+      "breakpoints": true
     }
   ]
 }

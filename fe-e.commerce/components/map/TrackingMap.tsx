@@ -87,7 +87,7 @@ function legStyle(leg: TrackingLeg): L.PathOptions {
 const CASING: L.PathOptions = { color: "#ffffff", weight: 8, opacity: 0.85, lineCap: "round" };
 
 /** Fits the map to the route once per route, and to a leg when one is focused. */
-function Viewport({ all, focus }: { all: LatLng[]; focus: LatLng[] | null }) {
+function Viewport({ all, focus, live }: { all: LatLng[]; focus: LatLng[] | null; live: LatLng[] }) {
   const map = useMap();
   const allKey = all.map((p) => p.join(",")).join(";");
   useEffect(() => {
@@ -97,6 +97,12 @@ function Viewport({ all, focus }: { all: LatLng[]; focus: LatLng[] | null }) {
     // The key stands in for the array: refit only when the route itself changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, allKey]);
+  // Once when the shipper sets out for this buyer, not at every new road.
+  const coming = live.length >= 2;
+  useEffect(() => {
+    if (coming) map.fitBounds(L.latLngBounds(live), { padding: [32, 32], maxZoom: 16 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, coming]);
   const focusKey = focus ? focus.map((p) => p.join(",")).join(";") : "";
   useEffect(() => {
     if (!focus || focus.length === 0) return;
@@ -110,9 +116,12 @@ function Viewport({ all, focus }: { all: LatLng[]; focus: LatLng[] | null }) {
 export default function TrackingMap({
   view,
   focusSeq,
+  way = null,
 }: {
   view: TrackingView;
   focusSeq?: number | null;
+  /** The encoded road from the shipper to the buyer, drawn instead of the planned last leg. */
+  way?: string | null;
 }) {
   // Re-place the estimated dot every 30 s (tick) and on every push (a new `view`):
   // the clock is re-read whenever either changes, so a fresh departure is not
@@ -130,6 +139,11 @@ export default function TrackingMap({
     () => view.legs.map((leg) => ({ leg, points: legPoints(leg) })),
     [view.legs],
   );
+  const live = useMemo(() => {
+    const last = view.legs[view.legs.length - 1];
+    return way && last ? legPoints({ ...last, shape: "path", polyline: way }) : [];
+  }, [way, view.legs]);
+  const lines = live.length >= 2 ? drawn.filter((d) => d.leg.mode !== "last_mile") : drawn;
 
   // Stops in route order: every leg's end; the last one is the buyer's home.
   const stops = useMemo(() => {
@@ -181,18 +195,18 @@ export default function TrackingMap({
           attribution="© OpenStreetMap contributors" // i18n-ignore OpenStreetMap licence credit, a proper name
         />
         <MapChrome />
-        <Viewport all={all} focus={focus} />
-        {drawn.map(({ leg, points }) =>
+        <Viewport all={all} focus={focus} live={live} />
+        {lines.map(({ leg, points }) =>
           points.length >= 2 ? (
             <Polyline key={`casing-${leg.seq}`} positions={points} pathOptions={CASING} interactive={false} />
           ) : null,
         )}
-        {drawn.map(({ leg, points }) =>
+        {lines.map(({ leg, points }) =>
           points.length >= 2 ? (
             <Polyline key={`leg-${leg.seq}`} positions={points} pathOptions={legStyle(leg)} />
           ) : null,
         )}
-        {drawn.map(({ leg, points }) => {
+        {lines.map(({ leg, points }) => {
           if (leg.shape !== "arc" || (leg.mode !== "air" && leg.mode !== "sea")) return null;
           const mid = pointAlong(points, 0.5);
           if (!mid) return null;
@@ -205,6 +219,12 @@ export default function TrackingMap({
             />
           );
         })}
+        {live.length >= 2 && (
+          <>
+            <Polyline positions={live} pathOptions={CASING} interactive={false} />
+            <Polyline positions={live} pathOptions={{ color: DONE_COLOR, weight: 5, lineCap: "round" }} interactive={false} />
+          </>
+        )}
         {stops.map((s) => (
           <Marker
             key={`stop-${s.key}`}

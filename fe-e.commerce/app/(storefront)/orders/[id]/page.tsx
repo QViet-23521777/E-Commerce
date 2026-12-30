@@ -38,7 +38,8 @@ import {
 import { useSocketEvent, useSocketConnected } from "@/lib/socket";
 import OrderChat from "@/components/OrderChat";
 import OrderTimeline from "@/components/OrderTimeline";
-import { TrackingMap } from "@/components/map";
+import DeliveryNow from "@/components/DeliveryNow";
+import { useDispatchRefresh } from "@/components/dispatch/useDispatchRefresh";
 
 const RANK: Record<Order["fulfillmentStatus"], number> = {
   to_confirm: 0,
@@ -247,9 +248,14 @@ export default function OrderDetailPage() {
   });
   useSocketConnected(refetchTracking);
 
+  // The shipper turned to this order or to another one.
+  useDispatchRefresh(refetchTracking, false, 300);
+
   // Live shipper position: moves the dot locally, no refetch.
   useSocketEvent<TrackingGps>("tracking:gps", (p) => {
     if (p.orderId !== orderId) return;
+    // Not known to be coming here: the server says whether this point still counts.
+    if (tracking?.heading === false) return void refetchTracking();
     setTracking((t) => (t ? { ...t, lastLocation: { lat: p.lat, lng: p.lng, at: p.at } } : t));
   });
 
@@ -508,7 +514,7 @@ export default function OrderDetailPage() {
 
             <OrderTimeline
               tracking={tracking}
-              map={tracking ? <TrackingMap view={tracking} focusSeq={focusSeq} /> : null}
+              map={tracking ? <DeliveryNow view={tracking} focusSeq={focusSeq} /> : null}
               onSelectLeg={setFocusSeq}
               selectedSeq={focusSeq}
             />

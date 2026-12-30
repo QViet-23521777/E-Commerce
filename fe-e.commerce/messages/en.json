@@ -631,6 +631,12 @@
     },
     "note": {
       "simulated": "Simulated"
+    },
+    "now": {
+      "waiting": "Out for delivery",
+      "coming": "The courier is on the way to you",
+      "minutes": "About {n} min",
+      "since": "Updated {time}"
     }
   },
   "profile": {
@@ -2184,14 +2190,17 @@
     "noAddress": "No delivery address yet",
     "eta": "Expected: {time}",
     "etaUnknown": "Not set yet",
-    "stop": "Stop",
-    "start": "Start delivering",
     "complete": "Confirm delivered",
     "failed": "Could not deliver",
     "hubNews": "Messages from the hub",
     "notePlaceholder": "Note (optional)",
     "reasonPlaceholder": "Reason (required)",
-    "confirm": "Confirm"
+    "confirm": "Confirm",
+    "startTrip": "Start the delivery trip",
+    "pauseTrip": "Pause the trip",
+    "goFirst": "Deliver this one first",
+    "onTheWay": "On the way",
+    "tripFailed": "Could not update the trip."
   },
   "notFoundPage": {
     "title": "Page not found",

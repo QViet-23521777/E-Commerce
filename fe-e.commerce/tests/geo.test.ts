@@ -98,6 +98,10 @@ test("currentDot prefers GPS on out_for_delivery, is the hub when at_hub, the de
   );
   assert.deepEqual(gps, { at: [10.55, 106.55], kind: "gps" });
 
+  // Nobody's real position: at the hub it left, never a guess on the way to the buyer.
+  const legs = view().legs.map((l) => ({ ...l, status: "in_transit", departedAt: "2026-12-09T00:00:00.000Z" }));
+  assert.deepEqual(currentDot(view({ status: "out_for_delivery", currentLegSeq: 3, legs }), now), { at: [10.5, 106.5], kind: "hub" });
+
   const atHub = currentDot(view({ status: "at_hub", currentLegSeq: 2 }), now);
   // at_hub: the current leg has arrived, so the parcel sits at its toPoint.
   assert.deepEqual(atHub, { at: [10.5, 106.5], kind: "hub" });

@@ -19,6 +19,7 @@ import {
 } from "../services/shipments";
 import { MemoryGpsStore, setGpsStore } from "../gps/store";
 import { acceptLocation, clearLastPoint, sweepOldLocations } from "../gps/location";
+import { startTrip } from "../services/trip";
 import { assignShipper, completeDelivery, listShipperJobs, removeShipper } from "../services/shippers";
 
 const T0 = new Date("2026-12-08T10:00:00Z").getTime();
@@ -71,6 +72,7 @@ const outForDelivery = async (orderId = "o1") => {
   await assignHubStaff(STAFF, "HN-CG");
   await giveTo(SHIPPER, [orderId], STAFF, "HN-CG");
   await scan({ orderId, type: "out_for_delivery", actorId: STAFF });
+  await startTrip(SHIPPER);
 };
 
 before(async () => {

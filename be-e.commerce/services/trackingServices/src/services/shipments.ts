@@ -70,6 +70,8 @@ export type TrackingView = {
   currentLegSeq: number;
   speed: number;
   lastLocation: { lat: number; lng: number; at: string } | null;
+  /** The shipper is on the way to this very order; told to the buyer and sellers only. */
+  heading: boolean;
   legs: {
     seq: number;
     from: string;
@@ -528,9 +530,15 @@ export const coarseAddress = (address: string | null): string | null => {
   return parts.length > 1 ? parts[parts.length - 1].trim() : "";
 };
 
-// The shipper's live point, for the buyer and sellers only, while the parcel is out for delivery.
-const lastLocationOf = async (s: ShipmentRow, viewer: Viewer): Promise<TrackingView["lastLocation"]> => {
-  if (viewer !== "party" || s.status !== "out_for_delivery") return null;
+/** Whether the parcel is the one its shipper is heading for now. */
+export const isCurrentStop = async (s: Pick<ShipmentRow, "id" | "status" | "shipperId">): Promise<boolean> => {
+  if (s.status !== "out_for_delivery" || !s.shipperId) return false;
+  const [d] = await getDb().select({ current: shippers.currentShipmentId }).from(shippers).where(eq(shippers.userId, s.shipperId));
+  return d?.current === s.id;
+};
+
+// The shipper's live point, for the buyer and sellers only, while they are heading for this parcel.
+const lastLocationOf = async (s: ShipmentRow): Promise<TrackingView["lastLocation"]> => {
   try {
     const p = await getGpsStore().getLast(s.orderId);
     return p ? { lat: p.lat, lng: p.lng, at: p.at } : null;
@@ -576,6 +584,10 @@ const buildView = async (orderId: string, viewer: Viewer): Promise<TrackingView 
     .from(trackingEvents)
     .where(eq(trackingEvents.shipmentId, s.id))
     .orderBy(asc(trackingEvents.occurredAt), asc(trackingEvents.id));
+  // A simulated delivery has no trip: its parcel is the current one once it moves.
+  const current = viewer === "party" && (await isCurrentStop(s));
+  const simulated = viewer === "party" && s.status === "out_for_delivery" && s.simSpeed !== null;
+  const lastLocation = current || simulated ? await lastLocationOf(s) : null;
   return {
     orderId: s.orderId,
     status: s.status,
@@ -584,7 +596,8 @@ const buildView = async (orderId: string, viewer: Viewer): Promise<TrackingView 
     daysLate: lateBy(s),
     currentLegSeq: s.currentLegSeq,
     speed: s.simSpeed ?? 1,
-    lastLocation: await lastLocationOf(s, viewer),
+    lastLocation,
+    heading: current || lastLocation !== null,
     legs: legs.map((l) => {
       // The last-mile polyline ends at the exact pin, so coarse viewers get none (toHubId is null: no link fallback).
       const polyline =

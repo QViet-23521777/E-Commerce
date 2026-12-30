@@ -141,6 +141,10 @@ export function currentDot(view: GeoView, now: number): Dot | null {
   const hub = (p: GeoPoint | null): Dot | null => (p ? { at: toLatLng(p), kind: "hub" } : null);
   const first = legs[0];
 
+  // Without a real position it stays at the hub it left: a guessed dot on the way
+  // to the buyer would look like the shipper.
+  if (status === "out_for_delivery") return hub(legs[legs.length - 1].fromPoint);
+
   if (status === "delivered") return hub(legs[legs.length - 1].toPoint);
   if (status === "created") return hub(first.toPoint);
 

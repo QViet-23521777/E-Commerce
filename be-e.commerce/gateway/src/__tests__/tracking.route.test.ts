@@ -39,6 +39,7 @@ test("no bearer -> 401 on every tracking route, service untouched", async () => 
   try {
     for (const [m, p] of [
       ["GET", "/api/tracking/orders/x"],
+      ["GET", "/api/tracking/orders/x/way"],
       ["GET", "/api/tracking/orders/x/chat"],
       ["POST", "/api/tracking/orders/x/chat"],
       ["POST", "/api/tracking/orders/x/chat/read"],

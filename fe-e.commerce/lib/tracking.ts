@@ -62,6 +62,8 @@ export interface TrackingView {
   /** Simulation speed multiplier (1 = real time). */
   speed: number;
   lastLocation: { lat: number; lng: number; at: string } | null;
+  /** The shipper is on the way to this very order; absent from an older backend. */
+  heading?: boolean;
   legs: TrackingLeg[];
   events: TrackingEvent[];
 }
@@ -132,6 +134,8 @@ export interface ShipperMe {
   hub: { code: string; name: string; lat?: number; lng?: number };
   /** Parcels out for delivery to buyers, for the map and GPS. */
   jobs: ShipperJob[];
+  /** The order being brought now; null when no trip runs. */
+  currentOrderId?: string | null;
   profile: DriverCard;
   /** Everything accepted and not finished, on any leg. */
   parcels: DriverParcel[];
@@ -212,6 +216,24 @@ export async function fetchShipperRoute(from: TrackingPoint, orderId?: string): 
     method: "POST", // i18n-ignore HTTP method
     body: { lat: from.lat, lng: from.lng, ...(orderId ? { orderId } : {}) },
   });
+  return res.data ?? null;
+}
+
+/** Starts or pauses the trip, or brings another order first. */
+export async function setTrip(
+  step: { action: "start"; at: TrackingPoint | null } | { action: "stop" } | { action: "next"; orderId: string },
+): Promise<void> {
+  const body =
+    step.action === "start" ? { action: step.action, ...(step.at ? { lat: step.at.lat, lng: step.at.lng } : {}) } : step;
+  await apiRequest("/api/shipper/trip", { method: "POST", body }); // i18n-ignore HTTP method
+}
+
+/** The road from the shipper to the buyer; null unless they are on the way to this order. */
+export async function fetchWay(orderId: string): Promise<ShipperRoute | null> {
+  const res = await apiRequest<DataResponse<ShipperRoute | null>>(
+    `/api/tracking/orders/${encodeURIComponent(orderId)}/way`,
+    { method: "GET" }, // i18n-ignore HTTP method
+  );
   return res.data ?? null;
 }
 

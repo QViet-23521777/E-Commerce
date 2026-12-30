@@ -14,6 +14,7 @@ import {
 import { assignShipper, completeDelivery, listShipperJobs, listStaff, removeShipper, routeForShipper } from "../services/shippers";
 import { accountRole } from "../lookup/role";
 import { acceptLocation, inRange } from "../gps/location";
+import { goNext, startTrip, stopTrip, wayFor } from "../services/trip";
 import { startSimulation } from "../sim/runner";
 import { MAX_CAPACITY } from "../dispatch/config";
 import { driverCard, driverParcels } from "../dispatch/views";
@@ -48,6 +49,9 @@ trackingRoutes.get("/orders/:orderId", async (c) => {
     return handleError(c, e);
   }
 });
+
+// The road from the driver to the buyer, while the driver is heading for this order.
+trackingRoutes.get("/orders/:orderId/way", answer((c) => wayFor(c.req.param("orderId")!, userId(c))));
 
 trackingRoutes.get("/hub/me", async (c) => {
   try {
@@ -112,6 +116,18 @@ trackingRoutes.post(
       throw new ScanError(400, "Dữ liệu gửi lên không hợp lệ");
     }
     return routeForShipper(userId(c), { lat, lng }, orderId);
+  }),
+);
+
+trackingRoutes.post(
+  "/shipper/trip",
+  answer(async (c) => {
+    const { action, orderId, lat, lng } = await bodyOf(c);
+    if (action === "start") return startTrip(userId(c), inRange(lat, 90) && inRange(lng, 180) ? { lat, lng } : undefined);
+    if (action === "stop") return stopTrip(userId(c));
+    if (action !== "next") throw new ScanError(400, "Thao tác không hợp lệ");
+    if (typeof orderId !== "string" || !UUID_RE.test(orderId)) throw new ScanError(400, "Dữ liệu gửi lên không hợp lệ");
+    return goNext(userId(c), orderId);
   }),
 );
 

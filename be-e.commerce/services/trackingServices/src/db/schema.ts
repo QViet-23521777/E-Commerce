@@ -211,9 +211,23 @@ export const shippers = pgTable(
     // Sample account with nobody behind it: accepts offers by itself.
     autoAccept: boolean("auto_accept").notNull().default(false),
     lastOfferedAt: timestamp("last_offered_at", { withTimezone: true }),
+    // The stop the driver is heading for; null when no trip runs. Only ever trusted
+    // together with the shipment's own state (isCurrentStop), so it may go stale.
+    currentShipmentId: uuid("current_shipment_id"),
   },
   () => [check("shippers_kind_valid", inList("kind", DRIVER_KINDS))],
 );
+
+// Where a driver finished their last stop, until they have left it: the next buyer
+// sees nothing before that. A buyer's address, so apart from `shippers`, which the
+// assistant's read-only account may read.
+export const lastStops = pgTable("last_stops", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => shippers.userId, { onDelete: "cascade" }),
+  lat: doublePrecision("lat").notNull(),
+  lng: doublePrecision("lng").notNull(),
+});
 
 // One hub asking for someone to carry parcels that share the same next leg.
 export const dispatches = pgTable(

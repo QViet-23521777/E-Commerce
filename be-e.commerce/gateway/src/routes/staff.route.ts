@@ -77,6 +77,7 @@ for (const action of ["location", "complete", "picked-up", "arrived"]) {
   );
 }
 
+shipperRoutes.post("/trip", shipper, (c) => Request(c, `${tracking()}/shipper/trip`, "POST"));
 shipperRoutes.put("/duty", shipper, (c) => Request(c, `${tracking()}/shipper/duty`, "PUT"));
 shipperRoutes.patch("/profile", shipper, (c) => Request(c, `${tracking()}/shipper/profile`, "PATCH"));
 shipperRoutes.post("/location", shipper, (c) => Request(c, `${tracking()}/shipper/location`, "POST"));

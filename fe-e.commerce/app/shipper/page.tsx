@@ -30,6 +30,7 @@ import {
   fetchShipperJobs,
   fetchShipperRoute,
   sendLocation,
+  setTrip,
   type ShipperJob,
   type ShipperMe,
   type ShipperRoute,
@@ -52,7 +53,6 @@ export default function ShipperPage() {
   const [data, setData] = useState<ShipperMe | null>(null);
   const [error, setError] = useState<Notice | null>(null);
   const [notice, setNotice] = useState("");
-  const [activeId, setActiveId] = useState<string | null>(null);
   const [me, setMe] = useState<GeoPoint | null>(null);
   // Where the drawn road starts: follows `me` in steps, so not every GPS tick asks for a road.
   const [origin, setOrigin] = useState<GeoPoint | null>(null);
@@ -72,6 +72,8 @@ export default function ShipperPage() {
   const lastFix = useRef(0);
   const wakeLock = useRef<WakeLockSentinel | null>(null);
   const activeRef = useRef<string | null>(null);
+  // The server remembers the trip, so it goes on after a reload.
+  const activeId = data?.currentOrderId ?? null;
 
   const load = useCallback(async () => {
     const d = await fetchShipperJobs();
@@ -105,11 +107,10 @@ export default function ShipperPage() {
     }
   }, []);
 
-  const stop = useCallback(() => {
+  const quiet = useCallback(() => {
     if (watchId.current !== null) navigator.geolocation.clearWatch(watchId.current);
     watchId.current = null;
     activeRef.current = null;
-    setActiveId(null);
     setGpsLost(false);
     void wakeLock.current?.release().catch(() => {});
     wakeLock.current = null;
@@ -139,7 +140,7 @@ export default function ShipperPage() {
     };
   }, [router]);
 
-  // Where I am, from the moment the page opens; while delivering, start() watches instead.
+  // Where I am, from the moment the page opens; while delivering, the effect below watches instead.
   const isShipper = data !== null;
   useEffect(() => {
     if (!isShipper || activeId || !("geolocation" in navigator)) return;
@@ -174,9 +175,6 @@ export default function ShipperPage() {
     };
   }, [origin, wayKey, wayOrder, routeTry]);
 
-  // Stop everything when leaving the page.
-  useEffect(() => stop, [stop]);
-
   // Re-acquire the wake lock when the tab becomes visible again while delivering.
   useEffect(() => {
     const onVisible = () => {
@@ -210,19 +208,14 @@ export default function ShipperPage() {
     return () => clearInterval(id);
   }, [activeId]);
 
-  function start(orderId: string) {
-    if (!("geolocation" in navigator)) {
-      setError({ key: "shipper.noGeo" });
-      return;
-    }
-    stop();
-    setError(null);
-    setNotice("");
+  // Sends the position for the current stop, and stops when it changes or the page closes.
+  useEffect(() => {
+    if (!activeId) return;
+    const orderId = activeId;
+    if (!("geolocation" in navigator)) return;
     lastSent.current = 0;
     lastFix.current = Date.now();
     activeRef.current = orderId;
-    setActiveId(orderId);
-    setPickedId(orderId);
     void acquireWake();
     watchId.current = navigator.geolocation.watchPosition(
       (pos) => {
@@ -243,7 +236,6 @@ export default function ShipperPage() {
             setNotice((prev) => nextNoticeKey(prev, r) ?? "");
             const n = gpsNoticeKey(status);
             if (!n?.stop || orderId !== r.activeOrderId) return;
-            stop();
             try {
               const d = await load();
               if (!d) throw new Error("not a shipper"); // i18n-ignore internal error, never shown
@@ -259,11 +251,29 @@ export default function ShipperPage() {
         if (err.code === err.PERMISSION_DENIED) {
           setError({ key: "shipper.noPermission" });
           setLocationOff(true);
-          stop();
         }
       },
       { enableHighAccuracy: true, maximumAge: 5_000, timeout: 20_000 },
     );
+    return quiet;
+  }, [activeId, acquireWake, load, moveTo, quiet]);
+
+  async function trip(step: Parameters<typeof setTrip>[0]) {
+    if (step.action !== "stop" && !("geolocation" in navigator)) {
+      setError({ key: "shipper.noGeo" });
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setNotice("");
+    try {
+      await setTrip(step);
+      setPickedId(null); // the map leads to the current stop again
+    } catch (e) {
+      setError(errorNotice(e, "shipper.tripFailed"));
+    }
+    await load().catch(() => {});
+    setBusy(false);
   }
 
   function openDialog(orderId: string, kind: "delivered" | "failed") {
@@ -283,14 +293,13 @@ export default function ShipperPage() {
     setError(null);
     try {
       await completeJob(dialog.orderId, dialog.kind, text || undefined);
-      if (activeRef.current === dialog.orderId) stop();
       setDialog(null);
+      setPickedId(null);
       await load();
     } catch (e) {
       setError(errorNotice(e, "shipper.updateFailed"));
       // Usually the order changed elsewhere (e.g. closed at the hub): show the list as it is now.
       setDialog(null);
-      if (activeRef.current === dialog.orderId) stop();
       await load().catch(() => {});
     } finally {
       setBusy(false);
@@ -403,6 +412,15 @@ export default function ShipperPage() {
 
             <div className="border-2 border-deep-navy rounded-xl p-5 bg-surface-container-lowest">
               <h2 className="font-semibold text-on-surface mb-3">{t("shipper.stops")}</h2>
+              {jobs.length > 0 && (
+                <button
+                  onClick={() => void trip(activeId ? { action: "stop" } : { action: "start", at: me })}
+                  disabled={busy}
+                  className={`mb-4 w-full px-4 py-2.5 rounded-lg text-sm font-bold border-2 disabled:opacity-50 ${activeId ? "border-deep-navy/20 text-deep-navy hover:border-deep-navy" : "bg-primary-container text-deep-navy border-transparent hover:border-deep-navy"}`}
+                >
+                  {t(activeId ? "shipper.pauseTrip" : "shipper.startTrip")}
+                </button>
+              )}
               {jobs.length === 0 ? (
                 <p className="text-sm text-on-surface-variant">{t("shipper.noJobs")}</p>
               ) : (
@@ -427,6 +445,11 @@ export default function ShipperPage() {
                             {i + 1}
                           </span>
                           <span className="block min-w-0 flex-1">
+                            {active && (
+                              <span className="mb-1 inline-block rounded-full bg-primary-container px-2 py-0.5 text-xs font-bold text-[#0b1b3f]">
+                                {t("shipper.onTheWay")}
+                              </span>
+                            )}
                             <span className="block text-sm font-bold text-deep-navy break-words">{nameOf(j, i)}</span>
                             <span className="block text-sm text-on-surface mt-0.5 break-words">
                               {j.destAddress || t("shipper.noAddress")}
@@ -444,19 +467,13 @@ export default function ShipperPage() {
                           </span>
                         </button>
                         <div className="flex flex-wrap gap-1.5 mt-3">
-                          {active ? (
+                          {activeId && !active && (
                             <button
-                              onClick={stop}
-                              className="px-2.5 py-1.5 rounded-lg border-2 border-deep-navy/20 text-xs font-semibold text-deep-navy hover:border-deep-navy"
+                              onClick={() => void trip({ action: "next", orderId: j.orderId })}
+                              disabled={busy}
+                              className="px-2.5 py-1.5 rounded-lg bg-primary-container text-deep-navy text-xs font-bold border-2 border-transparent hover:border-deep-navy disabled:opacity-50"
                             >
-                              {t("shipper.stop")}
-                            </button>
-                          ) : (
-                            <button
-                              onClick={() => start(j.orderId)}
-                              className="px-2.5 py-1.5 rounded-lg bg-primary-container text-deep-navy text-xs font-bold border-2 border-transparent hover:border-deep-navy"
-                            >
-                              {t("shipper.start")}
+                              {t("shipper.goFirst")}
                             </button>
                           )}
                           <button
@@ -514,7 +531,7 @@ export default function ShipperPage() {
 
         <Chats portal="shipper" hub={data.hub} people={people} target={chatWith} />
 
-        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 mt-6 items-start">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mt-6 items-start">
           <ProfileForm profile={data.profile} onChange={reload} />
           <RequestForm profile={data.profile} />
           <AreaForm profile={data.profile} />

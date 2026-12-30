@@ -631,6 +631,12 @@
     },
     "note": {
       "simulated": "Mô phỏng"
+    },
+    "now": {
+      "waiting": "Đang giao hàng",
+      "coming": "Người giao đang tới chỗ bạn",
+      "minutes": "Khoảng {n} phút",
+      "since": "Cập nhật lúc {time}"
     }
   },
   "profile": {
@@ -2184,14 +2190,17 @@
     "noAddress": "Chưa có địa chỉ giao",
     "eta": "Dự kiến: {time}",
     "etaUnknown": "Chưa xác định",
-    "stop": "Dừng",
-    "start": "Bắt đầu giao",
     "complete": "Xác nhận hoàn thành",
     "failed": "Giao không được",
     "hubNews": "Tin từ kho",
     "notePlaceholder": "Ghi chú (không bắt buộc)",
     "reasonPlaceholder": "Lý do (bắt buộc)",
-    "confirm": "Xác nhận"
+    "confirm": "Xác nhận",
+    "startTrip": "Bắt đầu chuyến giao",
+    "pauseTrip": "Tạm dừng chuyến",
+    "goFirst": "Giao đơn này trước",
+    "onTheWay": "Đang tới",
+    "tripFailed": "Không cập nhật được chuyến giao."
   },
   "notFoundPage": {
     "title": "Không tìm thấy trang",

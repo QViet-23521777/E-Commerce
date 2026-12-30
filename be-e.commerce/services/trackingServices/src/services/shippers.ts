@@ -8,6 +8,7 @@ import { addLog, type Db, type Tx } from "../dispatch/log";
 import type { DriverKind } from "../dispatch/rules";
 import { drivingRoute, type DrivingRoute, type LatLng } from "../geo/osrm";
 import { ScanError, TrackingView, applyScan } from "./shipments";
+import { afterStop, currentOrder, tellParties } from "./trip";
 
 export type ShipperJob = {
   orderId: string;
@@ -80,6 +81,10 @@ export const removeShipper = async (userId: string): Promise<void> => {
         .where(and(inArray(dispatchItems.shipmentId, last.map((h) => h.shipment.id)), eq(dispatchItems.active, true)));
     }
     await tx.delete(shippers).where(eq(shippers.userId, userId));
+    if (driver.currentShipmentId) {
+      const current = await tx.select().from(shipments).where(eq(shipments.id, driver.currentShipmentId));
+      await tellParties(tx, current, userId);
+    }
     await tx
       .update(shipments)
       .set({ shipperId: null })
@@ -133,7 +138,7 @@ export const pinFinder = async (db: Db | Tx = getDb()): Promise<(s: { destLat: n
 /** The shipper's hub and the parcels they are delivering now, oldest first; null when not a shipper. */
 export const listShipperJobs = async (
   userId: string,
-): Promise<{ hub: { code: string; name: string; lat: number; lng: number }; jobs: ShipperJob[] } | null> => {
+): Promise<{ hub: { code: string; name: string; lat: number; lng: number }; jobs: ShipperJob[]; currentOrderId: string | null } | null> => {
   const db = getDb();
   const [row] = await db
     .select({ code: hubs.code, name: hubs.name, lat: hubs.lat, lng: hubs.lng })
@@ -141,6 +146,7 @@ export const listShipperJobs = async (
     .innerJoin(hubs, eq(hubs.id, shippers.hubId))
     .where(eq(shippers.userId, userId));
   if (!row) return null;
+  const currentOrderId = await currentOrder(userId);
   const mine = await db
     .select()
     .from(shipments)
@@ -149,6 +155,7 @@ export const listShipperJobs = async (
   const pinOf = await pinFinder();
   return {
     hub: row,
+    currentOrderId,
     jobs: mine.map((s) => ({
       orderId: s.orderId,
       status: s.status,
@@ -199,10 +206,15 @@ export const completeDelivery = async (
     .where(eq(shipmentLegs.shipmentId, s.id))
     .orderBy(desc(shipmentLegs.seq))
     .limit(1);
-  return applyScan({
+  const view = await applyScan({
     orderId,
     type: result === "delivered" ? "delivered" : "failed_attempt",
     actor: { id: userId, role: "shipper", hubId: lastLeg?.fromHubId ?? null },
     note,
   });
+  // The parcel is finished either way; the driver's next look at their list repairs the trip.
+  await afterStop(userId, s).catch((err) =>
+    console.error(`[tracking] trip of ${userId} not moved on:`, (err as Error).message),
+  );
+  return view;
 };
