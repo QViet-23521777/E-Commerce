@@ -178,7 +178,7 @@ const driverRow = async (userId: string): Promise<DriverRow> => {
 export const driverCard = async (userId: string): Promise<DriverCard> => (await driverCards([await driverRow(userId)]))[0];
 
 /** The hub's own drivers, and every load on its way here whoever carries it. */
-export const hubDrivers = async (staffId: string): Promise<{ drivers: DriverCard[]; incoming: Incoming[] }> => {
+export const hubDrivers = async (staffId: string): Promise<{ drivers: DriverCard[]; incoming: Incoming[]; noShipper: boolean }> => {
   const db = getDb();
   const hubId = await staffHub(staffId);
   const mine = await db.select().from(shippers).where(eq(shippers.hubId, hubId)).orderBy(asc(shippers.code));
@@ -216,7 +216,9 @@ export const hubDrivers = async (staffId: string): Promise<{ drivers: DriverCard
     groups.set(key, group);
   }
   const incoming = [...groups.values()].sort((a, b) => (a.eta ?? "9").localeCompare(b.eta ?? "9"));
-  return { drivers: cards.filter((c) => mine.some((m) => m.userId === c.userId)), incoming };
+  const [hub] = await db.select({ type: hubs.type }).from(hubs).where(eq(hubs.id, hubId));
+  const noShipper = hub?.type === "delivery" && !mine.some((m) => m.kind === "shipper");
+  return { drivers: cards.filter((c) => mine.some((m) => m.userId === c.userId)), incoming, noShipper };
 };
 
 const readLog = async (where?: ReturnType<typeof and>): Promise<LogEntry[]> => {

@@ -10,6 +10,7 @@ import { LogList, useWhen } from "@/components/dispatch/DriverBits";
 import { OFFER_ANSWERED } from "@/components/dispatch/OfferPopup";
 import ParcelList from "@/components/dispatch/ParcelList";
 import ProfileForm from "@/components/dispatch/ProfileForm";
+import AreaForm from "@/components/dispatch/AreaForm";
 import RequestForm from "@/components/dispatch/RequestForm";
 import { CARD } from "@/components/dispatch/styles";
 import { useDispatchRefresh } from "@/components/dispatch/useDispatchRefresh";
@@ -503,6 +504,7 @@ export default function ShipperPage() {
         <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 mt-6 items-start">
           <ProfileForm profile={data.profile} onChange={reload} />
           <RequestForm profile={data.profile} />
+          <AreaForm profile={data.profile} />
           <section className={`${CARD} p-5`}>
             <h2 className="font-semibold text-on-surface mb-3">{t("shipper.hubNews")}</h2>
             <div className="max-h-80 overflow-y-auto">

@@ -8,29 +8,34 @@ import {
   fetchAllDrivers,
   fetchOpenLegs,
   fetchPendingRequests,
+  fetchStaffing,
   type ChangeRequest,
   type DriverCard,
   type LogEntry,
   type OpenLeg,
+  type Staffing,
 } from "@/lib/dispatch";
 import AdminDrivers from "./AdminDrivers";
 import AdminLegs from "./AdminLegs";
 import AdminRequests from "./AdminRequests";
+import AdminStaffing from "./AdminStaffing";
 import { LogList } from "./DriverBits";
 import { noticeText, type Notice } from "@/lib/i18nKeys";
 import { CARD } from "./styles";
 import { useDispatchRefresh } from "./useDispatchRefresh";
 
-type Data = { drivers: DriverCard[]; legs: OpenLeg[]; requests: ChangeRequest[]; log: LogEntry[] };
+type Data = { drivers: DriverCard[]; legs: OpenLeg[]; requests: ChangeRequest[]; log: LogEntry[]; staffing: Staffing[] };
 
 const fetchAll = async (): Promise<Data> => {
-  const [drivers, legs, requests, log] = await Promise.all([
+  const [drivers, legs, requests, log, staffing] = await Promise.all([
     fetchAllDrivers(),
     fetchOpenLegs(),
     fetchPendingRequests(),
     fetchActivity(),
+    // An older server does not know this list.
+    fetchStaffing().catch(() => []),
   ]);
-  return { drivers, legs, requests, log };
+  return { drivers, legs, requests, log, staffing };
 };
 
 /** Live picture of deliveries for admins; keeps itself current. */
@@ -74,6 +79,7 @@ export default function AdminDispatch({ onChange }: { onChange: () => void }) {
           onChange();
         }}
       />
+      <AdminStaffing hubs={data.staffing} />
       <AdminLegs legs={data.legs} />
       <div className="grid xl:grid-cols-[3fr_2fr] gap-6 items-start">
         <AdminDrivers drivers={data.drivers} />

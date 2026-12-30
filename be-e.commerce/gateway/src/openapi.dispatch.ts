@@ -94,10 +94,11 @@ export const dispatchPaths = {
     }),
   },
   "/api/shipper/log": { get: op("Shipper", "My latest updates") },
+  "/api/shipper/areas": { get: op("Shipper", "Hubs I may ask to move to, given what I still carry") },
   "/api/shipper/requests": {
     get: op("Shipper", "My change requests"),
-    post: op("Shipper", "Ask an admin to change my kind or capacity", {
-      body: { type: { type: "string", enum: ["kind", "capacity"] }, value: {}, reason: text("At least 20 characters") },
+    post: op("Shipper", "Ask an admin to change my kind, capacity or hub", {
+      body: { type: { type: "string", enum: ["kind", "capacity", "hub"] }, value: {}, reason: text("At least 20 characters") },
       required: ["type", "value", "reason"],
     }),
   },
@@ -105,6 +106,7 @@ export const dispatchPaths = {
   "/api/tracking/admin/drivers": { get: op("Tracking", "Every driver with their current state") },
   "/api/tracking/admin/legs": { get: op("Tracking", "Legs under way or waiting: from, to and who carries them") },
   "/api/tracking/admin/log": { get: op("Tracking", "Latest dispatch activity of every hub") },
+  "/api/tracking/admin/staffing": { get: op("Tracking", "Hubs without a shipper, or short of drivers for the next day") },
   "/api/tracking/admin/requests": { get: op("Tracking", "Drivers' change requests", { query: ["status"] }) },
   "/api/tracking/admin/requests/{id}/approve": { post: op("Tracking", "Approve a change request", id) },
   "/api/tracking/admin/requests/{id}/reject": {

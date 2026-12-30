@@ -45,7 +45,7 @@ export function logDesc(e: { type: string; driverCode: string | null; data: Reco
     count !== null ? k(name, { ...values, count }) : k(`${name}NoCount`, values); // i18n-ignore key suffix, not shown
   const request = (name: string): LogDesc => ({
     ...k(name, { who }),
-    changes: [{ field: d.type === "kind" || d.type === "capacity" ? d.type : "profile", from: d.from, to: d.to }],
+    changes: [{ field: d.type === "kind" || d.type === "capacity" || d.type === "hub" ? d.type : "profile", from: d.from, to: d.to }],
   });
   switch (e.type) {
     case "offer_sent":

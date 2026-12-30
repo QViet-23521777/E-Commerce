@@ -4,7 +4,7 @@ import { dispatchItems, hubStaff, hubs, shipmentLegs, shipments, shippers } from
 import { DEFAULT_CAPACITY } from "../dispatch/config";
 import { releaseDriver } from "../dispatch/custody";
 import { checkDriverChange, heldLegs, lockDriver, nextCode } from "../dispatch/drivers";
-import { addLog } from "../dispatch/log";
+import { addLog, type Db, type Tx } from "../dispatch/log";
 import type { DriverKind } from "../dispatch/rules";
 import { drivingRoute, type DrivingRoute, type LatLng } from "../geo/osrm";
 import { ScanError, TrackingView, applyScan } from "./shipments";
@@ -124,8 +124,8 @@ export const listStaff = async (): Promise<StaffAssignment[]> => {
  * The buyer's own pin, or null. An order without one is stored at its delivery
  * hub's position, which would lead the shipper back to the hub.
  */
-export const pinFinder = async (): Promise<(s: { destLat: number | null; destLng: number | null }) => LatLng | null> => {
-  const at = await getDb().select({ lat: hubs.lat, lng: hubs.lng }).from(hubs);
+export const pinFinder = async (db: Db | Tx = getDb()): Promise<(s: { destLat: number | null; destLng: number | null }) => LatLng | null> => {
+  const at = await db.select({ lat: hubs.lat, lng: hubs.lng }).from(hubs);
   return ({ destLat: lat, destLng: lng }) =>
     lat === null || lng === null || at.some((h) => h.lat === lat && h.lng === lng) ? null : { lat, lng };
 };

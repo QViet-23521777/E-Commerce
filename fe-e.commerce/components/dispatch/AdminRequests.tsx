@@ -2,11 +2,23 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { approveRequest, errorNotice, rejectRequest, type ChangeRequest } from "@/lib/dispatch";
+import { approveRequest, errorNotice, rejectRequest, type ChangeRequest, type HubAfter } from "@/lib/dispatch";
 import { noticeText, type Notice } from "@/lib/i18nKeys";
 import { useWhen } from "./DriverBits";
 import { useRequestText } from "./RequestForm";
 import { CARD, FIELD, PRIMARY, SECONDARY } from "./styles";
+
+/** How one hub is staffed once the driver has moved. */
+function AfterMove({ hub, after }: { hub: string; after: HubAfter }) {
+  const t = useTranslations();
+  return (
+    <li className={after.noShipper || after.lacks ? "text-error font-semibold" : "text-on-surface-variant"}>
+      {after.noShipper
+        ? t("dispatch.admin.requests.afterNone", { hub })
+        : t(after.lacks ? "dispatch.admin.requests.afterShort" : "dispatch.admin.requests.after", { hub, count: after.shippers })}
+    </li>
+  );
+}
 
 function RequestRow({ request: r, onDone }: { request: ChangeRequest; onDone: () => void }) {
   const [rejecting, setRejecting] = useState(false);
@@ -41,6 +53,12 @@ function RequestRow({ request: r, onDone }: { request: ChangeRequest; onDone: ()
           </p>
           <p className="text-sm text-on-surface mt-0.5">{requestText(r)}</p>
           <p className="text-sm text-on-surface-variant mt-1 break-words">{t("dispatch.request.reason", { note: r.reason })}</p>
+          {r.impact && (
+            <ul className="text-sm mt-1">
+              <AfterMove hub={r.from} after={r.impact.from} />
+              <AfterMove hub={r.to} after={r.impact.to} />
+            </ul>
+          )}
           <p className="text-xs text-on-surface-variant mt-1">{at(r.createdAt)}</p>
         </div>
         {!rejecting && (
@@ -84,7 +102,7 @@ function RequestRow({ request: r, onDone }: { request: ChangeRequest; onDone: ()
   );
 }
 
-/** Drivers asking for another kind or capacity. Shown only when someone waits. */
+/** Drivers asking for another kind, capacity or hub. Shown only when someone waits. */
 export default function AdminRequests({ requests, onDone }: { requests: ChangeRequest[]; onDone: () => void }) {
   const t = useTranslations();
   if (requests.length === 0) return null;

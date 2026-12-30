@@ -288,7 +288,7 @@ test("listHubShipments shows next actions for the staff hub", async () => {
       address: "Hà Nội",
       shipperId: null,
       createdAt: r.shipments[0].createdAt,
-      daysLate: 0,
+      daysLate: 0, attempts: 0,
       nextLeg: { from: "Người bán", to: "Kho Quận 7", mode: "road" },
       carrier: null,
       transport: null,

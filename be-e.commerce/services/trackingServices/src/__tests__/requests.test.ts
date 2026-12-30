@@ -10,6 +10,8 @@ import { setSellerAddressLookup } from "../lookup/seller";
 import { setUserProfileLookup } from "../lookup/users";
 import { ScanError, assignHubStaff, setNow } from "../services/shipments";
 import { createRequest, decideRequest, listRequests, withdrawRequest } from "../dispatch/requests";
+import { areasOf } from "../dispatch/areas";
+import { handOver } from "../dispatch/custody";
 import trackingRoutes from "../routes/tracking.routes";
 
 const is = (status: number, message?: string) => (e: any) => {
@@ -171,4 +173,71 @@ test("over HTTP: drivers see only their own, admins filter by status", async () 
   assert.equal((await call("POST", `/admin/requests/${made.data.id}/approve`, "boss", "admin", {})).status, 200);
   assert.equal((await call("GET", "/admin/requests?status=pending", "boss", "admin")).data.length, 0);
   assert.equal((await call("POST", `/shipper/requests/${made.data.id}/withdraw`, "a", "shipper", {})).status, 409);
+});
+
+const move = (value: string, id = "a") => createRequest(id, { type: "hub", value, reason: WHY });
+const codes = async (id = "a") => (await areasOf(id)).options.map((o) => o.code);
+const hubOf = async (id = "a") => (await rows(`SELECT h.code FROM shippers s JOIN hubs h ON h.id = s.hub_id WHERE s.user_id = '${id}'`))[0].code;
+
+test("a driver with nothing to finish may ask for any other delivery hub", async () => {
+  const a = await areasOf("a");
+  assert.deepEqual([a.held, a.blocked, a.lastShipper], [0, null, true]);
+  assert.ok(a.options.some((o) => o.code === "BD") && !a.options.some((o) => o.code === "HCM-Q7" || o.code === "HCM-SORT"));
+  await makeDriver("b", "HCM-Q7");
+  assert.equal((await areasOf("a")).lastShipper, false);
+  await assert.rejects(() => areasOf("nobody"), is(403));
+  await assert.rejects(() => move("HCM-Q7"), is(400));
+  await assert.rejects(() => move("HCM-SORT"), is(409, "Không chuyển sang kho này được"));
+  await assert.rejects(() => move("XX"), is(409));
+});
+
+test("parcels all going to one area leave only that area; two areas leave none", async () => {
+  await load("a", 2, "BD");
+  assert.deepEqual(await codes(), ["BD"]);
+  await assert.rejects(() => move("CT"), is(409, "Còn 2 kiện chưa giao xong nên chưa chuyển sang kho này được"));
+  await load("a", 1, "CT");
+  assert.deepEqual([await codes(), (await areasOf("a")).blocked], [[], "several_areas"]);
+});
+
+test("a buyer's parcel counts in the area nearest their door", async () => {
+  await assignHubStaff("staff", "HCM-Q7");
+  await makeParcel("o1", { city: "Quận 7, TP. Hồ Chí Minh", atHub: "HCM-Q7" });
+  await rows("UPDATE shipments SET dest_lat = 10.74, dest_lng = 106.72");
+  await giveTo("a", ["o1"], "staff", "HCM-Q7");
+  assert.equal((await areasOf("a")).blocked, "own_area");
+  await rows("UPDATE shipments SET dest_lat = 10.96, dest_lng = 106.84");
+  assert.deepEqual(await codes(), ["DNAI"]);
+});
+
+test("approving a move keeps the parcels, withdraws open offers and tells both hubs", async () => {
+  await assignHubStaff("staff", "HCM-Q7");
+  await makeParcel("o1", { city: "Quận 7, TP. Hồ Chí Minh", atHub: "HCM-Q7" });
+  await rows("UPDATE shipments SET dest_lat = 10.96, dest_lng = 106.84");
+  const load1 = await giveTo("a", ["o1"], "staff", "HCM-Q7");
+  const r = await move("DNAI");
+  assert.deepEqual([r.type, r.from, r.to], ["hub", "Kho Quận 7", "Kho Đồng Nai"]);
+  assert.deepEqual([r.impact!.from.shippers, r.impact!.from.noShipper, r.impact!.to.shippers, r.impact!.to.noShipper], [0, true, 1, false]);
+  const done = await decideRequest("boss", r.id, true);
+  assert.deepEqual([done.status, done.impact, await hubOf()], ["approved", null, "DNAI"]);
+  const [log] = await logs("request_approved");
+  assert.deepEqual([log.data.from, log.data.to], ["Kho Quận 7", "Kho Đồng Nai"]);
+  assert.equal((await logs("driver_assigned")).length, 1);
+  await handOver("staff", load1);
+  assert.equal((await rows("SELECT status FROM shipments WHERE order_id = 'o1'"))[0].status, "out_for_delivery");
+});
+
+test("the rule is checked again when the admin approves", async () => {
+  const r = await move("BD");
+  await load("a", 1, "CT");
+  await assert.rejects(() => decideRequest("boss", r.id, true), is(409));
+  assert.equal(await hubOf(), "HCM-Q7");
+  assert.equal((await decideRequest("boss", r.id, false, "Còn hàng đi Cần Thơ")).status, "rejected");
+  assert.equal((await logs("request_rejected"))[0].data.to, "Kho Bình Dương");
+});
+
+test("moves have their own two per 30 days", async () => {
+  for (const v of [40, 41]) await decideRequest("boss", (await createRequest("a", { type: "capacity", value: v, reason: WHY })).id, true);
+  for (const h of ["BD", "CT"]) await decideRequest("boss", (await move(h)).id, true);
+  await assert.rejects(() => move("DN"), is(429));
+  await assert.rejects(() => createRequest("a", { type: "capacity", value: 50, reason: WHY }), is(429));
 });

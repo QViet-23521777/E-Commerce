@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { agentNoteText, isHistory, lateHint, loadSituation, noteCards, ableFor, outcomeText, sentNotice } from "../lib/agentNotes.ts";
+import { agentNoteText, isHistory, lateHint, loadSituation, noteCards, ableFor, outcomeText, restingFor, sentNotice } from "../lib/agentNotes.ts";
 import type { AgentNote, DriverCard } from "../lib/dispatch";
 import type { HubShipment } from "../lib/tracking";
 
@@ -22,6 +22,8 @@ const cases: AgentNote[] = [
   note("auto_sent", { count: 3 }),
   note("grouped", { count: 5 }),
   note("late", { count: 2 }),
+  note("forecast", { lacks: "shipper", toBuyer: 4, onward: 1, pickup: 0 }),
+  note("forecast", { lacks: "driver", toBuyer: 1, onward: 5, pickup: 2 }),
   note("something_new"),
 ];
 
@@ -41,7 +43,7 @@ test("every assistant note has its text in both languages, with the values it fi
 
 test("the shipper banner and the hub panel texts exist in both languages", () => {
   for (const lang of ["vi", "en"]) {
-    for (const k of ["title", "intro", "loadTitle", "loadTitleMany", "askButton", "askButtonHint", "inviteButton", "inviteHint", "retryButton", "retryHint", "pickButton", "pickHint", "details", "reason", "showParcels", "logButton", "more", "fewer", "ask", "askCount", "turnOn", "askHint"]) {
+    for (const k of ["title", "intro", "loadTitle", "loadTitleMany", "askButton", "askButtonHint", "inviteButton", "inviteHint", "retryButton", "retryHint", "pickButton", "pickHint", "details", "reason", "showParcels", "logButton", "more", "fewer", "ask", "askCount", "turnOn", "askHint", "noShipper", "noShipperHint", "forecast.toBuyer", "forecast.onward", "forecast.pickup", "forecast.expected", "forecast.nobody", "lateHint.failed"]) {
       assert.equal(typeof lookup(load(lang), `dispatch.agent.${k}`), "string", `${lang} ${k}`);
     }
   }
@@ -154,4 +156,19 @@ test("every state of a late parcel has its own words in both languages", () => {
       assert.equal((text as string).includes("{code}"), "code" in values, `${lang} ${key}`);
     }
   }
+});
+
+test("a forecast is one card without parcels, and names who could start working", () => {
+  const forecast = note("forecast", { lacks: "shipper", toBuyer: 4, onward: 1, pickup: 2 });
+  assert.deepEqual(noteCards([forecast], []).map((c) => [c.id, c.kind]), [["forecast", "forecast"]]);
+  assert.equal(agentNoteText(forecast).key, "dispatch.agent.forecast.shipper");
+  const driver = (code: string, o: Partial<DriverCard> = {}) => ({ code, kind: "shipper", capacity: 5, held: 0, onDuty: false, ...o }) as DriverCard;
+  const all = [driver("A"), driver("B", { onDuty: true }), driver("C", { held: 5 }), driver("T", { kind: "truck" })];
+  assert.deepEqual(restingFor("shipper", all).map((d) => d.code), ["A"]);
+  assert.deepEqual(restingFor("driver", all).map((d) => d.code), ["A", "T"]);
+});
+
+test("a late parcel that came back from the buyer says how often", () => {
+  const s = { status: "at_hub", attempts: 2, carrier: null, dispatch: null, nextLeg: { mode: "last_mile" } } as unknown as HubShipment;
+  assert.deepEqual(lateHint(s), { key: "dispatch.agent.lateHint.failed", values: { count: 2 } });
 });

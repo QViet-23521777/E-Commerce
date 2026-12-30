@@ -75,6 +75,7 @@ for (const action of ["accept", "decline"]) {
 }
 shipperRoutes.post("/parcels", shipper, (c) => Request(c, `${tracking()}/shipper/parcels`, "POST"));
 shipperRoutes.get("/log", shipper, (c) => Request(c, `${tracking()}/shipper/log`, "GET"));
+shipperRoutes.get("/areas", shipper, (c) => Request(c, `${tracking()}/shipper/areas`, "GET"));
 shipperRoutes.get("/requests", shipper, (c) => Request(c, `${tracking()}/shipper/requests`, "GET"));
 shipperRoutes.post("/requests", shipper, (c) => Request(c, `${tracking()}/shipper/requests`, "POST"));
 shipperRoutes.post("/requests/:id/withdraw", shipper, validId("id"), (c) =>

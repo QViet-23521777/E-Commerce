@@ -40,7 +40,7 @@ import { fetchMyHub, type HubShipment, type MyHub, type ScanType } from "@/lib/t
 // Filter chips, in the order a parcel moves through a hub.
 const FILTER_ORDER = ["created", "picked_up", "in_transit", "in_customs", "at_hub", "out_for_delivery"];
 
-type Loaded = { hub: MyHub | null; drivers: DriverCard[]; incoming: Incoming[]; at: number };
+type Loaded = { hub: MyHub | null; drivers: DriverCard[]; incoming: Incoming[]; noShipper?: boolean; at: number };
 type Open =
   | { kind: "assign"; parcels: HubShipment[]; driverId?: string; replaces?: string }
   | { kind: "log"; driver: DriverCard }
@@ -331,6 +331,7 @@ export default function HubPage() {
           <AgentNotes
             parcels={items}
             drivers={data.drivers}
+            noShipper={data.noShipper ?? false}
             busy={busy}
             renderParcel={parcelRow}
             onAsk={(d, dispatchId) => void ask(d, dispatchId)}

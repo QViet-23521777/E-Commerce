@@ -6,6 +6,7 @@ import { AGENT_NOTE_KINDS, agentNotes, dispatchItems, dispatches, hubStaff, hubs
 import { ScanError, now } from "../services/shipments";
 import { retryDispatchAsAgent, type DispatchView } from "./engine";
 import { lateParcels } from "./late";
+import { forecastNow } from "./staffing";
 import { Db, Tx, pushChange, staffOf } from "./log";
 
 // The dispatch assistant (agent-demo/): it may ask everyone again and leave notes,
@@ -98,8 +99,8 @@ export const insertNote = async (
 /** Stores one note and tells its readers; `{saved: false}` when the same driver was asked too lately. */
 export const addNote = async (input: NoteInput): Promise<{ saved: boolean }> => {
   const kind = input.kind as NoteKind;
-  // The last three are only ever written by the act itself (auto.ts, late.ts).
-  if (!AGENT_NOTE_KINDS.includes(kind) || kind === "auto_sent" || kind === "grouped" || kind === "late") throw bad();
+  // These are only ever written by the act itself (auto.ts, late.ts, staffing.ts).
+  if (!AGENT_NOTE_KINDS.includes(kind) || ["auto_sent", "grouped", "late", "forecast"].includes(kind)) throw bad();
   if (typeof input.hubId !== "string" || !UUID.test(input.hubId)) throw bad();
   const hubId = input.hubId;
   const dispatchId = input.dispatchId === undefined ? null : input.dispatchId;
@@ -136,6 +137,16 @@ export const addNote = async (input: NoteInput): Promise<{ saved: boolean }> => 
     await insertNote(tx, { hubId, dispatchId, driverId, kind, data, detail });
     return { saved: true };
   });
+};
+
+/** Whether this hub got a note of this kind within `ms`. */
+export const lastHubNoteAt = async (tx: Tx, hubId: string, kind: NoteKind, ms: number): Promise<boolean> => {
+  const rows = await tx
+    .select({ id: agentNotes.id })
+    .from(agentNotes)
+    .where(and(eq(agentNotes.hubId, hubId), eq(agentNotes.kind, kind), gt(agentNotes.createdAt, new Date(now().getTime() - ms))))
+    .limit(1);
+  return rows.length > 0;
 };
 
 /** Whether this dispatch got a note of this kind within `ms`. */
@@ -227,7 +238,13 @@ export const hubNotes = async (staffId: string): Promise<AgentNoteView[]> => {
     const orderIds = (n.data.orderIds as string[]).filter((o) => stillHere.has(o));
     n.data = { count: orderIds.length, orderIds };
   }
-  return found.filter(({ note: n }) => n.kind !== "late" || n.data.count !== 0).map(({ note: r, status, driverCode }) => ({
+  // Only the newest forecast counts, and it says how things stand now.
+  const forecast = found.find(({ note: n }) => n.kind === "forecast")?.note;
+  const short = forecast ? await forecastNow(db, forecast) : null;
+  if (forecast && short) forecast.data = short;
+  const shown = ({ note: n }: (typeof found)[number]) =>
+    n.kind === "late" ? n.data.count !== 0 : n.kind !== "forecast" || (n === forecast && short !== null);
+  return found.filter(shown).map(({ note: r, status, driverCode }) => ({
     id: r.id,
     kind: r.kind,
     dispatchId: r.dispatchId,

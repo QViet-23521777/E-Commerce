@@ -10,6 +10,7 @@
 import { canAct, carryOut, describePlan, planFor } from "./actions.js";
 import { autoDispatchLoop, autoDispatchOn } from "./auto-dispatch.js";
 import { printResult } from "./checks.js";
+import { forecastOn, forecastPass, peakOn } from "./forecast.js";
 import { lateOn, latePass } from "./late.js";
 import { drivers, offers, type Dispatch } from "./data.js";
 import { loadData } from "./db.js";
@@ -97,12 +98,14 @@ console.log(canAct() ? "🛠  Chế độ TỰ LÀM: gửi lại từ đầu, nh
 console.log(`🤖 Agent tự chạy mỗi ${INTERVAL_MIN} phút. Mô hình: ${MODELS.join(" → ")} → đề xuất theo luật. Dừng: Ctrl+C`);
 
 if (lateOn()) console.log("⏰ ĐƠN GIAO MUỘN đang bật: kiểm tra ở mỗi vòng.");
+if (forecastOn()) console.log(`👥 DỰ BÁO THIẾU NGƯỜI đang bật, giờ cao điểm: ${peakOn() ? "bật" : "tắt"}.`);
 
 // Chạy riêng, để kiện mới không phải đợi vòng "đơn kẹt" (vòng này có lúc chờ AI cả phút).
 const autoDispatch = autoDispatchOn() ? autoDispatchLoop(() => stopping) : Promise.resolve();
 
 while (!stopping) {
   if (lateOn()) await latePass();
+  if (forecastOn()) await forecastPass();
   try {
     await round();
   } catch (err) {

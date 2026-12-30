@@ -62,6 +62,8 @@ test("logDesc: profile_changed and requests carry raw changes", () => {
   assert.equal(p.key, "dispatch.log.profileChanged");
   assert.equal(p.changes?.length, 2);
   assert.deepEqual(p.changes?.[0], { field: "plate", from: null, to: "59X1" });
+  const moved = logDesc({ type: "request_created", driverCode: "SP-001", data: { type: "hub", from: "Kho A", to: "Kho B" } });
+  assert.deepEqual(moved.changes, [{ field: "hub", from: "Kho A", to: "Kho B" }]);
   const r = logDesc({ type: "request_approved", driverCode: "SP-001", data: { type: "kind", from: "shipper", to: "truck" } });
   assert.equal(r.key, "dispatch.log.requestApproved");
   assert.deepEqual(r.changes, [{ field: "kind", from: "shipper", to: "truck" }]);

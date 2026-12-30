@@ -5,6 +5,8 @@ import { acceptOffer, cancelDispatch, createDispatch, declineOffer, retryDispatc
 import { adminDrivers, adminLegs, adminLog, currentOffer, driverCard, driverLog, hubDriverLog, hubDrivers } from "../dispatch/views";
 import { askDriver, driverAsks, hubNotes } from "../dispatch/agent";
 import { createRequest, decideRequest, isRequestStatus, listRequests, withdrawRequest } from "../dispatch/requests";
+import { areasOf } from "../dispatch/areas";
+import { adminStaffing } from "../dispatch/staffing";
 import { ScanError, isScanType } from "../services/shipments";
 import { answer, bodyOf, requireAdmin, userId } from "./http";
 
@@ -135,6 +137,7 @@ routes.post(
   }),
 );
 routes.get("/shipper/log", answer((c) => driverLog(userId(c))));
+routes.get("/shipper/areas", answer((c) => areasOf(userId(c))));
 routes.get("/shipper/requests", answer((c) => listRequests({ driverId: userId(c) })));
 routes.post(
   "/shipper/requests",
@@ -148,6 +151,7 @@ routes.post("/shipper/requests/:id/withdraw", answer((c) => withdrawRequest(user
 // Admins
 routes.get("/admin/drivers", requireAdmin, answer(() => adminDrivers()));
 routes.get("/admin/legs", requireAdmin, answer(() => adminLegs()));
+routes.get("/admin/staffing", requireAdmin, answer(() => adminStaffing()));
 routes.get("/admin/log", requireAdmin, answer(() => adminLog()));
 routes.get(
   "/admin/requests",

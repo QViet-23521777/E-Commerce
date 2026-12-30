@@ -36,7 +36,7 @@ const args = [
   // Cho phép đổi nhịp chạy ngay khi gõ lệnh: AGENT_INTERVAL_MIN=1 npm run docker -- watch
   ...(process.env.AGENT_INTERVAL_MIN ? ["-e", `AGENT_INTERVAL_MIN=${process.env.AGENT_INTERVAL_MIN}`] : []),
   ...(process.env.AGENT_STUCK_MIN ? ["-e", `AGENT_STUCK_MIN=${process.env.AGENT_STUCK_MIN}`] : []),
-  ...["AGENT_AUTO_DISPATCH", "AGENT_LATE_ORDERS", "AGENT_DISPATCH_SEC", "AGENT_GROUP_KM", "TRACKING_AGENT_URL"].flatMap((k) =>
+  ...["AGENT_AUTO_DISPATCH", "AGENT_LATE_ORDERS", "AGENT_FORECAST", "AGENT_PEAK_HOURS", "AGENT_DISPATCH_SEC", "AGENT_GROUP_KM", "TRACKING_AGENT_URL"].flatMap((k) =>
     process.env[k] ? ["-e", `${k}=${process.env[k]}`] : [],
   ),
   "node:24-alpine",
