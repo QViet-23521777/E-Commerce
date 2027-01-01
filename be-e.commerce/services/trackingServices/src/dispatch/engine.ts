@@ -1,12 +1,19 @@
-import { and, asc, count, eq, inArray, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, or, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { dispatchItems, dispatchOffers, dispatches, hubStaff, hubs, shipmentLegs, shipments, shippers } from "../db/schema";
 import { haversineKm } from "../gps/location";
+import { bookUnanswered } from "../services/redelivery";
 import { ScanError, now } from "../services/shipments";
 import { dispatchConfig } from "./config";
 import { driverLocations, driversHeadingTo, heldCounts, isUniqueViolation } from "./drivers";
-import { Db, Tx, addLog, changedWithin } from "./log";
+import { Db, Tx, addLog, changedWithin, pushChange } from "./log";
+import { insertNote } from "./agent";
+import { judge, lenderKm, lendersFor, loadOf, refusedThese, toldBy, type Told } from "./recall";
+import { AREAS, Area, LATER_MIN, REASONS, Reason, suits } from "./refusals";
 import { Candidate, LegKind, mayCarry, pickNext } from "./rules";
+
+/** Who opened a dispatch nobody at the hub asked for. */
+export const AGENT = "agent";
 
 // Row locks always go dispatch, driver, parcels. See lockDriver for the other entry.
 
@@ -81,10 +88,11 @@ export const loadCandidates = async (tx: Tx, d: DispatchRow): Promise<Candidate[
     d.legKind === "last_mile"
       ? new Set<string>()
       : new Set(await driversHeadingTo(tx, d.toHubId!));
+  const lenders = d.borrow ? await lendersFor(tx, d.hubId) : [];
   const drivers = await tx
     .select()
     .from(shippers)
-    .where(or(eq(shippers.hubId, d.hubId), inArray(shippers.userId, [...toward])));
+    .where(or(eq(shippers.hubId, d.hubId), inArray(shippers.userId, [...toward, ...lenders.map((l) => l.row.userId)])));
   const ids = drivers.map((r) => r.userId);
   if (ids.length === 0) return [];
   const held = await heldCounts(tx, ids);
@@ -99,18 +107,22 @@ export const loadCandidates = async (tx: Tx, d: DispatchRow): Promise<Candidate[
     );
   const at = await driverLocations(ids);
   const [hub] = await tx.select({ lat: hubs.lat, lng: hubs.lng }).from(hubs).where(eq(hubs.id, d.hubId));
+  const lentKm = await lenderKm(lenders, hub);
+  const unsuited = await unsuitedFor(tx, d, ids);
   return drivers.map((r) => {
     const point = at.get(r.userId);
     return {
       userId: r.userId,
       ownHub: r.hubId === d.hubId,
+      lent: lentKm.has(r.userId),
+      unsuited: unsuited.has(r.userId),
       kind: r.kind,
       onDuty: r.onDuty,
       held: held.get(r.userId) ?? 0,
       loadBase: r.loadBase,
       capacity: r.capacity,
       headingThere: toward.has(r.userId),
-      distanceKm: point ? haversineKm(point, hub) : null,
+      distanceKm: point ? haversineKm(point, hub) : (lentKm.get(r.userId) ?? null),
       lastOfferedAt: r.lastOfferedAt,
       hasOpenOffer: offers.some((o) => o.driverId === r.userId && o.status === "open"),
       past: offers
@@ -118,6 +130,24 @@ export const loadCandidates = async (tx: Tx, d: DispatchRow): Promise<Candidate[
         .map((o) => ({ status: o.status, wasBusy: o.wasBusy })),
     };
   });
+};
+
+/**
+ * Who should not get this load after what they said. Only for the assistant's own
+ * loads: a hub that sends one out asks whom it likes.
+ */
+const unsuitedFor = async (tx: Tx, d: DispatchRow, ids: string[]): Promise<Set<string>> => {
+  if (d.createdBy !== AGENT) return new Set();
+  const told = await toldBy(tx, ids);
+  const when = now();
+  const { facts, parcels } = told.size > 0 || d.tries > 0 ? await loadOf(tx, d, when) : { facts: null, parcels: [] };
+  // Parcels already offered in another load: a "no" then still stands, unless the reason allows this one.
+  const before = d.tries > 0 ? await refusedThese(tx, parcels.map((p) => p.id)) : new Set<string>();
+  const allows = (t: Told) => suits(t.limit, facts!, when.getTime());
+  return new Set(ids.filter((id) => {
+    const t = told.get(id);
+    return t && !allows(t) ? true : before.has(id) && (!t || t.reason === "other");
+  }));
 };
 
 /** Asks the next person. The caller holds the dispatch lock and has made sure no offer is open. */
@@ -196,90 +226,97 @@ export const createDispatch = (staffId: string, orderIds: string[], driverId?: s
  * `driverId` refuses the whole dispatch. `then` runs last, in the same transaction;
  * `check` runs once the parcels are locked.
  */
-export const openDispatch = async (o: {
+export const openDispatch = (o: OpenDispatch): Promise<DispatchView> => getDb().transaction((tx) => openDispatchIn(tx, o));
+
+type OpenDispatch = {
   createdBy: string;
   orderIds: string[];
   hubOf: (tx: Tx) => Promise<string>;
   driverId?: string;
   preferred?: string;
   check?: (tx: Tx) => Promise<void>;
+  /** Part of a load the assistant divided: kept even when nobody could take it yet. */
+  part?: { tries: number; borrow: boolean };
   then?: (tx: Tx, d: DispatchRow, view: DispatchView) => Promise<void>;
-}): Promise<DispatchView> => {
+};
+
+/** The same inside a transaction of the caller's. */
+export const openDispatchIn = async (tx: Tx, o: OpenDispatch): Promise<DispatchView> => {
   const { orderIds, driverId } = o;
   if (orderIds.length === 0 || orderIds.length > MAX_PARCELS) throw new ScanError(400, `Hãy chọn từ 1 đến ${MAX_PARCELS} kiện`);
   if (new Set(orderIds).size !== orderIds.length) throw new ScanError(400, "Danh sách kiện bị trùng");
   try {
-    return await getDb().transaction(async (tx) => {
-      const hubId = await o.hubOf(tx);
-      // Nobody can see the new dispatch yet, so locking parcels first is safe here.
-      const parcels = await tx
-        .select()
-        .from(shipments)
-        .where(inArray(shipments.orderId, orderIds))
-        .orderBy(asc(shipments.orderId))
-        .for("update");
-      const missing = orderIds.find((id) => !parcels.some((p) => p.orderId === id));
-      if (missing) throw new ScanError(404, `Không tìm thấy đơn ${missing}`);
-      await o.check?.(tx);
-      const ids = parcels.map((p) => p.id);
-      const legs = await tx.select().from(shipmentLegs).where(inArray(shipmentLegs.shipmentId, ids));
-      const taken = await tx
-        .select({ shipmentId: dispatchItems.shipmentId })
-        .from(dispatchItems)
-        .where(and(inArray(dispatchItems.shipmentId, ids), eq(dispatchItems.active, true)));
+    const hubId = await o.hubOf(tx);
+    // Nobody can see the new dispatch yet, so locking parcels first is safe here.
+    const parcels = await tx
+      .select()
+      .from(shipments)
+      .where(inArray(shipments.orderId, orderIds))
+      .orderBy(asc(shipments.orderId))
+      .for("update");
+    const missing = orderIds.find((id) => !parcels.some((p) => p.orderId === id));
+    if (missing) throw new ScanError(404, `Không tìm thấy đơn ${missing}`);
+    await o.check?.(tx);
+    const ids = parcels.map((p) => p.id);
+    const legs = await tx.select().from(shipmentLegs).where(inArray(shipmentLegs.shipmentId, ids));
+    const taken = await tx
+      .select({ shipmentId: dispatchItems.shipmentId })
+      .from(dispatchItems)
+      .where(and(inArray(dispatchItems.shipmentId, ids), eq(dispatchItems.active, true)));
 
-      const wanted = parcels.map((p) => {
-        const seq = p.status === "created" ? 1 : p.currentLegSeq + 1;
-        const leg = legs.find((l) => l.shipmentId === p.id && l.seq === seq);
-        const here = p.status === "created" ? leg?.toHubId : leg?.fromHubId;
-        if (!leg || (p.status !== "created" && p.status !== "at_hub") || here !== hubId) {
-          throw new ScanError(400, `Đơn ${p.orderId} không chờ giao ở kho của bạn`);
-        }
-        if (leg.mode === "air" || leg.mode === "sea") {
-          throw new ScanError(400, `Đơn ${p.orderId} đi bằng máy bay hoặc tàu biển, không cần giao cho người chở`);
-        }
-        if (leg.carrierId || taken.some((t) => t.shipmentId === p.id)) {
-          throw new ScanError(409, `Đơn ${p.orderId} đang được giao cho người khác`);
-        }
-        const legKind: LegKind = p.status === "created" ? "pickup" : leg.mode === "last_mile" ? "last_mile" : "transfer";
-        return { shipmentId: p.id, legSeq: seq, toHubId: leg.toHubId, legKind };
-      });
-      const { legKind, toHubId } = wanted[0];
-      if (wanted.some((w) => w.legKind !== legKind || w.toHubId !== toHubId)) {
-        throw new ScanError(400, "Các kiện phải cùng điểm đến kế tiếp");
+    const wanted = parcels.map((p) => {
+      const seq = p.status === "created" ? 1 : p.currentLegSeq + 1;
+      const leg = legs.find((l) => l.shipmentId === p.id && l.seq === seq);
+      const here = p.status === "created" ? leg?.toHubId : leg?.fromHubId;
+      if (!leg || (p.status !== "created" && p.status !== "at_hub") || here !== hubId) {
+        throw new ScanError(400, `Đơn ${p.orderId} không chờ giao ở kho của bạn`);
       }
-
-      const [d] = await tx
-        .insert(dispatches)
-        .values({ hubId, toHubId, legKind, status: "offering", firstDriverId: driverId ?? o.preferred ?? null, createdBy: o.createdBy, createdAt: now() })
-        .returning();
-      await tx.insert(dispatchItems).values(wanted.map((w) => ({ dispatchId: d.id, shipmentId: w.shipmentId, legSeq: w.legSeq })));
-
-      const all = await loadCandidates(tx, d);
-      const able = all.filter((c) => mayCarry(legKind, c));
-      if (able.length === 0) {
-        throw new ScanError(
-          409,
-          all.length === 0
-            ? "Kho chưa có người chở, hãy nhờ admin thêm"
-            : "Kho chưa có shipper giao tới khách, hãy nhờ admin thêm",
-        );
+      if (leg.mode === "air" || leg.mode === "sea") {
+        throw new ScanError(400, `Đơn ${p.orderId} đi bằng máy bay hoặc tàu biển, không cần giao cho người chở`);
       }
-      if (able.every((c) => c.capacity < wanted.length)) {
-        throw new ScanError(409, `Không ai chở đủ ${wanted.length} kiện, hãy chia nhỏ`);
+      if (leg.carrierId || taken.some((t) => t.shipmentId === p.id)) {
+        throw new ScanError(409, `Đơn ${p.orderId} đang được giao cho người khác`);
       }
-      if (driverId !== undefined) {
-        const named = able.find((c) => c.userId === driverId);
-        if (!named) throw new ScanError(400, "Người này không chở được chặng này");
-        if (!named.onDuty) throw new ScanError(400, "Người này đang nghỉ");
-        if (named.capacity - named.held < wanted.length) throw new ScanError(400, "Người này không còn đủ chỗ");
-        if (named.hasOpenOffer) throw new ScanError(400, "Người này đang trả lời một đơn khác");
-      }
-      await offerNext(tx, d);
-      const view = await viewOf(tx, d.id);
-      await o.then?.(tx, d, view);
-      return view;
+      const legKind: LegKind = p.status === "created" ? "pickup" : leg.mode === "last_mile" ? "last_mile" : "transfer";
+      return { shipmentId: p.id, legSeq: seq, toHubId: leg.toHubId, legKind };
     });
+    const { legKind, toHubId } = wanted[0];
+    if (wanted.some((w) => w.legKind !== legKind || w.toHubId !== toHubId)) {
+      throw new ScanError(400, "Các kiện phải cùng điểm đến kế tiếp");
+    }
+
+    const [d] = await tx
+      .insert(dispatches)
+      .values({ hubId, toHubId, legKind, status: "offering", firstDriverId: driverId ?? o.preferred ?? null, createdBy: o.createdBy, tries: o.part?.tries ?? 0, borrow: o.part?.borrow ?? false, createdAt: now() })
+      .returning();
+    await tx.insert(dispatchItems).values(wanted.map((w) => ({ dispatchId: d.id, shipmentId: w.shipmentId, legSeq: w.legSeq })));
+
+    const all = await loadCandidates(tx, d);
+    const able = all.filter((c) => mayCarry(legKind, c));
+    // Without anyone big enough here, a nearby hub's shipper may still help.
+    const helped = o.part !== undefined || (o.createdBy === AGENT && legKind === "last_mile" && (await lendersFor(tx, hubId)).length > 0);
+    if (able.length === 0 && !helped) {
+      throw new ScanError(
+        409,
+        all.length === 0
+          ? "Kho chưa có người chở, hãy nhờ admin thêm"
+          : "Kho chưa có shipper giao tới khách, hãy nhờ admin thêm",
+      );
+    }
+    if (!helped && able.every((c) => c.capacity < wanted.length)) {
+      throw new ScanError(409, `Không ai chở đủ ${wanted.length} kiện, hãy chia nhỏ`);
+    }
+    if (driverId !== undefined) {
+      const named = able.find((c) => c.userId === driverId);
+      if (!named) throw new ScanError(400, "Người này không chở được chặng này");
+      if (!named.onDuty) throw new ScanError(400, "Người này đang nghỉ");
+      if (named.capacity - named.held < wanted.length) throw new ScanError(400, "Người này không còn đủ chỗ");
+      if (named.hasOpenOffer) throw new ScanError(400, "Người này đang trả lời một đơn khác");
+    }
+    await offerNext(tx, d);
+    const view = await viewOf(tx, d.id);
+    await o.then?.(tx, d, view);
+    return view;
   } catch (e) {
     if (isUniqueViolation(e)) throw new ScanError(409, "Có kiện đang được giao cho người khác");
     throw e;
@@ -303,7 +340,8 @@ export const acceptOffer = async (offerId: string, driverId: string): Promise<Di
       await offerNext(tx, d);
       return new ScanError(409, message);
     };
-    if (d.legKind === "last_mile" && (driver.kind !== "shipper" || driver.hubId !== d.hubId)) {
+    const lent = driver.hubId !== d.hubId;
+    if (d.legKind === "last_mile" && (driver.kind !== "shipper" || (lent && !d.borrow))) {
       return pass("Bạn không chở được chặng này");
     }
     const itemIds = await tx.select({ id: dispatchItems.shipmentId }).from(dispatchItems).where(eq(dispatchItems.dispatchId, d.id));
@@ -320,6 +358,8 @@ export const acceptOffer = async (offerId: string, driverId: string): Promise<Di
       .where(and(eq(dispatchItems.dispatchId, d.id), eq(dispatchItems.active, true)));
     if (items.length === 0) return new ScanError(409, "Đơn này không còn nữa");
     const held = (await heldCounts(tx, [driverId])).get(driverId) ?? 0;
+    // Lent out only while they had nothing to do at home.
+    if (d.legKind === "last_mile" && lent && held > 0) return pass("Bạn vừa nhận việc khác nên không giúp được kho này");
     if (held + items.length > driver.capacity) return pass("Bạn không còn đủ chỗ cho đơn này");
 
     // One dispatch means one leg number per parcel, but not the same number for all.
@@ -345,13 +385,49 @@ export const acceptOffer = async (offerId: string, driverId: string): Promise<Di
       notifyHubIds: [d.toHubId],
       data: { count: items.length },
     });
+    await tellWaitingBuyers(tx, d.id, items.map((i) => i.shipmentId));
+    if (d.legKind === "last_mile" && lent) {
+      const [to] = await tx.select({ code: hubs.code }).from(hubs).where(eq(hubs.id, d.hubId));
+      // Without the load: it is not on their hub's list.
+      await insertNote(tx, { hubId: driver.hubId, dispatchId: null, driverId: null, kind: "lent", data: { driverCode: driver.code ?? undefined, count: items.length, hubCode: to.code }, detail: null });
+    }
     return viewOf(tx, d.id);
   });
   if (result instanceof ScanError) throw result;
   return result;
 };
 
-export const declineOffer = async (offerId: string, driverId: string): Promise<void> =>
+export type Why = { reason: Reason; value: number | null; area: Area | null; text: string | null };
+const badWhy = () => new ScanError(400, "Lý do từ chối không hợp lệ");
+const MAX_WHY = 200;
+
+/** What a driver may send along with a "no"; nothing at all is fine too. */
+export const whyOf = (body: Record<string, unknown>): Why | undefined => {
+  const { reason, value, area, text } = body;
+  if (reason === undefined || reason === null) return undefined;
+  if (!REASONS.includes(reason as Reason)) throw badWhy();
+  const r = reason as Reason;
+  const n = r === "many" || r === "later" ? value : null;
+  if (r === "many" && (!Number.isInteger(n) || (n as number) < 1 || (n as number) > MAX_PARCELS)) throw badWhy();
+  if (r === "later" && !(LATER_MIN as readonly unknown[]).includes(n)) throw badWhy();
+  if (r === "direction" && (area === "near" || !AREAS.includes(area as Area))) throw badWhy();
+  const words = r === "other" && typeof text === "string" ? text.trim() : "";
+  if (r === "other" && (!words || words.length > MAX_WHY || words.includes("\0"))) throw badWhy();
+  return { reason: r, value: n as number | null, area: r === "direction" ? (area as Area) : null, text: words || null };
+};
+
+/** The reason and what the numbers say about it, stored with the offer. */
+export const reasonCols = async (tx: Tx, d: DispatchRow, driverId: string, w: Why, at: Date) => {
+  const [driver] = await tx.select().from(shippers).where(eq(shippers.userId, driverId));
+  const facts = await judge(tx, d, driver, { reason: w.reason, value: w.value, area: w.area, at: at.getTime() });
+  if (w.reason === "many" && w.value! >= facts.count) throw badWhy();
+  // A load for one shop or one hub cannot be made nearer, or go another way.
+  if (w.reason === "far" && d.legKind !== "last_mile") throw badWhy();
+  if (w.reason === "direction" && !facts.areas[w.area!]) throw badWhy();
+  return { reason: w.reason, reasonValue: w.value, reasonArea: w.area, reasonFacts: facts };
+};
+
+export const declineOffer = async (offerId: string, driverId: string, why?: Why): Promise<void> =>
   getDb().transaction(async (tx) => {
     const [ref] = await tx.select().from(dispatchOffers).where(eq(dispatchOffers.id, offerId));
     if (!ref || ref.driverId !== driverId) throw new ScanError(409, GONE);
@@ -359,8 +435,12 @@ export const declineOffer = async (offerId: string, driverId: string): Promise<v
     const [offer] = await tx.select().from(dispatchOffers).where(eq(dispatchOffers.id, offerId));
     if (offer.status === "accepted") throw new ScanError(409, "Bạn đã nhận đơn này");
     if (offer.status !== "open") return;
+    const cols = why ? { ...(await reasonCols(tx, d, driverId, why, now())), reasonText: why.text } : null;
     await closeOffer(tx, offerId, "declined");
-    await addLog(tx, { type: "offer_declined", hubId: d.hubId, driverId, dispatchId: d.id });
+    if (cols) await tx.update(dispatchOffers).set(cols).where(eq(dispatchOffers.id, offerId));
+    // Their own words stay out of the log, which the hub reads.
+    const data = cols ? Object.fromEntries(Object.entries({ reason: cols.reason, value: cols.reasonValue, area: cols.reasonArea }).filter(([, v]) => v !== null)) : {};
+    await addLog(tx, { type: "offer_declined", hubId: d.hubId, driverId, dispatchId: d.id, data });
     await offerNext(tx, d);
   });
 
@@ -371,6 +451,16 @@ const lockOwnDispatch = async (tx: Tx, staffId: string, dispatchId: string): Pro
   return d;
 };
 
+/** Buyers choosing a new time after a failed delivery see whether someone has their parcel. */
+const tellWaitingBuyers = async (tx: Tx, dispatchId: string, shipmentIds: string[]): Promise<void> => {
+  if (shipmentIds.length === 0) return;
+  const buyers = await tx
+    .select({ id: shipments.buyerId })
+    .from(shipments)
+    .where(and(inArray(shipments.id, shipmentIds), gt(shipments.attempts, 0)));
+  if (buyers.length > 0) await pushChange(tx, "redelivery", null, buyers.map((b) => b.id), dispatchId);
+};
+
 export const cancelDispatch = async (staffId: string, dispatchId: string): Promise<void> =>
   getDb().transaction(async (tx) => {
     const d = await lockOwnDispatch(tx, staffId, dispatchId);
@@ -379,7 +469,12 @@ export const cancelDispatch = async (staffId: string, dispatchId: string): Promi
     if (d.status !== "accepted") {
       const offer = await openOfferOf(tx, d.id);
       if (offer) await closeOffer(tx, offer.id, "cancelled");
-      await tx.update(dispatchItems).set({ active: false }).where(eq(dispatchItems.dispatchId, d.id));
+      const left = await tx
+        .update(dispatchItems)
+        .set({ active: false })
+        .where(and(eq(dispatchItems.dispatchId, d.id), eq(dispatchItems.active, true)))
+        .returning({ id: dispatchItems.shipmentId });
+      await tellWaitingBuyers(tx, d.id, left.map((i) => i.id));
       await tx.update(dispatches).set({ status: "cancelled", closedAt: at }).where(eq(dispatches.id, d.id));
       await addLog(tx, { type: "dispatch_cancelled", hubId: d.hubId, driverId: offer?.driverId, dispatchId: d.id });
       return;
@@ -417,7 +512,7 @@ export const releaseUndeparted = async (tx: Tx, d: DispatchRow): Promise<number>
     .where(inArray(shipments.id, items.map((i) => i.shipmentId)))
     .orderBy(asc(shipments.orderId))
     .for("update");
-  let freed = 0;
+  const freed: string[] = [];
   for (const i of items) {
     const done = await tx
       .update(shipmentLegs)
@@ -433,21 +528,31 @@ export const releaseUndeparted = async (tx: Tx, d: DispatchRow): Promise<number>
       .returning({ id: shipmentLegs.id });
     if (done.length === 0) continue;
     await tx.update(dispatchItems).set({ active: false }).where(eq(dispatchItems.id, i.id));
-    freed++;
+    freed.push(i.shipmentId);
   }
   // Parcels taken back were never delivered, so they must not make the driver look nearly done.
-  if (freed > 0) {
+  if (freed.length > 0) {
     await tx
       .update(shippers)
-      .set({ loadBase: sql`greatest(${shippers.loadBase} - ${freed}, 0)` })
+      .set({ loadBase: sql`greatest(${shippers.loadBase} - ${freed.length}, 0)` })
       .where(eq(shippers.userId, d.driverId!));
   }
-  return freed;
+  await tellWaitingBuyers(tx, d.id, freed);
+  return freed.length;
 };
 
 /** Asks everyone again from the start, declined or not. */
 export const retryDispatch = async (staffId: string, dispatchId: string): Promise<DispatchView> =>
-  getDb().transaction(async (tx) => retryLocked(tx, await lockOwnDispatch(tx, staffId, dispatchId)));
+  getDb().transaction(async (tx) => {
+    const d = await lockOwnDispatch(tx, staffId, dispatchId);
+    // A load of the assistant's becomes the hub's: everyone is asked, and the assistant leaves it alone.
+    const own = { createdBy: staffId, borrow: false, nextAt: null };
+    if (d.createdBy === AGENT && (d.status === "offering" || d.status === "waiting")) {
+      await tx.update(dispatches).set(own).where(eq(dispatches.id, d.id));
+      Object.assign(d, own);
+    }
+    return retryLocked(tx, d);
+  });
 
 /** The same for the dispatch assistant, which belongs to no hub; `then` runs in the same transaction. */
 export const retryDispatchAsAgent = async (
@@ -462,16 +567,23 @@ export const retryDispatchAsAgent = async (
     return view;
   });
 
-export const retryLocked = async (tx: Tx, d: DispatchRow): Promise<DispatchView> => {
+export const retryLocked = async (tx: Tx, d: DispatchRow, first: { driverId: string; tries: number } | null = null): Promise<DispatchView> => {
   if (d.status === "accepted") throw new ScanError(409, "Đơn này đã có người nhận");
   if (d.status === "cancelled") throw new ScanError(409, "Lượt giao việc đã huỷ");
   const offer = await openOfferOf(tx, d.id);
   if (offer) await closeOffer(tx, offer.id, "cancelled");
   const [next] = await tx
     .update(dispatches)
-    .set({ round: d.round + 1, firstDriverId: null, status: "offering" })
+    .set({ round: d.round + 1, firstDriverId: first?.driverId ?? null, ...(first ? { tries: first.tries } : {}), status: "offering" })
     .where(eq(dispatches.id, d.id))
     .returning();
+  await offerNext(tx, next);
+  return viewOf(tx, d.id);
+};
+
+/** Lets free shippers of nearby hubs be asked as well. Those who already said no are not asked again. */
+export const borrowLocked = async (tx: Tx, d: DispatchRow): Promise<DispatchView> => {
+  const [next] = await tx.update(dispatches).set({ borrow: true }).where(eq(dispatches.id, d.id)).returning();
   await offerNext(tx, next);
   return viewOf(tx, d.id);
 };
@@ -548,7 +660,9 @@ export const startDispatchLoop = (everyMs = 1000): (() => Promise<void>) => {
   let pass = 0;
   const loop = () => {
     // Those waiting get a look soon after any change, and now and then regardless.
-    running = tickDispatches(changedWithin(WAKE_MS) || pass++ % WAITING_EVERY === 0)
+    const slow = pass++ % WAITING_EVERY === 0;
+    running = tickDispatches(changedWithin(WAKE_MS) || slow)
+      .then(() => (slow ? bookUnanswered() : 0))
       .catch((err) => console.error("[tracking] dispatch loop failed:", (err as Error).message))
       .then(() => {
         if (!stopped) timer = setTimeout(loop, everyMs);

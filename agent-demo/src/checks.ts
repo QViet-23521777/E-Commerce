@@ -51,6 +51,22 @@ export const checkAnswer = (dispatchId: string, answer: string): string[] => {
   });
 };
 
+/** Lời giải thích đi kèm khi nhắc tới người không nhận được ngay, thì không coi là khuyên sai. */
+const EXPLAINED = /từ chối|không nhận|bận|hết giờ|lỡ|đủ chỗ|chỗ trống|chỉ còn|đầy|nghỉ|tắt|không giao|không được|không thuộc|không chở/i;
+
+/** Lỗi rõ ràng trong lời nhắn của AI: bịa mã người chở, hoặc khuyên mời người không nhận được mà không nói lý do. */
+export const problemsIn = (dispatchId: string, answer: string): string[] => {
+  const d = dispatches.find((x) => x.id === dispatchId);
+  if (!d) return [];
+  const out = (answer.match(/\b(?:SP|XT)-\d{3}\b/g) ?? []).filter((c) => !drivers.some((x) => x.code === c)).map((c) => `Không có người chở ${c}`);
+  for (const driver of drivers.filter((x) => answer.includes(x.code))) {
+    const { issues } = checkDriver(d, driver);
+    const said = answer.split(/(?<=[.!?])\s+/).filter((x) => x.includes(driver.code)).join(" ");
+    if (issues.length > 0 && !EXPLAINED.test(said)) out.push(`${driver.code} ${issues.join(", ")}`);
+  }
+  return [...new Set(out)];
+};
+
 /** Đề xuất KHÔNG dùng AI, chỉ dựa vào luật. Dùng khi mọi mô hình đều lỗi. */
 export const ruleBasedAnswer = (dispatchId: string): string => {
   const d = dispatches.find((x) => x.id === dispatchId);

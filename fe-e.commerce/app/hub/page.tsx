@@ -35,12 +35,12 @@ import {
   type Incoming,
 } from "@/lib/dispatch";
 import { canDispatchTogether, clock, parcelActions, remainingMs } from "@/lib/dispatchView";
-import { commonActions, filterHubShipments, statusCounts } from "@/lib/hubList";
+import { NEEDS_HUB, commonActions, filterHubShipments, statusCounts } from "@/lib/hubList";
 import { noticeText, placeText, translateOr, type Notice } from "@/lib/i18nKeys";
 import { fetchMyHub, type HubShipment, type MyHub, type ScanType } from "@/lib/tracking";
 
 // Filter chips, in the order a parcel moves through a hub.
-const FILTER_ORDER = ["created", "picked_up", "in_transit", "in_customs", "at_hub", "out_for_delivery"];
+const FILTER_ORDER = [NEEDS_HUB, "created", "picked_up", "in_transit", "in_customs", "at_hub", "out_for_delivery"];
 
 type Loaded = { hub: MyHub | null; drivers: DriverCard[]; incoming: Incoming[]; noShipper?: boolean; at: number };
 type Open =
@@ -373,7 +373,7 @@ export default function HubPage() {
               <div className="flex flex-wrap gap-1.5">
                 {chips.map((k) => (
                   <button key={k} onClick={() => setStatus(k)} aria-pressed={status === k} className={chip(status === k)}>
-                    {k === "all" ? t("hub.all") : translateOr(t, `tracking.status.${k}`, k)} {counts[k] ?? 0}
+                    {k === "all" ? t("hub.all") : k === NEEDS_HUB ? t("hub.needsHub") : translateOr(t, `tracking.status.${k}`, k)} {counts[k] ?? 0}
                   </button>
                 ))}
               </div>
@@ -442,6 +442,7 @@ export default function HubPage() {
         <AssignDialog
           orderIds={ids(open.parcels)}
           route={open.parcels[0].nextLeg ? `${placeText(t, open.parcels[0].nextLeg.from)} → ${placeText(t, open.parcels[0].nextLeg.to)}` : ""}
+          appointments={open.parcels.flatMap((s) => (s.redeliver ? [s.redeliver.from] : []))}
           lastMile={open.parcels[0].nextLeg?.mode === "last_mile"}
           drivers={data.drivers}
           initial={open.driverId}

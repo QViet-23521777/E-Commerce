@@ -2,7 +2,8 @@ import { test, before, after, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { Hono } from "hono";
 import { resetTables, setupTestDb, teardownTestDb } from "./helpers/db";
-import { giveTo, load, makeDriver, makeParcel, moveTo, rows } from "./helpers/dispatch";
+import { createDispatch, declineOffer } from "../dispatch/engine";
+import { giveTo, load, makeDriver, makeParcel, moveTo, openOffer, rows } from "./helpers/dispatch";
 import { getDb } from "../db/client";
 import { seedHubs } from "../db/seed";
 import { MemoryGpsStore, setGpsStore } from "../gps/store";
@@ -166,4 +167,30 @@ test("an admin sees hubs without a shipper first; hub staff learn it too", async
   list = (await as("boss", "/admin/staffing", "admin")).data;
   assert.deepEqual([list.at(-1)!.hubCode, list.at(-1)!.noShipper, list.at(-1)!.lacks], ["HCM-Q7", false, "driver"]);
   assert.equal((await as("staff", "/hub/drivers")).data.noShipper, false);
+});
+
+test("drivers who are off are asked before the hub hears: the right kind, by day, not who is done for today", async () => {
+  const ask = () => agent("POST", { hubId: hub["HCM-Q7"] }, "/forecast/ask");
+  const asked = async () => (await rows("SELECT driver_id FROM agent_notes WHERE kind = 'asked_on_duty' ORDER BY 1")).map((r) => r.driver_id);
+  const clock = (iso: string) => setNow(() => new Date(iso));
+  await makeDriver("done", "HCM-Q7");
+  await makeParcel("x", { city: Q7, atHub: "HCM-Q7" });
+  const d = await createDispatch("staff", ["x"]);
+  await declineOffer((await openOffer(d.id))!.id, "done", { reason: "off", value: null, area: null, text: null });
+  await rows("UPDATE shippers SET on_duty = false");
+  await makeDriver("s1", "HCM-Q7", { onDuty: false });
+  await makeDriver("truck", "HCM-Q7", { kind: "truck", capacity: 90, onDuty: false });
+  const day = new Date().toISOString().slice(0, 10);
+  clock(`${day}T20:00:00Z`); // 3 at night
+  assert.deepEqual((await ask()).data, { asked: 0, waiting: false });
+  await rows(`UPDATE dispatch_offers SET answered_at = '${day}T01:00:00Z'`);
+  clock(`${day}T02:00:00Z`); // 9 in the morning
+  assert.deepEqual((await ask()).data, { asked: 1, waiting: true });
+  assert.deepEqual(await asked(), ["s1"]);
+  clock(`${day}T02:10:00Z`);
+  assert.deepEqual((await ask()).data, { asked: 0, waiting: true });
+  clock(`${day}T02:21:00Z`);
+  assert.deepEqual((await ask()).data, { asked: 0, waiting: false });
+  assert.deepEqual(await asked(), ["s1"]);
+  assert.equal((await agent("POST", { hubId: "x" }, "/forecast/ask")).status, 400);
 });

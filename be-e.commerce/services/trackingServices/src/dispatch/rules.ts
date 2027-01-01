@@ -20,6 +20,10 @@ export type PastOffer = {
 export type Candidate = {
   userId: string;
   ownHub: boolean;
+  /** A free shipper of a nearby hub, asked because this load may borrow. */
+  lent?: boolean;
+  /** Said something lately that rules this load out. */
+  unsuited?: boolean;
   kind: DriverKind;
   onDuty: boolean;
   held: number;
@@ -39,8 +43,8 @@ export type DispatchNeed = { legKind: LegKind; size: number; firstDriverId: stri
 /** Whether this person may ever carry this leg, whatever they are doing now. */
 export const mayCarry = (
   legKind: LegKind,
-  c: Pick<Candidate, "ownHub" | "kind" | "headingThere">,
-): boolean => (legKind === "last_mile" ? c.ownHub && c.kind === "shipper" : c.ownHub || c.headingThere);
+  c: Pick<Candidate, "ownHub" | "lent" | "kind" | "headingThere">,
+): boolean => (legKind === "last_mile" ? (c.ownHub || !!c.lent) && c.kind === "shipper" : c.ownHub || c.headingThere);
 
 /** Withdrawn offers (status `cancelled`) were never the driver's answer, so they do not count. */
 const mayBeAsked = (past: PastOffer[], freeNow: boolean): boolean => {
@@ -59,12 +63,13 @@ export const pickNext = (
   candidates: Candidate[],
   cfg: { maxBusy: number; freeRatio: number },
 ): { userId: string; wasBusy: boolean } | null => {
-  // Someone from another hub is mid-trip by definition, so they count as busy.
-  const isFree = (c: Candidate) => c.ownHub && driverState(c, cfg.freeRatio) === "free";
+  // Someone from another hub is mid-trip by definition, so they count as busy, unless they are lent: those have nothing to do.
+  const isFree = (c: Candidate) => (c.ownHub || !!c.lent) && driverState(c, cfg.freeRatio) === "free";
   const able = candidates.filter(
     (c) =>
       c.onDuty &&
       !c.hasOpenOffer &&
+      !c.unsuited &&
       c.capacity - c.held >= d.size &&
       mayCarry(d.legKind, c) &&
       mayBeAsked(c.past, isFree(c)),
@@ -73,7 +78,7 @@ export const pickNext = (
   const first = able.find((c) => c.userId === d.firstDriverId && c.past.length === 0);
   if (first) return { userId: first.userId, wasBusy: !isFree(first) };
 
-  const free = able.filter(isFree).sort(nearestFirst)[0];
+  const free = able.filter(isFree).sort((a, b) => Number(!!a.lent) - Number(!!b.lent) || nearestFirst(a, b))[0];
   if (free) return { userId: free.userId, wasBusy: false };
 
   const busyAsked = candidates

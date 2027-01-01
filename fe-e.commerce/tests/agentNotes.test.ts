@@ -21,6 +21,8 @@ const cases: AgentNote[] = [
   note("advice"),
   note("auto_sent", { count: 3 }),
   note("grouped", { count: 5 }),
+  note("borrowing", { count: 4 }),
+  note("lent", { count: 4, driverCode: "SP-1", hubCode: "HCM-Q7" }),
   note("late", { count: 2 }),
   note("forecast", { lacks: "shipper", toBuyer: 4, onward: 1, pickup: 0 }),
   note("forecast", { lacks: "driver", toBuyer: 1, onward: 5, pickup: 2 }),
@@ -43,7 +45,7 @@ test("every assistant note has its text in both languages, with the values it fi
 
 test("the shipper banner and the hub panel texts exist in both languages", () => {
   for (const lang of ["vi", "en"]) {
-    for (const k of ["title", "intro", "loadTitle", "loadTitleMany", "askButton", "askButtonHint", "inviteButton", "inviteHint", "retryButton", "retryHint", "pickButton", "pickHint", "details", "reason", "showParcels", "logButton", "more", "fewer", "ask", "askCount", "turnOn", "askHint", "noShipper", "noShipperHint", "forecast.toBuyer", "forecast.onward", "forecast.pickup", "forecast.expected", "forecast.nobody", "lateHint.failed"]) {
+    for (const k of ["title", "intro", "loadTitle", "loadTitleMany", "askButton", "askButtonHint", "inviteButton", "inviteHint", "retryButton", "retryHint", "pickButton", "pickHint", "details", "reason", "showParcels", "logButton", "more", "fewer", "ask", "askCount", "turnOn", "askHint", "noShipper", "noShipperHint", "forecast.toBuyer", "forecast.onward", "forecast.pickup", "forecast.expected", "forecast.nobody", "lateHint.failed", "lateHint.failedOften"]) {
       assert.equal(typeof lookup(load(lang), `dispatch.agent.${k}`), "string", `${lang} ${k}`);
     }
   }
@@ -171,4 +173,9 @@ test("a forecast is one card without parcels, and names who could start working"
 test("a late parcel that came back from the buyer says how often", () => {
   const s = { status: "at_hub", attempts: 2, carrier: null, dispatch: null, nextLeg: { mode: "last_mile" } } as unknown as HubShipment;
   assert.deepEqual(lateHint(s), { key: "dispatch.agent.lateHint.failed", values: { count: 2 } });
+});
+
+test("the hub that lends someone sees it, though the load is not on its list", () => {
+  const cards = noteCards([note("lent", { count: 2, driverCode: "SP-1", hubCode: "HCM-Q7" })], []);
+  assert.deepEqual(cards.map((c) => [c.kind, c.notes.length]), [["other", 1]]);
 });

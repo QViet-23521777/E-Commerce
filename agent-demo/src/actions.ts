@@ -1,19 +1,20 @@
 // AGENT TỰ LÀM, không chỉ đề xuất.
 //
-// Ai quyết định làm gì? CODE, theo luật cố định bên dưới, không phải AI.
-// AI chỉ viết lời giải thích cho kho đọc. Như vậy AI có nói sai cũng không gây ra hành động sai.
+// Code tính ra các cách hợp luật (stuck-options.ts). Bật AGENT_BRAIN=langgraph + AGENT_PLANNER thì AI chọn một cách
+// và agent làm luôn; AI hỏng thì code lấy cách đứng đầu. Nhắn cho kho là việc CUỐI CÙNG, khi không còn tự làm được gì.
 //
 // Agent được làm đúng 3 việc, qua đường riêng của tracking-service (khoá AGENT_SECRET):
 //   1. "Gửi lại từ đầu" khi có người chở được mà đã LỠ lời mời (để hết giờ, không phải từ chối)
 //   2. Nhắn người chở đủ chỗ nhưng đang tắt "Nhận việc": họ thấy lời mời trên trang /shipper
 //      và TỰ bấm "Bật nhận việc". Agent không bao giờ bật hộ hay nhận đơn thay ai.
-//   3. Báo kho: đã làm gì, và nếu không ai chở được thì kho cần thêm loại người chở nào
+//   3. Hết cách mới nhắn kho: nên làm gì, hoặc cần thêm loại người chở nào
 //
 // Máy chủ còn tự chặn thêm: mỗi lượt tối đa 2 lần gửi lại, cách nhau 10 phút;
 // mỗi người chở bị nhắn tối đa 1 lần/lượt và 3 lần/giờ. Agent có lỗi cũng không spam được ai.
 
 import { withNames } from "./checks.js";
 import { drivers, hubs, offers, type Dispatch, type Driver } from "./data.js";
+import type { StuckOption } from "./stuck-options.js";
 import { kmTo } from "./tools.js";
 
 const URL_BASE = process.env.TRACKING_AGENT_URL; // ví dụ http://tracking-service:3011
@@ -66,8 +67,8 @@ export const describePlan = (p: Plan): string[] => {
   const lines: string[] = [];
   if (p.retry) lines.push(`🔁 Gửi lại từ đầu, vì ${p.retry.because.map((x) => x.code).join(", ")} đã lỡ lời mời mà giờ chở được`);
   for (const x of p.ask) lines.push(`📨 Nhắn ${x.code} bật "Nhận việc"`);
-  if (p.needsMore) lines.push(`📣 Báo kho: cần thêm ít nhất 1 ${p.needsMore.needKind === "truck" ? "xe tải" : "shipper"} còn trống từ ${p.needsMore.minFree} chỗ`);
-  if (lines.length === 0) lines.push("— Không có việc gì agent tự làm được, chỉ gửi đề xuất cho kho.");
+  if (p.needsMore) lines.push(`📣 Không ai của kho chở được: cần thêm ít nhất 1 ${p.needsMore.needKind === "truck" ? "xe tải" : "shipper"} còn trống từ ${p.needsMore.minFree} chỗ`);
+  if (lines.length === 0) lines.push("— Không có việc gì agent tự làm được.");
   return lines;
 };
 
@@ -86,15 +87,41 @@ async function post(path: string, body: unknown): Promise<Reply> {
 
 const saved = (r: Reply) => r.ok && (r.data as { saved?: boolean } | null)?.saved !== false;
 
-/** Kết quả: `retryLater` = muốn gửi lại nhưng máy chủ bảo còn sớm, lần kiểm tra sau nên thử lại. */
-export type CarryOutResult = { retryLater: boolean };
+/** `retryLater`: muốn gửi lại nhưng máy chủ bảo còn sớm, lần sau thử lại. `acted`: lần này đã tự làm được một việc. */
+export type CarryOutResult = { retryLater: boolean; acted: boolean };
 
 /** Lượt đã được gửi lại bao nhiêu lần thì thôi (máy chủ cũng chặn ở đúng số này). */
 const MAX_RETRIES = 2;
 
-/** Làm theo kế hoạch rồi báo kho. `advice` = lời giải thích của AI (hoặc theo luật). */
-export async function carryOut(d: Dispatch, plan: Plan, advice: string): Promise<CarryOutResult> {
-  const result: CarryOutResult = { retryLater: false };
+const noteTo = (d: Dispatch, hubId: string) => (body: Record<string, unknown>) => post("/internal/agent/notes", { hubId, dispatchId: d.id, ...body });
+const run = async (label: string, call: () => Promise<Reply>): Promise<Reply | null> => {
+  try {
+    const r = await call();
+    if (!r.ok && r.status !== 429) console.log(`   ⚠️  ${label}: máy chủ trả ${r.status} ${r.message ?? ""}`);
+    return r;
+  } catch (err) {
+    console.log(`   ⚠️  ${label}: không gọi được tracking-service (${(err as Error).message})`);
+    return null;
+  }
+};
+
+/** Bước cuối cùng: agent hết cách, nhờ kho quyết định. Trả về false nếu chưa nhắn được. */
+export async function tellHub(d: Dispatch, plan: Plan, advice: string): Promise<boolean> {
+  const hubId = hubs.find((h) => h.code === d.hubCode)?.id;
+  if (!canAct() || !hubId) return false;
+  const note = noteTo(d, hubId);
+  if (plan.needsMore) {
+    const r = await run("Báo kho cần thêm người", () => note({ kind: "needs_more", data: { ...plan.needsMore, count: d.size } }));
+    if (r && saved(r)) console.log("   📣 Hết cách tự làm: đã báo kho cần thêm người chở.");
+  }
+  const r = await run("Gửi đề xuất cho kho", () => note({ kind: "advice", detail: withNames(advice).slice(0, 2000) }));
+  if (r && saved(r)) console.log("   📣 Hết cách tự làm: đã gửi đề xuất lên trang /hub của kho.");
+  return r?.ok === true;
+}
+
+/** Làm theo kế hoạch. Không nhắn kho phải làm gì: việc đó ở tellHub. `advice` = lời giải thích của AI (hoặc theo luật). */
+export async function carryOut(d: Dispatch, plan: Plan, advice: string, chosen?: StuckOption): Promise<CarryOutResult> {
+  const result: CarryOutResult = { retryLater: false, acted: false };
   if (!canAct()) {
     console.log("   (Chưa có TRACKING_AGENT_URL + AGENT_SECRET trong .env: agent chỉ đề xuất, không tự làm.)");
     return result;
@@ -104,23 +131,26 @@ export async function carryOut(d: Dispatch, plan: Plan, advice: string): Promise
     console.log(`   ⚠️  Không biết mã kho ${d.hubCode}, bỏ qua.`);
     return result;
   }
-  const note = (body: Record<string, unknown>) => post("/internal/agent/notes", { hubId, dispatchId: d.id, ...body });
-  const run = async (label: string, call: () => Promise<Reply>): Promise<Reply | null> => {
-    try {
-      const r = await call();
-      if (!r.ok && r.status !== 429) console.log(`   ⚠️  ${label}: máy chủ trả ${r.status} ${r.message ?? ""}`);
-      return r;
-    } catch (err) {
-      console.log(`   ⚠️  ${label}: không gọi được tracking-service (${(err as Error).message})`);
-      return null;
+  const note = noteTo(d, hubId);
+
+  if (chosen?.split) {
+    const loads = chosen.split.loads.map((l) => ({ orderIds: l.orderIds, preferredDriverId: l.driverId }));
+    const r = await run("Chia nhỏ", () => post(`/internal/agent/dispatches/${d.id}/split`, { loads, detail: withNames(advice).slice(0, 500) }));
+    if (r?.ok) {
+      console.log(`   ✅ Đã chia thành ${loads.length} chuyến nhỏ và mời từng người.`);
+      result.acted = true;
+      return result; // lượt cũ đã đóng: không nhắn ai, không báo thiếu người nữa
     }
-  };
+    result.retryLater = true;
+  }
+  if (chosen && chosen.action !== "retry") plan = { ...plan, retry: null };
 
   if (plan.retry) {
     const r = await run("Gửi lại từ đầu", () =>
       post(`/internal/agent/dispatches/${d.id}/retry`, { detail: withNames(advice).slice(0, 2000) }),
     );
     if (r?.ok) {
+      result.acted = true;
       const offeredTo = (r.data as { offeredTo?: string | null }).offeredTo;
       const who = drivers.find((x) => x.userId === offeredTo)?.code;
       console.log(`   ✅ Đã gửi lại từ đầu.${who ? ` Hệ thống đang mời ${who} (họ nhận được thông báo + chuông).` : ""}`);
@@ -138,21 +168,11 @@ export async function carryOut(d: Dispatch, plan: Plan, advice: string): Promise
   for (const x of plan.ask) {
     const r = await run(`Nhắn ${x.code}`, () => note({ driverId: x.userId, kind: "asked_on_duty", data: { count: d.size } }));
     if (r && saved(r)) {
+      result.acted = true;
       console.log(`   ✅ Đã nhắn ${x.code}: trên trang /shipper họ thấy "Kho đang cần bạn" + nút Bật nhận việc.`);
       await run("Báo kho", () => note({ kind: "asked_driver", data: { driverCode: x.code } }));
     } else if (r?.ok) console.log(`   ⏸  ${x.code}: đã nhắn gần đây (hoặc đã bật), không nhắn lại.`);
   }
 
-  if (plan.needsMore) {
-    const r = await run("Báo kho cần thêm người", () => note({ kind: "needs_more", data: { ...plan.needsMore, count: d.size } }));
-    if (r && saved(r)) console.log("   ✅ Đã báo kho cần thêm người chở.");
-  }
-
-  // Lời giải thích luôn gửi kèm (trừ khi vừa gửi cùng lần "gửi lại" ở trên).
-  if (!plan.retry) {
-    const r = await run("Gửi đề xuất cho kho", () => note({ kind: "advice", detail: withNames(advice).slice(0, 2000) }));
-    if (r && saved(r)) console.log("   ✅ Đã gửi đề xuất lên trang /hub của kho.");
-    else if (r?.ok) console.log("   ⏸  Kho vừa nhận đề xuất cho lượt này, không gửi trùng.");
-  }
   return result;
 }

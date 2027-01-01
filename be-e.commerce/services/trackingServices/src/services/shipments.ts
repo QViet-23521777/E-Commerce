@@ -25,6 +25,7 @@ import { Edge } from "../routing/dijkstra";
 import { HubRef, matchHub } from "../routing/match";
 import { userProfile } from "../lookup/users";
 import { daysLate, promiseDays, promisedBy } from "../routing/promise";
+import { MAX_FAILS, openSlots, slotPending, slotView } from "../routing/slots";
 import { PlannedLeg, computeEta, planRoute } from "../routing/plan";
 import { sellerAddress } from "../lookup/seller";
 import { getGpsStore } from "../gps/store";
@@ -72,6 +73,16 @@ export type TrackingView = {
   lastLocation: { lat: number; lng: number; at: string } | null;
   /** The shipper is on the way to this very order; told to the buyer and sellers only. */
   heading: boolean;
+  /** What happens after a failed delivery; null when there was none, or it is out again. */
+  redelivery: {
+    /** choose with a time: that one is over. searching: over, and still looking for someone. contact: the hub decides with the buyer. */
+    state: "choose" | "booked" | "searching" | "accepted" | "contact";
+    from: string | null;
+    to: string | null;
+    by: "buyer" | "system" | null;
+    /** Times the buyer may choose now; empty for anyone else. */
+    slots: { from: string; to: string }[];
+  } | null;
   legs: {
     seq: number;
     from: string;
@@ -398,6 +409,9 @@ export const applyScan = async (input: {
         .where(and(eq(dispatchItems.shipmentId, s.id), eq(dispatchItems.active, true)));
     }
 
+    // Whatever the hub later does with that load is no longer about this parcel.
+    if (input.type === "failed_attempt") await tx.delete(dispatchItems).where(eq(dispatchItems.shipmentId, s.id));
+
     const hubMap = new Map((await loadHubs(tx)).map((h) => [h.ref.id, h]));
     const refs = new Map([...hubMap].map(([id, h]) => [id, h.ref]));
     const at = now();
@@ -459,7 +473,17 @@ export const applyScan = async (input: {
 
     await tx
       .update(shipments)
-      .set({ status, currentLegSeq: newSeq, attempts, eta, shipperId })
+      .set({
+        status,
+        currentLegSeq: newSeq,
+        attempts,
+        eta,
+        shipperId,
+        // An appointment ends with the visit it was made for.
+        ...(input.type === "failed_attempt" || input.type === "delivered"
+          ? { redeliverFrom: null, redeliverTo: null, redeliverBy: null }
+          : {}),
+      })
       .where(eq(shipments.id, s.id));
 
     const eventId = randomUUID();
@@ -549,7 +573,47 @@ const lastLocationOf = async (s: ShipmentRow): Promise<TrackingView["lastLocatio
 };
 
 // A staff viewer is hub staff who are neither buyer nor seller; they never see lastLocation.
-const buildView = async (orderId: string, viewer: Viewer): Promise<TrackingView | null> => {
+/** The last leg of a parcel that came back from the buyer and rests at the hub; undefined otherwise. */
+export const legAfterFail = <L extends { seq: number; mode: string }>(
+  s: Pick<ShipmentRow, "status" | "attempts" | "currentLegSeq" | "simSpeed">,
+  legs: L[],
+): L | undefined =>
+  s.status === "at_hub" && s.attempts > 0 && s.simSpeed === null
+    ? legs.find((l) => l.seq === s.currentLegSeq + 1 && l.mode === "last_mile")
+    : undefined;
+
+const redeliveryOf = async (s: ShipmentRow, legs: LegRow[], isBuyer: boolean): Promise<TrackingView["redelivery"]> => {
+  const leg = legAfterFail(s, legs);
+  if (!leg) return null;
+  const slot = slotView(s);
+  const [search] = await getDb()
+    .select({ id: dispatchItems.id })
+    .from(dispatchItems)
+    .where(and(eq(dispatchItems.shipmentId, s.id), eq(dispatchItems.active, true)));
+  const state = leg.carrierId
+    ? "accepted"
+    : s.attempts >= MAX_FAILS
+      ? "contact"
+      : !slot
+        ? "choose"
+        : slotPending(s, now())
+          ? "booked"
+          : search
+            ? "searching"
+            : "choose";
+  return {
+    state,
+    from: slot?.from ?? null,
+    to: slot?.to ?? null,
+    by: s.redeliverBy as "buyer" | "system" | null,
+    slots:
+      isBuyer && state !== "accepted" && state !== "contact"
+        ? openSlots(now()).map((o) => ({ from: o.from.toISOString(), to: o.to.toISOString() }))
+        : [],
+  };
+};
+
+const buildView = async (orderId: string, viewer: Viewer, isBuyer = false): Promise<TrackingView | null> => {
   const db = getDb();
   const [s] = await db.select().from(shipments).where(eq(shipments.orderId, orderId));
   if (!s) return null;
@@ -598,6 +662,7 @@ const buildView = async (orderId: string, viewer: Viewer): Promise<TrackingView 
     speed: s.simSpeed ?? 1,
     lastLocation,
     heading: current || lastLocation !== null,
+    redelivery: await redeliveryOf(s, legs, isBuyer),
     legs: legs.map((l) => {
       // The last-mile polyline ends at the exact pin, so coarse viewers get none (toHubId is null: no link fallback).
       const polyline =
@@ -638,12 +703,12 @@ export const getTrackingForUser = async (orderId: string, userId: string): Promi
     if (!staff) return null;
     viewer = { staffHubId: staff.hubId };
   }
-  return buildView(orderId, viewer);
+  return buildView(orderId, viewer, s.buyerId === userId);
 };
 
-/** How many days an order that is still under way is past its promised day. */
-export const lateBy = (s: Pick<ShipmentRow, "status" | "promisedAt">): number =>
-  s.status === "delivered" || s.status === "cancelled" ? 0 : daysLate(s.promisedAt, now());
+/** How many days an order that is still under way is past its promised day; none while a new time agreed on is ahead. */
+export const lateBy = (s: Pick<ShipmentRow, "status" | "promisedAt" | "redeliverTo">): number =>
+  s.status === "delivered" || s.status === "cancelled" || slotPending(s, now()) ? 0 : daysLate(s.promisedAt, now());
 
 /** One parcel on a hub's list: enough for staff to recognise it and act on it. */
 export type HubShipmentItem = {
@@ -657,6 +722,8 @@ export type HubShipmentItem = {
   daysLate: number;
   /** Times it went out to the buyer and came back. */
   attempts: number;
+  /** When it goes out again after a failed delivery. */
+  redeliver: { from: string; to: string } | null;
   /** The leg under way, or the one it waits for at the hub. */
   nextLeg: { from: string; to: string; mode: string } | null;
   carrier: { userId: string; code: string | null; plate: string | null } | null;
@@ -736,6 +803,7 @@ export const listHubShipments = async (
         createdAt: s.createdAt.toISOString(),
         daysLate: lateBy(s),
         attempts: s.attempts,
+        redeliver: slotView(s),
         nextLeg: leg
           ? {
               from: leg.fromHubId ? (hubNames.get(leg.fromHubId) ?? "") : SELLER,

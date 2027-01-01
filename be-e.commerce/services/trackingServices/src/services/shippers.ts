@@ -5,8 +5,10 @@ import { DEFAULT_CAPACITY } from "../dispatch/config";
 import { releaseDriver } from "../dispatch/custody";
 import { checkDriverChange, heldLegs, lockDriver, nextCode } from "../dispatch/drivers";
 import { addLog, type Db, type Tx } from "../dispatch/log";
+import { workHubOf } from "../dispatch/recall";
 import type { DriverKind } from "../dispatch/rules";
 import { drivingRoute, type DrivingRoute, type LatLng } from "../geo/osrm";
+import { slotView } from "../routing/slots";
 import { ScanError, TrackingView, applyScan } from "./shipments";
 import { afterStop, currentOrder, tellParties } from "./trip";
 
@@ -18,6 +20,8 @@ export type ShipperJob = {
   /** Null when the buyer pinned no place. */
   dest: { lat: number; lng: number } | null;
   eta: string | null;
+  /** The time agreed on with the buyer after a failed delivery. */
+  redeliver: { from: string; to: string } | null;
 };
 
 /**
@@ -135,10 +139,12 @@ export const pinFinder = async (db: Db | Tx = getDb()): Promise<(s: { destLat: n
     lat === null || lng === null || at.some((h) => h.lat === lat && h.lng === lng) ? null : { lat, lng };
 };
 
-/** The shipper's hub and the parcels they are delivering now, oldest first; null when not a shipper. */
+type Place = { code: string; name: string; lat: number; lng: number };
+
+/** The shipper's hub (and the one they help out, if any) and the parcels they are delivering now, oldest first; null when not a shipper. */
 export const listShipperJobs = async (
   userId: string,
-): Promise<{ hub: { code: string; name: string; lat: number; lng: number }; jobs: ShipperJob[]; currentOrderId: string | null } | null> => {
+): Promise<{ hub: Place; workHub: Place | null; jobs: ShipperJob[]; currentOrderId: string | null } | null> => {
   const db = getDb();
   const [row] = await db
     .select({ code: hubs.code, name: hubs.name, lat: hubs.lat, lng: hubs.lng })
@@ -147,6 +153,7 @@ export const listShipperJobs = async (
     .where(eq(shippers.userId, userId));
   if (!row) return null;
   const currentOrderId = await currentOrder(userId);
+  const away = await workHubOf(db, userId);
   const mine = await db
     .select()
     .from(shipments)
@@ -155,6 +162,7 @@ export const listShipperJobs = async (
   const pinOf = await pinFinder();
   return {
     hub: row,
+    workHub: away && { code: away.code, name: away.name, lat: away.lat, lng: away.lng },
     currentOrderId,
     jobs: mine.map((s) => ({
       orderId: s.orderId,
@@ -163,6 +171,7 @@ export const listShipperJobs = async (
       destAddress: s.destAddress,
       dest: pinOf(s),
       eta: s.eta ? s.eta.toISOString() : null,
+      redeliver: slotView(s),
     })),
   };
 };
@@ -179,7 +188,7 @@ export const routeForShipper = async (userId: string, from: LatLng, orderId?: st
     .innerJoin(hubs, eq(hubs.id, shippers.hubId))
     .where(eq(shippers.userId, userId));
   if (!hub) throw new ScanError(403, "Bạn không còn là shipper của kho");
-  if (orderId === undefined) return drivingRoute(from, hub);
+  if (orderId === undefined) return drivingRoute(from, (await workHubOf(db, userId)) ?? hub);
   const [s] = await db.select().from(shipments).where(eq(shipments.orderId, orderId));
   if (!s) throw new ScanError(404, "Không tìm thấy đơn hàng");
   if (s.shipperId !== userId) throw new ScanError(403, "Bạn không được giao đơn này");

@@ -1,7 +1,7 @@
 import { Context, Hono } from "hono";
 import { handOver, markArrived, markPickedUp, noteTransport, reportParcels, scanMany } from "../dispatch/custody";
 import { saveDriverLocation, setDuty, updateProfile } from "../dispatch/drivers";
-import { acceptOffer, cancelDispatch, createDispatch, declineOffer, retryDispatch } from "../dispatch/engine";
+import { acceptOffer, cancelDispatch, createDispatch, declineOffer, retryDispatch, whyOf } from "../dispatch/engine";
 import { adminDrivers, adminLegs, adminLog, currentOffer, driverCard, driverLog, hubDriverLog, hubDrivers } from "../dispatch/views";
 import { askDriver, driverAsks, hubNotes } from "../dispatch/agent";
 import { createRequest, decideRequest, isRequestStatus, listRequests, withdrawRequest } from "../dispatch/requests";
@@ -125,7 +125,9 @@ routes.post(
 routes.get("/shipper/agent-asks", answer((c) => driverAsks(userId(c))));
 routes.get("/shipper/offer", answer((c) => currentOffer(userId(c))));
 routes.post("/shipper/offers/:id/accept", answer((c) => acceptOffer(idOf(c, 409, GONE), userId(c))));
-routes.post("/shipper/offers/:id/decline", answer((c) => declineOffer(idOf(c, 409, GONE), userId(c))));
+/** Pages from before the reasons send no body. */
+const reasonBody = async (c: Context) => ((await c.req.text()) ? bodyOf(c) : {});
+routes.post("/shipper/offers/:id/decline", answer(async (c) => declineOffer(idOf(c, 409, GONE), userId(c), whyOf(await reasonBody(c)))));
 routes.post("/shipper/orders/:orderId/picked-up", answer((c) => markPickedUp(c.req.param("orderId")!, userId(c))));
 routes.post("/shipper/orders/:orderId/arrived", answer((c) => markArrived(c.req.param("orderId")!, userId(c))));
 routes.post(

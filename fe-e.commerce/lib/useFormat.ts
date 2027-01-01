@@ -3,6 +3,7 @@ import { intlLocale, type Lang } from "./lang";
 import {
   formatDate,
   formatDateTime,
+  formatDay,
   formatNumber,
   formatTime,
   formatVND,
@@ -17,6 +18,7 @@ export function useFormat() {
     price: (n: number) => formatVND(n, locale),
     number: (n: number, options?: NumberOptions) => formatNumber(n, locale, options),
     date: (v: DateInput, style?: "short" | "long") => formatDate(v, locale, style),
+    day: (v: DateInput) => formatDay(v, locale),
     dateTime: (v: DateInput) => formatDateTime(v, locale),
     time: (v: DateInput) => formatTime(v, locale),
   };

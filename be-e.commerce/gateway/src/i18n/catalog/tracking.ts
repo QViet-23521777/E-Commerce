@@ -104,6 +104,11 @@ export const TRACKING_CATALOG: readonly CatalogEntry[] = [
   { key: "tracking.chatOrderOver", vi: "Bạn không còn giao đơn này nên không nhắn thêm được", en: "You're no longer delivering this order, so you can't write more" },
   { key: "tracking.chatNoCarrier", vi: "Đơn này hiện chưa có người giao để nhắn", en: "Nobody is delivering this order right now" },
 
+  // A new time after a failed delivery
+  { key: "tracking.redeliverTaken", vi: "Shipper đã nhận đơn nên không đổi giờ được nữa", en: "A shipper already has this order, so the time can't be changed" },
+  { key: "tracking.redeliverNotNow", vi: "Đơn này hiện không hẹn giao lại được", en: "A new delivery time can't be set for this order right now" },
+  { key: "tracking.redeliverSlotGone", vi: "Buổi này không còn chọn được, hãy chọn buổi khác", en: "This time can no longer be chosen, please pick another" },
+
   // Location
   { key: "tracking.coordsInvalid", vi: "Toạ độ không hợp lệ", en: "The coordinates are invalid" },
   { key: "tracking.locationFailed", vi: "Không cập nhật được vị trí, thử lại sau", en: "Couldn't update the location, please try again later" },
@@ -112,6 +117,8 @@ export const TRACKING_CATALOG: readonly CatalogEntry[] = [
   { key: "tracking.positionInvalid", vi: "Vị trí không hợp lệ", en: "The location is invalid" },
 
   // Request bodies
+  { key: "tracking.refusalInvalid", vi: "Lý do từ chối không hợp lệ", en: "That reason for declining is not valid" },
+  { key: "tracking.lentBusy", vi: "Bạn vừa nhận việc khác nên không giúp được kho này", en: "You took other work meanwhile, so you cannot help this hub" },
   { key: "tracking.bodyInvalid", vi: "Dữ liệu gửi lên không hợp lệ", en: "The submitted data is invalid" },
 
   // Simulation

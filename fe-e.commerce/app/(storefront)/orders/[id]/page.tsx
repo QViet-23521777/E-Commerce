@@ -39,6 +39,7 @@ import { useSocketEvent, useSocketConnected } from "@/lib/socket";
 import OrderChat from "@/components/OrderChat";
 import OrderTimeline from "@/components/OrderTimeline";
 import DeliveryNow from "@/components/DeliveryNow";
+import Redelivery from "@/components/Redelivery";
 import { useDispatchRefresh } from "@/components/dispatch/useDispatchRefresh";
 import { shortOrderId } from "@/lib/orderCode";
 
@@ -512,6 +513,17 @@ export default function OrderDetailPage() {
                 </>
               )}
             </motion.div>
+
+            {tracking && (
+              <Redelivery
+                view={tracking}
+                onChosen={(v) => {
+                  trackingReq.current++; // an older answer still on its way must not undo this
+                  setTracking(v);
+                }}
+                onStale={refetchTracking}
+              />
+            )}
 
             <OrderTimeline
               tracking={tracking}

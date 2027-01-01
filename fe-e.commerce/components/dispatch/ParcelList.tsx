@@ -6,6 +6,7 @@ import { inParts, reportParcels, type DriverParcel } from "@/lib/dispatch";
 import { groupParcels } from "@/lib/dispatchView";
 import { shortOrderId } from "@/lib/orderCode";
 import { placeText } from "@/lib/i18nKeys";
+import { useSlotText } from "@/lib/useSlotText";
 import { problemText, type Problem } from "./DriverBits";
 import { CARD, PRIMARY, SECONDARY } from "./styles";
 
@@ -23,6 +24,7 @@ export default function ParcelList({
   onMessage: (orderId: string) => void;
 }) {
   const t = useTranslations();
+  const slotText = useSlotText();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Problem | null>(null);
   const waiting = parcels.filter((p) => !p.handedOver);
@@ -57,7 +59,14 @@ export default function ParcelList({
                 <ul className="mt-1 max-h-40 overflow-y-auto text-xs text-on-surface-variant space-y-0.5">
                   {r.parcels.map((p) => (
                     <li key={p.orderId} className="flex items-center justify-between gap-2">
-                      <span className="font-mono">{shortOrderId(p.orderId)}</span>
+                      <span>
+                        <span className="font-mono">{shortOrderId(p.orderId)}</span>
+                        {p.redeliver && (
+                          <span className="block font-semibold text-on-surface">
+                            {t("redelivery.appointment", { slot: slotText(p.redeliver.from) })}
+                          </span>
+                        )}
+                      </span>
                       {p.legKind === "last_mile" && (
                         <button onClick={() => onMessage(p.orderId)} className={SECONDARY}>
                           {t("dispatch.chat.messageBuyer")}

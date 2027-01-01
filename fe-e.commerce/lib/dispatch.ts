@@ -45,6 +45,14 @@ export interface DispatchView {
   expiresAt: string | null;
 }
 
+export type Area = "N" | "E" | "S" | "W" | "near";
+/** Why a driver says no. */
+export type Refusal =
+  | { reason: "many" | "later"; value: number }
+  | { reason: "far" | "off" }
+  | { reason: "direction"; area: Area }
+  | { reason: "other"; text: string };
+
 export interface OfferView {
   id: string;
   from: string;
@@ -53,6 +61,12 @@ export interface OfferView {
   count: number;
   distanceKm: number | null;
   addresses: string[];
+  /** Parcels in each direction from the hub; absent from an older backend, which takes no reasons either. */
+  areas?: Partial<Record<Area, number>>;
+  /** The nearby hub that asks for help, when it is not the driver's own. */
+  helps?: string | null;
+  /** Times agreed on with buyers after a failed delivery; absent from an older backend. */
+  appointments?: { from: string; to: string; count: number }[];
   expiresAt: string;
   serverNow: string;
 }
@@ -74,6 +88,8 @@ export interface DriverParcel {
   legKind: DispatchView["legKind"];
   handedOver: boolean;
   address: string | null;
+  /** The time agreed on with the buyer after a failed delivery. */
+  redeliver?: { from: string; to: string } | null;
   actions: ("picked_up" | "arrived")[];
 }
 
@@ -175,7 +191,7 @@ export async function inParts(orderIds: string[], send: (part: string[]) => Prom
 }
 
 // Hub staff
-export type AgentNoteKind = "retried" | "asked_driver" | "needs_more" | "advice" | "auto_sent" | "grouped" | "late" | "forecast";
+export type AgentNoteKind = "retried" | "asked_driver" | "needs_more" | "advice" | "auto_sent" | "grouped" | "late" | "forecast" | "borrowing" | "lent";
 /** What the hub has to move in the next day; `expected` is a guess for the busy hours. */
 export type Forecast = { toBuyer: number; onward: number; pickup: number; expected: number; shippersOn: number; lacks: Lack };
 /** What the dispatch assistant did or found for this hub; `detail` is its own words, Vietnamese only. */
@@ -183,14 +199,14 @@ export type AgentNote = {
   id: string;
   kind: AgentNoteKind;
   dispatchId: string | null;
-  data: { driverCode?: string; count?: number; needKind?: "shipper" | "truck"; minFree?: number; orderIds?: string[] } & Partial<Forecast>;
+  data: { driverCode?: string; /** "lent": the hub they help. */ hubCode?: string; count?: number; needKind?: "shipper" | "truck"; minFree?: number; orderIds?: string[] } & Partial<Forecast>;
   detail: string | null;
   createdAt: string;
   /** How a load the assistant sent out by itself stands now; absent on an older server. */
   outcome?: { status: "offering" | "waiting" | "accepted" | "cancelled"; driverCode: string | null } | null;
 };
 /** A hub asking this driver to start taking work. */
-export type AgentAsk = { id: string; hubCode: string; hubName: string; count: number | null; createdAt: string };
+export type AgentAsk = { id: string; hubCode: string; hubName: string; count: number | null; createdAt: string; /** Parcels they already have are late; not about taking work. */ late?: true };
 export const fetchAgentNotes = () => call<AgentNote[]>(METHOD.get, "/api/hub/agent-notes");
 export const fetchAgentAsks = () => call<AgentAsk[]>(METHOD.get, "/api/shipper/agent-asks");
 
@@ -217,8 +233,8 @@ export const updateProfile = (p: { code?: string; plate?: string; vehicleType?: 
 export const sendDriverLocation = (p: { lat: number; lng: number; accuracy?: number }) =>
   call<null>(METHOD.post, "/api/shipper/location", p);
 export const fetchOffer = () => call<OfferView | null>(METHOD.get, "/api/shipper/offer");
-export const answerOffer = (offerId: string, answer: "accept" | "decline") =>
-  call<DispatchView | null>(METHOD.post, `/api/shipper/offers/${id(offerId)}/${answer}`);
+export const answerOffer = (offerId: string, answer: "accept" | "decline", why?: Refusal) =>
+  call<DispatchView | null>(METHOD.post, `/api/shipper/offers/${id(offerId)}/${answer}`, why);
 export const reportParcels = (action: "picked_up" | "arrived", orderIds: string[]) =>
   call<BulkResult>(METHOD.post, "/api/shipper/parcels", { action, orderIds });
 export const fetchMyLog = () => call<LogEntry[]>(METHOD.get, "/api/shipper/log");

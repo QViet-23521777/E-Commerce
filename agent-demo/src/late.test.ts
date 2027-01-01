@@ -17,6 +17,7 @@ test("mỗi tình huống một lời khuyên khác nhau", () => {
   const all = [
     adviceFor(parcel()),
     adviceFor(parcel({ attempts: 2 })),
+    adviceFor(parcel({ attempts: 3 })),
     adviceFor(parcel({ dispatch: "waiting" })),
     adviceFor(parcel({ dispatch: "offering" })),
     adviceFor(parcel({ driverCode: "SP-1" })),

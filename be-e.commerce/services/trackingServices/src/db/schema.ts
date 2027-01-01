@@ -14,6 +14,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { Area, LoadFacts, Reason, Verdict } from "../dispatch/refusals";
 
 export const HUB_TYPES = ["pickup", "sorting", "delivery", "customs"] as const;
 export const REGIONS = ["north", "central", "south", "intl"] as const;
@@ -52,6 +53,8 @@ export type LegStatus = (typeof LEG_STATUSES)[number];
 export type ScanType = (typeof SCAN_TYPES)[number];
 
 const id = () => uuid("id").primaryKey().default(sql`uuidv7()`);
+const REFUSAL_REASONS: readonly Reason[] = ["many", "far", "later", "direction", "off", "other"];
+
 const inList = (col: string, values: readonly string[]) =>
   sql.raw(`${col} IN (${values.map((v) => `'${v}'`).join(", ")})`);
 
@@ -120,13 +123,20 @@ export const shipments = pgTable(
     promisedAt: timestamp("promised_at", { withTimezone: true }),
     attempts: integer("attempts").notNull().default(0),
     simSpeed: integer("sim_speed"),
+    // When it goes out again after a failed delivery, and who chose that.
+    redeliverFrom: timestamp("redeliver_from", { withTimezone: true }),
+    redeliverTo: timestamp("redeliver_to", { withTimezone: true }),
+    redeliverBy: text("redeliver_by"),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
       .notNull()
       .$onUpdate(() => new Date()),
   },
-  (t) => [check("shipments_status_valid", inList("status", SHIPMENT_STATUSES))],
+  (t) => [
+    check("shipments_status_valid", inList("status", SHIPMENT_STATUSES)),
+    check("shipments_redeliver_by_valid", sql`${t.redeliverBy} IN ('buyer', 'system')`),
+  ],
 );
 
 export const shipmentLegs = pgTable(
@@ -245,6 +255,12 @@ export const dispatches = pgTable(
     firstDriverId: text("first_driver_id"),
     driverId: text("driver_id"),
     createdBy: text("created_by").notNull(),
+    // Free shippers of nearby hubs may be asked too; only they have to agree.
+    borrow: boolean("borrow").notNull().default(false),
+    // How often these parcels were already divided or offered again by the assistant.
+    tries: integer("tries").notNull().default(0),
+    // The assistant leaves the load alone until then: someone said they come later.
+    nextAt: timestamp("next_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     closedAt: timestamp("closed_at", { withTimezone: true }),
   },
@@ -290,12 +306,21 @@ export const dispatchOffers = pgTable(
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     answeredAt: timestamp("answered_at", { withTimezone: true }),
+    // Why they said no, when they told. `reasonText` is the driver's own words: never logged, never shown to a hub.
+    reason: text("reason").$type<Reason>(),
+    reasonValue: integer("reason_value"),
+    reasonArea: text("reason_area").$type<Area>(),
+    reasonText: text("reason_text"),
+    reasonRead: boolean("reason_read").notNull().default(false),
+    /** The load as it was then, in numbers, and whether they bear the reason out. */
+    reasonFacts: jsonb("reason_facts").$type<LoadFacts & { verdict: Verdict; usual: number | null }>(),
   },
   (t) => [
     index("dispatch_offers_dispatch_idx").on(t.dispatchId),
     uniqueIndex("dispatch_offers_open_dispatch").on(t.dispatchId).where(sql`status = 'open'`),
     uniqueIndex("dispatch_offers_open_driver").on(t.driverId).where(sql`status = 'open'`),
     check("dispatch_offers_status_valid", inList("status", OFFER_STATUSES)),
+    check("dispatch_offers_reason_valid", inList("reason", REFUSAL_REASONS)),
   ],
 );
 
@@ -320,10 +345,10 @@ export const dispatchLog = pgTable(
   ],
 );
 
-export const AGENT_NOTE_KINDS = ["retried", "asked_driver", "asked_on_duty", "needs_more", "advice", "auto_sent", "grouped", "late", "forecast"] as const;
+export const AGENT_NOTE_KINDS = ["retried", "asked_driver", "asked_on_duty", "needs_more", "advice", "auto_sent", "grouped", "late", "forecast", "borrowing", "lent", "hurry"] as const;
 
 // What the dispatch assistant did or found. No driver_id: for the hub's staff;
-// with one: for that driver alone (only "asked_on_duty" is ever sent to one).
+// with one: for that driver alone ("asked_on_duty" and "hurry").
 export const agentNotes = pgTable(
   "agent_notes",
   {

@@ -41,6 +41,11 @@ router.get("/orders/:orderId/way", authenticate, validId("orderId"), (c) =>
   Request(c, `${base()}/orders/${param(c, "orderId")}/way`, "GET"),
 );
 
+// The buyer choosing when to receive a parcel that could not be handed over.
+router.put("/orders/:orderId/redelivery", authenticate, validId("orderId"), (c) =>
+  Request(c, `${base()}/orders/${param(c, "orderId")}/redelivery`, "PUT"),
+);
+
 // The buyer writing to whoever is bringing their order.
 router.get("/orders/:orderId/chat", authenticate, validId("orderId"), (c) =>
   Request(c, `${base()}/orders/${param(c, "orderId")}/chat`, "GET"),

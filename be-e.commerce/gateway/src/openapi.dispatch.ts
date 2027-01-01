@@ -109,7 +109,16 @@ export const dispatchPaths = {
   },
   "/api/shipper/offer": { get: op("Shipper", "The offer waiting for my answer, or null") },
   "/api/shipper/offers/{id}/accept": { post: op("Shipper", "Accept an offer", id) },
-  "/api/shipper/offers/{id}/decline": { post: op("Shipper", "Decline an offer", id) },
+  "/api/shipper/offers/{id}/decline": { post: op("Shipper", "Decline an offer, with the reason if they tell", {
+      ...id,
+      body: {
+        reason: { type: "string", enum: ["many", "far", "later", "direction", "off", "other"] },
+        value: { type: "integer", description: "many: how many parcels they would take; later: 15, 30 or 60 minutes" },
+        area: { type: "string", enum: ["N", "E", "S", "W"], description: "direction: where they would go" },
+        text: text("other: their own words, at most 200 characters"),
+      },
+    }),
+  },
   "/api/shipper/orders/{orderId}/picked-up": { post: op("Shipper", "I have the parcel from the shop", { ids: ["orderId"] }) },
   "/api/shipper/orders/{orderId}/arrived": { post: op("Shipper", "I brought the parcel to its next hub", { ids: ["orderId"] }) },
   "/api/shipper/parcels": {
@@ -123,6 +132,13 @@ export const dispatchPaths = {
   ...chatPaths("shipper", "Shipper"),
   "/api/tracking/orders/{orderId}/way": {
     get: op("Tracking", "Road from the shipper to me while they are on the way to this order; null otherwise", { ids: ["orderId"] }),
+  },
+  "/api/tracking/orders/{orderId}/redelivery": {
+    put: op("Tracking", "Choose when to receive my order after a failed delivery", {
+      ids: ["orderId"],
+      body: { from: text("Start of one of the times listed in redelivery.slots of the order") },
+      required: ["from"],
+    }),
   },
   "/api/tracking/orders/{orderId}/chat": {
     get: op("Tracking", "Messages with whoever is bringing my order", { ids: ["orderId"] }),

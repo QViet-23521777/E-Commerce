@@ -32,7 +32,7 @@ export type LogType =
 export type DispatchEventMessage = {
   eventId: string;
   type: "dispatch.event";
-  kind: LogType | "agent_note" | "chat" | "trip";
+  kind: LogType | "agent_note" | "chat" | "trip" | "redelivery";
   dispatchId: string | null;
   recipients: string[];
   occurredAt: string;
@@ -53,6 +53,8 @@ export const addLog = async (
     data?: Record<string, unknown>;
     notifyHubIds?: (string | null)[];
     notifyUserIds?: string[];
+    /** By our own clock, where it is compared with other times of ours; the database's may differ. */
+    at?: Date;
   },
 ): Promise<void> => {
   changedAt = Date.now();
@@ -65,6 +67,7 @@ export const addLog = async (
     dispatchId: e.dispatchId ?? null,
     type: e.type,
     data: e.data ?? {},
+    ...(e.at ? { createdAt: e.at } : {}),
   });
   await pushChange(tx, e.type, e.dispatchId ?? null, people, e.dispatchId ?? e.driverId ?? e.hubId);
 };

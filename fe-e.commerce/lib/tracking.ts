@@ -1,5 +1,6 @@
 import { apiRequest } from "./api";
 import type { DispatchView, DriverCard, DriverKind, DriverParcel } from "./dispatch";
+import type { Slot } from "./redelivery";
 import type { ShipperProfile, StaffAssignment } from "./staff";
 
 export { labelKey } from "./trackingLabels";
@@ -64,6 +65,16 @@ export interface TrackingView {
   lastLocation: { lat: number; lng: number; at: string } | null;
   /** The shipper is on the way to this very order; absent from an older backend. */
   heading?: boolean;
+  /** What happens after a failed delivery; absent from an older backend. */
+  redelivery?: {
+    /** choose with a time: that one is over. searching: over, and still looking for someone. contact: the hub decides with the buyer. */
+    state: "choose" | "booked" | "searching" | "accepted" | "contact";
+    from: string | null;
+    to: string | null;
+    by: "buyer" | "system" | null;
+    /** Times the buyer may choose now; empty for anyone else. */
+    slots: Slot[];
+  } | null;
   legs: TrackingLeg[];
   events: TrackingEvent[];
 }
@@ -92,6 +103,8 @@ export interface HubShipment {
   daysLate?: number;
   /** Times it came back from the buyer; absent from an older backend. */
   attempts?: number;
+  /** When it goes out again after a failed delivery; absent from an older backend. */
+  redeliver?: Slot | null;
   /** The leg under way, or the one it waits for at the hub. */
   nextLeg: { from: string; to: string; mode: TrackingLeg["mode"] } | null;
   carrier: { userId: string; code: string | null; plate: string | null } | null;
@@ -120,6 +133,8 @@ export interface ShipperJob {
   destAddress: string | null;
   dest: TrackingPoint | null;
   eta: string | null;
+  /** The time agreed on with the buyer after a failed delivery. */
+  redeliver?: Slot | null;
 }
 
 /** The road from the shipper to a stop or their hub. */
@@ -132,6 +147,8 @@ export interface ShipperRoute {
 export interface ShipperMe {
   /** The position is absent from an older backend. */
   hub: { code: string; name: string; lat?: number; lng?: number };
+  /** The hub they help out right now; absent from an older backend. */
+  workHub?: { code: string; name: string; lat?: number; lng?: number } | null;
   /** Parcels out for delivery to buyers, for the map and GPS. */
   jobs: ShipperJob[];
   /** The order being brought now; null when no trip runs. */
@@ -235,6 +252,15 @@ export async function fetchWay(orderId: string): Promise<ShipperRoute | null> {
     { method: "GET" }, // i18n-ignore HTTP method
   );
   return res.data ?? null;
+}
+
+/** The buyer's choice of a new delivery time; answers with the order as it is now. */
+export async function chooseRedelivery(orderId: string, from: string): Promise<TrackingView> {
+  const res = await apiRequest<DataResponse<TrackingView>>(
+    `/api/tracking/orders/${encodeURIComponent(orderId)}/redelivery`,
+    { method: "PUT", body: { from } }, // i18n-ignore HTTP method
+  );
+  return res.data;
 }
 
 /** Throws `{ status }` on refusal; 422 means the point was out of range or too fast. */

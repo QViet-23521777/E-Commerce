@@ -40,6 +40,11 @@ export function formatDate(value: DateInput, locale: Locale, style: "short" | "l
   return new Intl.DateTimeFormat(locale, { ...options, timeZone: TIME_ZONE }).format(toDate(value));
 }
 
+/** Day and month, for dates close to today. */
+export function formatDay(value: DateInput, locale: Locale): string {
+  return new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: TIME_ZONE }).format(toDate(value));
+}
+
 export function formatDateTime(value: DateInput, locale: Locale): string {
   return new Intl.DateTimeFormat(locale, {
     day: "numeric",

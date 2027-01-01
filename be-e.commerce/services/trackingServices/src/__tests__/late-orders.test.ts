@@ -4,12 +4,13 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { Hono } from "hono";
 import { resetTables, setupTestDb, teardownTestDb } from "./helpers/db";
-import { giveTo, makeDriver, makeParcel, moveTo, rows } from "./helpers/dispatch";
+import { giveTo, makeDriver, makeParcel, moveTo, place, rows } from "./helpers/dispatch";
 import { getDb } from "../db/client";
 import { seedHubs } from "../db/seed";
 import { sql } from "drizzle-orm";
 import { MemoryGpsStore, setGpsStore } from "../gps/store";
 import { setUserProfileLookup } from "../lookup/users";
+import { driverAsks } from "../dispatch/agent";
 import { daysLate, promiseDays, promisedBy } from "../routing/promise";
 import { applyScan, assignHubStaff, setNow } from "../services/shipments";
 import trackingRoutes, { internalRoutes } from "../routes/tracking.routes";
@@ -182,4 +183,46 @@ test("the routes need the secret and refuse bad input; the general note route ca
     assert.equal((await agent("POST", "/late", bad)).status, 400);
   }
   assert.equal((await agent("POST", "/notes", { hubId: hub["HCM-Q7"], kind: "late" })).status, 400);
+});
+
+test("the driver who has a late parcel is reminded once a day, on duty or not, until it is done", async () => {
+  const remind = (orderIds: string[], h = hub["HCM-Q7"]) => agent("POST", "/late/drivers", { hubId: h, orderIds });
+  await makeParcel("o1", { city: Q7, atHub: "HCM-Q7" });
+  await makeParcel("o2", { city: Q7, atHub: "HCM-Q7" });
+  await makeParcel("free", { city: Q7, atHub: "HCM-Q7" });
+  await giveTo("a", ["o1", "o2"], "staff", "HCM-Q7");
+  assert.deepEqual((await remind(["o1"])).data.reminded, [], "not late yet");
+  daysAhead(2);
+  assert.deepEqual((await remind(["o1"], hub.DNAI)).data.reminded, []);
+  assert.deepEqual((await remind(["o1", "o2", "free"])).data.reminded.sort(), ["o1", "o2"]);
+  assert.deepEqual((await remind(["o1", "o2"])).data.reminded, []);
+  const by = Object.fromEntries((await late()).map((p) => [p.orderId, p.driverToldAt !== null]));
+  assert.deepEqual(by, { o1: true, o2: true, free: false });
+  assert.deepEqual((await driverAsks("a")).map((x) => [x.late, x.count]), [[true, 2]]);
+  await rows("UPDATE shippers SET on_duty = false WHERE user_id = 'a'");
+  assert.equal((await driverAsks("a")).length, 1);
+  await applyScan({ orderId: "o1", type: "out_for_delivery", actor: { id: "s", role: "system", hubId: null } });
+  await applyScan({ orderId: "o1", type: "delivered", actor: { id: "s", role: "system", hubId: null } });
+  assert.equal((await driverAsks("a"))[0].count, 1);
+  assert.equal((await lateNotes()).length, 0, "the hub was not told");
+  assert.equal((await agent("POST", "/notes", { hubId: hub["HCM-Q7"], kind: "hurry", driverId: "a" })).status, 400);
+});
+
+test("how long the driver needs is kept with the reminder and worked out again as they move", async () => {
+  await makeParcel("o1", { city: Q7, atHub: "HCM-Q7" });
+  const [h] = await rows("SELECT lat, lng FROM hubs WHERE code = 'HCM-Q7'");
+  await rows(`UPDATE shipments SET dest_lat = ${h.lat + 20 / 111}, dest_lng = ${h.lng} WHERE order_id = 'o1'`);
+  await giveTo("a", ["o1"], "staff", "HCM-Q7");
+  daysAhead(2);
+  await applyScan({ orderId: "o1", type: "out_for_delivery", actor: { id: "s", role: "system", hubId: null } });
+  await place("a", "HCM-Q7", 0);
+  const [before] = await late();
+  assert.ok(before.driverMin > 55, String(before.driverMin));
+  assert.equal(before.driverToldMin, null);
+  await agent("POST", "/late/drivers", { hubId: hub["HCM-Q7"], orderIds: ["o1"] });
+  await place("a", "HCM-Q7", 17);
+  const [after] = await late();
+  assert.equal(after.driverToldMin, before.driverMin);
+  assert.ok(after.driverMin < 25, String(after.driverMin));
+  for (const k of ["lat", "lng", "carrierId"]) assert.ok(!(k in after), k);
 });

@@ -158,7 +158,7 @@ test("a refused load leaves nothing behind", async () => {
   assert.deepEqual(await rows(`SELECT id FROM dispatches`), []);
   assert.deepEqual(await rows(`SELECT id FROM agent_notes`), []);
   assert.deepEqual(await ready(), ["o1"]);
-  for (const body of [{ hubId: "x", orderIds: ["o1"] }, { hubId, orderIds: [] }, { hubId, orderIds: ["o1", "o1"] }, { hubId, orderIds: Array.from({ length: 31 }, (_, i) => `p${i}`) }]) {
+  for (const body of [{ hubId: "x", orderIds: ["o1"] }, { hubId, orderIds: [] }, { hubId, orderIds: ["o1", "o1"] }, { hubId, orderIds: Array.from({ length: 1001 }, (_, i) => `p${i}`) }]) {
     assert.equal((await agent("POST", "/dispatches", body)).status, 400);
   }
 });

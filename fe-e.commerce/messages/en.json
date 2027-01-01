@@ -639,6 +639,35 @@
       "since": "Updated {time}"
     }
   },
+  "redelivery": {
+    "slot": {
+      "morning": "{day} morning",
+      "afternoon": "{day} afternoon",
+      "evening": "{day} evening"
+    },
+    "part": {
+      "morning": "Morning",
+      "afternoon": "Afternoon",
+      "evening": "Evening"
+    },
+    "choose": "Choose when to receive your order",
+    "chooseHint": "The shipper could not deliver to you. If you do not choose within 12 hours, we will set the nearest morning.",
+    "missed": "Your order could not be delivered {slot}. Please choose another time.",
+    "waitingBuyer": "Waiting for the buyer to choose a new delivery time",
+    "booked": "Next delivery: {slot}",
+    "hours": "From {from} to {to}.",
+    "bySystem": "You had not chosen, so we set this time. You can still change it.",
+    "searching": "Looking for a shipper",
+    "searchingHint": "Your order could not be delivered {slot}. Wait a little longer or choose another time.",
+    "accepted": "A shipper has your order",
+    "contact": "The hub will contact you",
+    "contactHint": "Several deliveries were tried without success.",
+    "change": "Change time",
+    "saving": "Saving",
+    "failed": "Could not save the time. Please try again.",
+    "appointment": "Delivery set for {slot}",
+    "offer": "{count, plural, one {# parcel} other {# parcels}} set for {slot}"
+  },
   "profile": {
     "account": "Account",
     "personalTitle": "Personal information",
@@ -1751,6 +1780,17 @@
       "offerAccepted": "{who} accepted an order of {count, plural, one {# parcel} other {# parcels}}",
       "offerAcceptedNoCount": "{who} accepted the order",
       "offerDeclined": "{who} declined the order",
+      "offerDeclinedWhy": {
+        "many": "{who} declined: too many, can take {count, plural, one {# parcel} other {# parcels}}",
+        "far": "{who} declined: too far",
+        "later": "{who} declined: can go in {count, plural, one {# minute} other {# minutes}}",
+        "off": "{who} declined: done for today",
+        "other": "{who} declined: another reason",
+        "N": "{who} declined: only goes north",
+        "E": "{who} declined: only goes east",
+        "S": "{who} declined: only goes south",
+        "W": "{who} declined: only goes west"
+      },
       "offerExpired": "{who} did not answer, the order goes to someone else",
       "waiting": "No one has taken the order of {count, plural, one {# parcel} other {# parcels}} yet, waiting for a free driver",
       "waitingNoCount": "No one has taken the order yet, waiting for a free driver",
@@ -1889,7 +1929,35 @@
       "decline": "Decline",
       "accept": "Accept",
       "sending": "Sending…",
-      "sendFailed": "Could not send your answer, please try again."
+      "sendFailed": "Could not send your answer, please try again.",
+      "helps": "Helping {hub}. Collect the parcels at that hub.",
+      "why": {
+        "title": "Why are you declining?",
+        "many": "How many can you take?",
+        "later": "When can you go?",
+        "direction": "Which direction suits you?",
+        "other": "Another reason",
+        "reason": {
+          "many": "Too many",
+          "far": "Too far",
+          "later": "Later",
+          "direction": "One direction only",
+          "off": "Done for today",
+          "other": "Another reason"
+        },
+        "area": {
+          "N": "North",
+          "E": "East",
+          "S": "South",
+          "W": "West"
+        },
+        "parcels": "{count, plural, one {# parcel} other {# parcels}}",
+        "minutes": "{count, plural, one {# minute} other {# minutes}}",
+        "noDetails": "Please leave out customers' names, phone numbers and addresses.",
+        "send": "Send",
+        "back": "Back",
+        "skip": "Rather not say"
+      }
     },
     "duty": {
       "takeJobs": "Take jobs",
@@ -2001,6 +2069,7 @@
       "ask": "{hub} needs you to carry parcels.",
       "askCount": "{hub} needs you to carry {count, plural, one {# parcel} other {# parcels}}.",
       "turnOn": "Turn on jobs",
+      "hurry": "You have {count, plural, one {# parcel} other {# parcels}} past the promised day. Please deliver soon, or message the hub if something is in the way.",
       "askHint": "It is your call; ignore it if you are off.",
       "loadTitle": "No driver yet for {codes}",
       "loadTitleMany": "No driver yet for {count, plural, one {# parcel} other {# parcels}} going together",
@@ -2033,7 +2102,8 @@
         "asking": "A driver is being asked, give it a moment.",
         "nobody": "Nobody took it yet. Choose what to do.",
         "unassigned": "Not assigned to anyone yet. Assign it now.",
-        "failed": "Delivery failed {count, plural, one {# time} other {# times}}. Agree on a new time with the buyer, then send it out again."
+        "failed": "Delivery failed {count, plural, one {# time} other {# times}}. The buyer is choosing a new time. You can also send it out sooner.",
+        "failedOften": "Delivery failed {count, plural, one {# time} other {# times}}. Contact the buyer to decide whether to try again or return it."
       },
       "noShipper": "This hub has no shipper left and needs more people.",
       "noShipperHint": "Admins see this too and can send someone.",
@@ -2045,7 +2115,9 @@
         "pickup": "{count, plural, one {# parcel} other {# parcels}} to collect from shops",
         "expected": "Busy hours are coming, about {count, plural, one {# more parcel} other {# more parcels}} expected",
         "nobody": "Nobody who is off could carry them. The hub needs more people."
-      }
+      },
+      "borrowing": "None of the hub's own took the load of {count, plural, one {# parcel} other {# parcels}}; asking free shippers of nearby hubs.",
+      "lent": "{code} of your hub was free and took {count, plural, one {# parcel} other {# parcels}} for hub {hub}."
     },
     "area": {
       "title": "Ask to change area",
@@ -2141,8 +2213,11 @@
     "clearSelection": "Clear selection",
     "leave": "Leave the hub",
     "save": "Save",
+    "needsHub": "Needs the hub",
     "row": {
       "select": "Select {id}",
+      "failed": "Failed {count, plural, one {# time} other {# times}}",
+      "needsHub": "Contact the buyer to decide whether to try again or return it.",
       "waitingNoOne": "No one has taken it yet, waiting for a free driver",
       "asking": "Asking {who}",
       "carrier": "Driver: {who}",

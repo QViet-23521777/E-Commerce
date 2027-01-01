@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="vi"><head><meta charset="utf-8">
+<title>So sánh cách chia đơn</title>
+<meta name="claude:search" content="Trang so sánh các cách chia đơn giao hàng trên bản đồ. Chọn một tình huống như 300 đơn dồn dập, đơn gấp, đơn lẻ xa; hai bản đồ cạnh nhau vẽ từng chuyến xe của mỗi cách, kéo thanh thời gian để xem lần lượt, kèm tổng km, số chuyến, đơn trễ, thời gian chờ. Nền xanh băng, chữ mực. Còn gọi là mô phỏng định tuyến giao hàng, vehicle routing comparison.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#dff1f7);--card:light-dark(#fff,#0d3342);--line:light-dark(#b5d3de,#2b5566);--soft:light-dark(#41606d,#a5c6d3);--hot:#ff2e7e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:auto;padding:28px max(4vw,16px) 64px;display:grid;gap:20px}
+h1,h2,b{font-family:"Space Grotesk",Inter,sans-serif;font-weight:500}
+h1{font-size:clamp(32px,5vw,46px);line-height:1.05;margin:0}h2{font-size:24px;line-height:1.2;margin:16px 0 0}p{margin:0;max-width:70ch}
+select,button{font:inherit;color:inherit;min-height:44px;padding:8px 14px;border:1px solid var(--soft);border-radius:8px;background:var(--card);max-width:100%}
+button{background:var(--hot);border-color:var(--hot);color:#06222e;font-weight:600;cursor:pointer}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1.2fr);gap:12px 16px;align-items:end}
+label{display:grid;gap:4px;font-size:14px;color:var(--soft)}label select{color:var(--ink);font-size:16px;width:100%}
+input[type=range]{width:100%;height:44px;accent-color:var(--hot)}
+.maps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.m{background:var(--card);border-radius:14px;padding:16px;display:grid;gap:12px;align-content:start}
+svg{width:100%;aspect-ratio:1;display:block;background:var(--bg);border-radius:8px}
+.n{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.n div{font-size:14px;color:var(--soft);line-height:1.3}.n b{display:block;font-size:24px;color:var(--ink);white-space:nowrap}
+.n .win b{background:var(--hot);color:#06222e;border-radius:5px;width:fit-content;padding:0 7px}
+.h{color:var(--soft);font-size:14px}
+table{border-collapse:collapse;width:100%}th,td{text-align:right;padding:9px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}th:first-child,td:first-child{text-align:left}th{font-weight:600;font-size:14px}
+.scroll{overflow-x:auto;background:var(--card);border-radius:14px;padding:8px 14px}
+@media(max-width:760px){.maps,.top{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:8px 4px}}
+</style></head><body><main>
+<h1>So sánh cách chia đơn</h1>
+<p>Chọn một tình huống, rồi bấm Chạy để xem từng chuyến xe rời kho. Mỗi màu là một shipper, chấm tròn là khách. Dữ liệu giả.</p>
+<div class="top"><label for="scene">Tình huống<select id="scene"></select></label><button id="play">Chạy</button><label for="time"><span id="clock"></span><input type="range" id="time" min="0" step="1"></label></div>
+<div class="maps" id="maps"></div>
+<p class="h">Ô hồng là bên tốt hơn. Km tính theo đường chim bay nhân 1,3, xe chạy 25 km/giờ, mỗi điểm dừng 5 phút. Đường kẻ nối thẳng các điểm, không phải đường phố thật.</p>
+<h2 id="sumT"></h2><div class="scroll"><table id="sum"></table></div><p class="h" id="note"></p>
+</main>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+{
+const $=i=>document.getElementById(i),D=JSON.parse($('data').textContent),NAME=D.names;
+const f=n=>Math.round(n).toLocaleString('vi-VN');
+const M=[['km','Tổng km'],['trips','Số chuyến'],['late','Đơn trễ'],['lateMin','Phút trễ'],['wait','Phút khách chờ'],['doneMin','Xong sau, phút']];
+let S,side=['cu','thuat_toan'],t=0,timer=null;
+$('scene').innerHTML=D.scenes.map((s,i)=>`<option value="${i}">${s.title}</option>`).join('');
+$('maps').innerHTML=[0,1].map(i=>`<div class="m"><label for="w${i}">Cách chia<select id="w${i}"></select></label><svg id="s${i}" viewBox="0 0 400 400" role="img" aria-label="Bản đồ các chuyến xe"></svg><div class="n" id="n${i}"></div></div>`).join('');
+const hue=i=>`hsl(${(i*137.5)%360} 75% ${i%2?45:55}%)`;
+function draw(){
+ const span=Math.max(...S.orders.map(o=>Math.max(Math.abs(o[0]),Math.abs(o[1]))))*1.08,x=v=>200+v/span*190,y=v=>200-v/span*190;
+ [0,1].forEach(i=>{
+  const r=S.ways[side[i]],done=new Set();
+  const lines=r.list.filter(l=>l.start<=t).map(l=>{l.ids.forEach(k=>done.add(k));return`<polyline points="200,200 ${l.ids.map(k=>x(S.orders[k][0]).toFixed(1)+','+y(S.orders[k][1]).toFixed(1)).join(' ')}" fill="none" stroke="${hue(l.man)}" stroke-width="2" stroke-linejoin="round" opacity=".85"/>`}).join('');
+  const dots=S.orders.map((o,k)=>o[2]<=t?`<circle cx="${x(o[0]).toFixed(1)}" cy="${y(o[1]).toFixed(1)}" r="${S.orders.length>100?2.5:4}" fill="${done.has(k)?'var(--ink)':'var(--hot)'}"/>`:'').join('');
+  $('s'+i).innerHTML=lines+dots+'<rect x="192" y="192" width="16" height="16" rx="3" fill="var(--ink)" stroke="var(--card)" stroke-width="2"/><text x="212" y="190" font-size="14" font-weight="600" fill="var(--ink)" stroke="var(--bg)" stroke-width="4" paint-order="stroke">Kho</text>';
+  const o=S.ways[side[1-i]];
+  $('n'+i).innerHTML=M.map(([k,l])=>`<div class="${Math.round(r[k])<Math.round(o[k])?'win':''}"><b>${f(r[k])}</b>${l}</div>`).join('');
+ });
+ $('clock').textContent=t>=+$('time').max?'Đã giao hết các chuyến':`Phút thứ ${t}, chấm hồng là đơn chưa được giao cho ai`;
+}
+function pick(){
+ S=D.scenes[$('scene').value];const ks=Object.keys(S.ways);side=side.map((s,i)=>ks.includes(s)?s:ks[i]);
+ [0,1].forEach(i=>{$('w'+i).innerHTML=ks.map(k=>`<option value="${k}">${NAME[k]}</option>`).join('');$('w'+i).value=side[i]});
+ $('time').max=Math.max(...ks.flatMap(k=>S.ways[k].list.map(l=>l.start)))+1;t=+$('time').max;$('time').value=t;stop();draw()}
+function stop(){clearInterval(timer);timer=null;$('play').textContent='Chạy'}
+$('scene').onchange=pick;$('time').oninput=e=>{stop();t=+e.target.value;draw()};
+[0,1].forEach(i=>$('w'+i).onchange=e=>{side[i]=e.target.value;draw()});
+$('play').onclick=()=>{if(timer)return stop();const m=+$('time').max;if(t>=m)t=-1;$('play').textContent='Dừng';timer=setInterval(()=>{t=Math.min(m,t+Math.max(1,Math.round(m/80)));$('time').value=t;draw();if(t>=m)stop()},120)};
+$('sumT').textContent=D.sum.title;
+$('sum').innerHTML=`<thead><tr><th>Cách chia</th>${D.sum.head.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${D.sum.rows.map(r=>`<tr>${r.map((c,i)=>`<td>${i?(typeof c==='number'?f(c):c):c}</td>`).join('')}</tr>`).join('')}</tbody>`;
+$('note').textContent=D.sum.note;
+pick();
+}
+</script></body></html>

@@ -1,4 +1,5 @@
-// AGENT DỰ BÁO THIẾU NGƯỜI. So số kiện mỗi kho cần chở trong 24 giờ tới với sức chở còn trống, thiếu thì báo kho.
+// AGENT DỰ BÁO THIẾU NGƯỜI. So số kiện mỗi kho cần chở trong 24 giờ tới với sức chở còn trống.
+// Thiếu thì mời người của kho đang nghỉ trước; không ai bật nhận việc mới báo kho.
 // Bật bằng AGENT_FORECAST=1. Giờ cao điểm là phần riêng, bật thêm bằng AGENT_PEAK_HOURS=1.
 // Chỉ tính bằng luật cố định, không gọi AI. Máy chủ tính lại, và mỗi kho chỉ được báo một lần trong 3 giờ.
 
@@ -46,8 +47,8 @@ export const planForecast = (hubs: HubForecast[], hour: number, peak: boolean): 
     return short ? [{ hubId: h.hubId, expected }] : [];
   });
 
-async function call<T>(method: "GET" | "POST", body?: unknown): Promise<T> {
-  const res = await fetch(`${URL_BASE}/internal/agent/forecast`, {
+async function call<T>(method: "GET" | "POST", body?: unknown, path = ""): Promise<T> {
+  const res = await fetch(`${URL_BASE}/internal/agent/forecast${path}`, {
     method,
     headers: { "content-type": "application/json", "x-agent-secret": SECRET! },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -64,10 +65,14 @@ export async function forecastPass(): Promise<number> {
   try {
     const { hour, hubs } = await call<{ hour: number; hubs: HubForecast[] }>("GET");
     for (const p of planForecast(hubs, hour, peakOn())) {
+      const name = hubs.find((h) => h.hubId === p.hubId)?.hubName;
+      const help = await call<{ asked: number; waiting: boolean }>("POST", p, "/ask");
+      if (help.asked > 0) console.log(`👥 ${name} sắp thiếu người: đã mời ${help.asked} người đang nghỉ.`);
+      if (help.waiting) continue; // chờ họ trả lời đã
       if (!(await call<{ told: boolean }>("POST", p)).told) continue;
       told++;
       const extra = p.expected > 0 ? `, dự kiến thêm ${p.expected} kiện` : "";
-      console.log(`👥 Đã báo ${hubs.find((h) => h.hubId === p.hubId)?.hubName} sắp thiếu người chở${extra}.`);
+      console.log(`👥 Đã báo ${name} sắp thiếu người chở${extra}.`);
     }
     if (told === 0) console.log("👥 Không có kho nào cần báo thêm về thiếu người.");
   } catch (err) {

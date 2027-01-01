@@ -67,7 +67,7 @@ export default function OrderTimeline({
           {t("tracking.late", { count: tracking.daysLate ?? 0 })}
         </p>
       )}
-      {tracking.eta && underWay && !etaPassed && (
+      {tracking.eta && underWay && !etaPassed && !tracking.redelivery && (
         <p className="text-sm text-on-surface-variant mb-4">
           {t.rich("tracking.eta", {
             date: validDate(tracking.eta) ? date(tracking.eta) : "",

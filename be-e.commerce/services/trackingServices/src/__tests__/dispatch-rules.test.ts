@@ -130,3 +130,11 @@ test("a parcel already out for delivery keeps its shipper as carrier", async () 
     JOIN shipments s ON s.id = l.shipment_id WHERE l.carrier_id = 'ship1'`);
   assert.deepEqual(rows, [{ order_id: "old1", seq: 2 }]);
 });
+
+test("a lent shipper with nothing to do gets the full time, but only after the hub's own", () => {
+  const d = { legKind: "last_mile" as const, size: 1, firstDriverId: null };
+  const own = c({ userId: "own", distanceKm: 9 });
+  const lent = c({ userId: "lent", ownHub: false, lent: true, distanceKm: 1 });
+  assert.deepEqual(pickNext(d, [lent, own], cfg), { userId: "own", wasBusy: false });
+  assert.deepEqual(pickNext(d, [lent], cfg), { userId: "lent", wasBusy: false });
+});

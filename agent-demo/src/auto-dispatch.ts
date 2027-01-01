@@ -2,6 +2,8 @@
 // Bật bằng AGENT_AUTO_DISPATCH=1. Quyết định nằm ở grouping.ts; máy chủ kiểm tra lại mọi thứ.
 
 import { planGroups, planSends, type Queue } from "./grouping.js";
+import { nextOn, nextPass } from "./next-pass.js";
+import { plannedPass, plannerOn } from "./planned-dispatch.js";
 
 const URL_BASE = process.env.TRACKING_AGENT_URL;
 const SECRET = process.env.AGENT_SECRET;
@@ -34,6 +36,13 @@ type Sent = { status: string; orderIds: string[] };
 
 export async function dispatchPass(): Promise<{ sent: number; grouped: number }> {
   for (const [k, t] of restUntil) if (t <= Date.now()) restUntil.delete(k);
+  if (nextOn()) {
+    try {
+      await nextPass(call);
+    } catch (err) {
+      console.log(`⚠️  Chưa xem được lượt bị từ chối (${(err as Error).message}).`);
+    }
+  }
   const r = await call<Queue>("GET", "/queue");
   if (!r.ok || !r.data) throw new Error(`máy chủ trả ${r.status} ${r.message ?? ""}`);
   const q = {
@@ -42,6 +51,18 @@ export async function dispatchPass(): Promise<{ sent: number; grouped: number }>
     waiting: r.data.waiting.filter((w) => !resting(w.dispatchId)),
   };
   const done = { sent: 0, grouped: 0 };
+
+  if (plannerOn()) {
+    try {
+      const p = await plannedPass(resting);
+      done.sent += p.sent;
+      rest(p.refused);
+      // Máy chủ không tính được cho những kiện này: vẫn giao theo cách cũ.
+      q.parcels = q.parcels.filter((x) => p.oldWay.includes(x.orderId));
+    } catch (err) {
+      console.log(`⚠️  Chưa lấy được phương án (${(err as Error).message}). Lần này giao theo cách cũ.`);
+    }
+  }
 
   for (const s of planSends(q, GROUP_KM).slice(0, MAX_PER_PASS)) {
     const res = await call<Sent>("POST", "/dispatches", s);

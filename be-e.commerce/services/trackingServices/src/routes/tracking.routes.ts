@@ -15,6 +15,7 @@ import { assignShipper, completeDelivery, listShipperJobs, listStaff, removeShip
 import { accountRole } from "../lookup/role";
 import { acceptLocation, inRange } from "../gps/location";
 import { goNext, startTrip, stopTrip, wayFor } from "../services/trip";
+import { bookRedelivery } from "../services/redelivery";
 import { startSimulation } from "../sim/runner";
 import { MAX_CAPACITY } from "../dispatch/config";
 import { driverCard, driverParcels } from "../dispatch/views";
@@ -23,8 +24,10 @@ import dispatchRoutes from "./dispatch.routes";
 import { fail, handleError, requireAdmin, requireUser, userId, answer, bodyOf } from "./http";
 import { addNote, agentAuth, agentRetry, type NoteInput } from "../dispatch/agent";
 import { agentGroup, agentQueue, agentSend } from "../dispatch/auto";
-import { lateToTell, tellLate } from "../dispatch/late";
-import { agentForecast, tellForecast } from "../dispatch/staffing";
+import { agentNext, nextJobs, saveReading } from "../dispatch/next";
+import { agentPlans, agentSplit, splitPlan } from "../dispatch/planning";
+import { lateToTell, remindDrivers, tellLate } from "../dispatch/late";
+import { agentForecast, askForHelp, tellForecast } from "../dispatch/staffing";
 
 const UUID_RE = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -52,6 +55,12 @@ trackingRoutes.get("/orders/:orderId", async (c) => {
 
 // The road from the driver to the buyer, while the driver is heading for this order.
 trackingRoutes.get("/orders/:orderId/way", answer((c) => wayFor(c.req.param("orderId")!, userId(c))));
+
+// The buyer chooses when to receive a parcel that could not be handed over.
+trackingRoutes.put(
+  "/orders/:orderId/redelivery",
+  answer(async (c) => bookRedelivery(c.req.param("orderId")!, userId(c), (await bodyOf(c)).from)),
+);
 
 trackingRoutes.get("/hub/me", async (c) => {
   try {
@@ -260,10 +269,18 @@ internalRoutes.post(
   }),
 );
 internalRoutes.get("/agent/queue", agentAuth, answer(() => agentQueue()));
+internalRoutes.get("/agent/plans", agentAuth, answer(() => agentPlans()));
+internalRoutes.get("/agent/dispatches/:id/split", agentAuth, answer((c) => splitPlan(c.req.param("id")!)));
+internalRoutes.post("/agent/dispatches/:id/split", agentAuth, answer(async (c) => agentSplit(c.req.param("id")!, await bodyOf(c)), 201));
+internalRoutes.get("/agent/next", agentAuth, answer(() => nextJobs()));
+internalRoutes.post("/agent/dispatches/:id/next", agentAuth, answer(async (c) => agentNext(c.req.param("id")!, await bodyOf(c)), 201));
+internalRoutes.post("/agent/offers/:id/reading", agentAuth, answer(async (c) => saveReading(c.req.param("id")!, await bodyOf(c)), 201));
 internalRoutes.get("/agent/late", agentAuth, answer(() => lateToTell()));
 internalRoutes.post("/agent/late", agentAuth, answer(async (c) => tellLate(await bodyOf(c)), 201));
+internalRoutes.post("/agent/late/drivers", agentAuth, answer(async (c) => remindDrivers(await bodyOf(c)), 201));
 internalRoutes.get("/agent/forecast", agentAuth, answer(() => agentForecast()));
 internalRoutes.post("/agent/forecast", agentAuth, answer(async (c) => tellForecast(await bodyOf(c)), 201));
+internalRoutes.post("/agent/forecast/ask", agentAuth, answer(async (c) => askForHelp(await bodyOf(c)), 201));
 internalRoutes.post("/agent/dispatches", agentAuth, answer(async (c) => agentSend(await bodyOf(c)), 201));
 internalRoutes.post("/agent/dispatches/group", agentAuth, answer(async (c) => agentGroup(await bodyOf(c))));
 internalRoutes.post(

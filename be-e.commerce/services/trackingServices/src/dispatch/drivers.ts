@@ -166,7 +166,7 @@ export const setDuty = (userId: string, on: boolean): Promise<DriverRow> =>
       .set({ onDuty: on, autoAccept: false })
       .where(eq(shippers.userId, userId))
       .returning();
-    if (driver.onDuty !== on) await addLog(tx, { type: on ? "duty_on" : "duty_off", hubId: driver.hubId, driverId: userId });
+    if (driver.onDuty !== on) await addLog(tx, { type: on ? "duty_on" : "duty_off", hubId: driver.hubId, driverId: userId, at: now() });
     return row;
   });
 

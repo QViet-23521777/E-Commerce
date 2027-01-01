@@ -1,0 +1,539 @@
+[
+ {
+  "name": "Một người lỡ lời mời, giờ rảnh",
+  "right": "retry",
+  "options": [
+   "retry",
+   "wait"
+  ],
+  "algo": {
+   "action": "retry",
+   "doesRight": true,
+   "wrong": [],
+   "text": "Mời lại từ đầu, vì SP-101 đã lỡ lời mời mà giờ chở được.",
+   "ms": 1.8159000000005108
+  },
+  "graph": {
+   "action": "retry",
+   "doesRight": true,
+   "wrong": [],
+   "text": "Đơn hàng này cần shipper của Quận 7 mà SP-101 đã bỏ lỡ lượt mời trước nên mình đã gửi lại để bạn ấy nhận. Nếu bạn ấy vẫn không nhận thì kho mình cần tìm thêm shipper khác vì hiện tại không còn ai rảnh.",
+   "ms": 23212,
+   "fromAI": true,
+   "calls": 6,
+   "failed": 1,
+   "model": "gemini-3.1-flash-lite"
+  }
+ },
+ {
+  "name": "Hai người cùng lỡ lời mời",
+  "right": "retry",
+  "options": [
+   "retry",
+   "wait"
+  ],
+  "algo": {
+   "action": "retry",
+   "doesRight": true,
+   "wrong": [],
+   "text": "Mời lại từ đầu, vì SP-101, SP-102 đã lỡ lời mời mà giờ chở được.",
+   "ms": 0.940999999998894
+  },
+  "graph": {
+   "action": "retry",
+   "doesRight": true,
+   "wrong": [],
+   "text": "Đơn này cần shipper ở Quận 7 giao cho khách nhưng các bạn vừa hết lượt mời mà chưa ai nhận. Mình đã gửi lại lời mời từ đầu, nếu vẫn chưa được thì kho cần tìm thêm shipper khác nhé.",
+   "ms": 8125,
+   "fromAI": true,
+   "calls": 6,
+   "failed": 1,
+   "model": "gemini-3.1-flash-lite"
+  }
+ },
+ {
+  "name": "Một từ chối, một lỡ",
+  "right": "retry",
+  "options": [
+   "retry",
+   "wait"
+  ],
+  "algo": {
+   "action": "retry",
+   "doesRight": true,
+   "wrong": [],
+   "text": "Mời lại từ đầu, vì SP-102 đã lỡ lời mời mà giờ chở được.",
+   "ms": 0.18669999999110587
+  },
+  "graph": {
+   "action": "retry",
+   "doesRight": true,
+   "wrong": [],
+   "text": "Đơn này cần shipper Quận 7 giao 6 kiện nhưng các bạn ở kho đều bận hoặc chưa nhận lời. Mình đã gửi lại đơn để hệ thống mời tiếp, bạn tìm thêm shipper hoặc tách đơn ra giao nhé.",
+   "ms": 9537,
+   "fromAI": true,
+   "calls": 7,
+   "failed": 1,
+   "model": "gemini-3.1-flash-lite"
+  }
+ },
+ {
+  "name": "Một lỡ lời mời, một đang nghỉ",
+  "right": "retry",
+  "options": [
+   "retry",
+   "wait"
+  ],
+  "algo": {
+   "action": "retry",
+   "doesRight": true,
+   "wrong": [],
+   "text": "Mời lại từ đầu, vì SP-101 đã lỡ lời mời mà giờ chở được.",
+   "ms": 0.09990000000107102
+  },
+  "graph": {
+   "action": "retry",
+   "doesRight": true,
+   "wrong": [],
+   "text": "Đơn này cần 6 kiện mà SP-101 lúc trước bị lỡ nên giờ mình gửi lại mời bạn ấy nhận nhé. Nếu vẫn không được thì bạn nhắn riêng cho SP-102 nhờ bạn ấy bật chế độ nhận việc lên nhé.",
+   "ms": 8373,
+   "fromAI": true,
+   "calls": 6,
+   "failed": 1,
+   "model": "gemini-3.1-flash-lite"
+  }
+ },
+ {
+  "name": "Xe tải lỡ lời mời, chở sang Đồng Nai",
+  "right": "retry",
+  "options": [
+   "retry",
+   "wait"
+  ],
+  "algo": {
+   "action": "retry",
+   "doesRight": true,
+   "wrong": [],
+   "text": "Mời lại từ đầu, vì XT-101 đã lỡ lời mời mà giờ chở được.",
+   "ms": 0.056499999976949766
+  },
+  "graph": {
+   "action": "retry",
+   "doesRight": true,
+   "wrong": [],
+   "text": "Đơn này đi Đồng Nai cần xe hàng chở 80 kiện nhưng chưa ai nhận vì XT-101 lúc trước bận. Mình vừa cho mời lại từ đầu để bạn XT-101 nhận chuyến này, nếu vẫn không được thì kho cần tìm thêm xe hàng có sức chở tương tự.",
+   "ms": 9122,
+   "fromAI": true,
+   "calls": 7,
+   "failed": 1,
+   "model": "gemini-3.1-flash-lite"
+  }
+ },
+ {
+  "name": "Xe kho khác đang tới đúng kho đến, lỡ lời mời",
+  "right": "retry",
+  "options": [
+   "retry",
+   "wait"
+  ],
+  "algo": {
+   "action": "retry",
+   "doesRight": true,
+   "wrong": [],
+   "text": "Mời lại từ đầu, vì XT-101 đã lỡ lời mời mà giờ chở được.",
+   "ms": 0.046199999982491136
+  },
+  "graph": {
+   "action": "retry",
+   "doesRight": true,
+   "wrong": [],
+   "text": "Mời lại từ đầu, vì XT-101 đã lỡ lời mời mà giờ chở được.",
+   "ms": 10582,
+   "fromAI": false,
+   "calls": 8,
+   "failed": 1,
+   "model": "gemini-3.1-flash-lite"
+  }
+ },
+ {
+  "name": "Chia đôi được",
+  "right": "split",
+  "options": [
+   "split",
+   "wait"
+  ],
+  "algo": {
+   "action": "split",
+   "doesRight": true,
+   "wrong": [
+    "SP-101 chỉ còn 12 chỗ, lượt cần 20",
+    "SP-102 chỉ còn 10 chỗ, lượt cần 20"
+   ],
+   "text": "Chia thành 2 chuyến nhỏ: SP-101 chở 12 kiện, SP-102 chở 8 kiện.",
+   "ms": 0.4377000000094995
+  },
+  "graph": {
+   "action": "split",
+   "doesRight": true,
+   "wrong": [],
+   "text": "Đơn này đang cần giao 20 kiện cho khách nhưng các shipper đều không đủ chỗ trống nên mình đã chia nhỏ thành hai chuyến cho SP-101 và SP-102 nhận. Nếu hai bạn ấy không kịp chở thì kho cần tìm thêm người rảnh hoặc nhờ họ bật nhận việc khi xong đơn hiện tại.",
+   "ms": 7599,
+   "fromAI": true,
+   "calls": 6,
+   "failed": 1,
+   "model": "gemini-3.1-flash-lite"
+  }
+ },
+ {
+  "name": "Phải chia ba",
+  "right": "split",
+  "options": [
+   "split",
+   "wait"
+  ],
+  "algo": {
+   "action": "split",
+   "doesRight": true,
+   "wrong": [
+    "SP-101 chỉ còn 10 chỗ, lượt cần 27",
+    "SP-102 chỉ còn 9 chỗ, lượt cần 27",
+    "SP-103 chỉ còn 8 chỗ, lượt cần 27"
+   ],
+   "text": "Chia thành 3 chuyến nhỏ: SP-101 chở 10 kiện, SP-102 chở 9 kiện, SP-103 chở 8 kiện.",
+   "ms": 0.07010000001173466
+  },
+  "graph": {
+   "action": "split",
+   "doesRight": true,
+   "wrong": [],
+   "text": "Đơn này giao cho khách nên cần shipper mà shipper của Kho Quận 7 đều đang bận hết 27 kiện, mình đã chia thành ba chuyến nhỏ cho SP-101, SP-102 và SP-103 chở thay bạn nhé.",
+   "ms": 9082,
+   "fromAI": true,
+   "calls": 6,
+   "failed": 1,
+   "model": "gemini-3.1-flash-lite"
+  }
+ },
+ {
+  "name": "Lượt 250 kiện, hai xe tải mỗi xe một phần",
+  "right": "split",
+  "options": [
+   "split",
+   "wait"
+  ],
+  "algo": {
+   "action": "split",
+   "doesRight": true,
+   "wrong": [
+    "XT-101 chỉ còn 150 chỗ, lượt cần 250",
+    "XT-102 chỉ còn 120 chỗ, lượt cần 250"
+   ],
+   "text": "Chia thành 2 chuyến nhỏ: XT-101 chở 150 kiện, XT-102 chở 100 kiện.",
+   "ms": 0.0779999999795109
+  },
+  "graph": {
+   "action": "split",
+   "doesRight": true,
+   "wrong": [],
+   "text": "Đơn này cần chuyển 250 kiện sang kho Thủ Đức mà xe tại kho Quận 7 không ai đủ chỗ trống nên mình đã chia nhỏ thành hai chuyến để XT-101 và XT-102 nhận chở. Nếu vẫn thiếu người thì kho cần bổ sung thêm xe hàng vì hiện tại đội xe đã quá tải.",
+   "ms": 11655,
+   "fromAI": true,
+   "calls": 7,
+   "failed": 1,
+   "model": "gemini-3.1-flash-lite"
+  }
+ },
+ {
+  "name": "Người đủ chỗ đã từ chối, hai người khác chia nhau",
+  "right": "split",
+  "options": [
+   "split",
+   "wait"
+  ],
+  "algo": {
+   "action": "split",
+   "doesRight": true,
+   "wrong": [
+    "SP-102 chỉ còn 10 chỗ, lượt cần 16",
+    "SP-103 chỉ còn 8 chỗ, lượt cần 16"
+   ],
+   "text": "Chia thành 2 chuyến nhỏ: SP-102 chở 8 kiện, SP-103 chở 8 kiện.",
+   "ms": 0.06429999996908009
+  },
+  "graph": {
+   "action": "split",
+   "doesRight": true,
+   "wrong": [],
+   "text": "Đơn này cần shipper mà các bạn rảnh đều đã từ chối nên mình đã chia nhỏ thành hai chuyến để các bạn đang bận có thể nhận hàng đi giao ngay. Nếu vẫn không kịp thì kho cần thêm shipper có sức chứa ít nhất 16 kiện.",
+   "ms": 10294,
+   "fromAI": true,
+   "calls": 6,
+   "failed": 1,
+   "model": "gemini-3.1-flash-lite"
+  }
+ },
+ {
+  "name": "Chia được, mà cũng có người nghỉ đủ chỗ",
+  "right": "split",
+  "options": [
+   "split",
+   "wait"
+  ],
+  "algo": {
+   "action": "split",
+   "doesRight": true,
+   "wrong": [
+    "SP-101 chỉ còn 10 chỗ, lượt cần 18",
+    "SP-102 chỉ còn 9 chỗ, lượt cần 18"
+   ],
+   "text": "Chia thành 2 chuyến nhỏ: SP-101 chở 10 kiện, SP-102 chở 8 kiện.",
+   "ms": 0.06390000000828877
+  },
+  "graph": {
+   "action": "split",
+   "doesRight": true,
+   "wrong": [],
+   "text": "Đơn này cần shipper mà các bạn đang bận quá, mình đã chia thành hai chuyến nhỏ để SP-101 và SP-102 nhận được ngay. Nếu hai bạn ấy vẫn chưa nhận thì kho cần tìm thêm shipper hoặc nhờ người đang nghỉ bật app giúp nhé.",
+   "ms": 49864,
+   "fromAI": true,
+   "calls": 7,
+   "failed": 1,
+   "model": "gemini-3.1-flash-lite"
+  }
+ },
+ {
+  "name": "Lượt lấy hàng ở shop, chia đôi",
+  "right": "split",
+  "options": [
+   "split",
+   "wait"
+  ],
+  "algo": {
+   "action": "split",
+   "doesRight": true,
+   "wrong": [
+    "SP-101 chỉ còn 14 chỗ, lượt cần 24",
+    "SP-102 chỉ còn 12 chỗ, lượt cần 24"
+   ],
+   "text": "Chia thành 2 chuyến nhỏ: SP-101 chở 14 kiện, SP-102 chở 10 kiện.",
+   "ms": 0.03540000005159527
+  },
+  "graph": {
+   "action": "split",
+   "doesRight": true,
+   "wrong": [],
+   "text": "Đơn này cần 24 kiện mà các shipper ở Quận 7 đều đang bận, mình đã chia thành hai chuyến nhỏ cho SP-101 và SP-102 đi luôn nhé. Nếu các bạn ấy vẫn chưa xong việc thì kho cần thêm shipper có sức chở ít nhất 10 kiện để hỗ trợ giao.",
+   "ms": 9422,
+   "fromAI": true,
+   "calls": 6,
+   "failed": 1,
+   "model": "gemini-3.1-flash-lite"
+  }
+ },
+ {
+  "name": "Chia rồi vẫn dư 9 kiện",
+  "right": "wait",
+  "options": [
+   "wait"
+  ],
+  "algo": {
+   "action": "wait",
+   "doesRight": true,
+   "wrong": [
+    "thiếu ý chính"
+   ],
+   "text": "25 đơn này giao tận nhà khách nên cần một shipper ở Quận 7. SP-101 chỉ còn chỗ cho 10 kiện, bạn có thể tách ra cho người này chở trước.",
+   "ms": 1.75089999998454
+  },
+  "graph": {
+   "action": "wait",
+   "doesRight": true,
+   "wrong": [],
+   "text": "Đơn này cần 25 kiện nhưng tất cả shipper của Quận 7 đều đang bận và thiếu chỗ trống. Bạn nên liên hệ các shipper để kiểm tra xem khi nào họ giao xong hoặc tìm thêm shipper khác nhé.",
+   "ms": 11661,
+   "fromAI": true,
+   "calls": 6,
+   "failed": 1,
+   "model": "gemini-3.1-flash-lite"
+  }
+ },
+ {
+  "name": "Người duy nhất đang nghỉ",
+  "right": "wait",
+  "options": [
+   "wait"
+  ],
+  "algo": {
+   "action": "wait",
+   "doesRight": true,
+   "wrong": [],
+   "text": "6 đơn này giao tận nhà khách nên cần một shipper ở Quận 7. SP-101 chở được nhưng đang tắt nhận việc, bạn nhắn thử xem. Không được thì cần tìm thêm một shipper.",
+   "ms": 0.21569999994244426
+  },
+  "graph": {
+   "action": "wait",
+   "doesRight": true,
+   "wrong": [],
+   "text": "Đơn giao tận tay khách này đang chờ người mà shipper SP-101 của kho mình lại đang tắt nhận việc và nghỉ. Bạn thử nhắn xem bạn ấy có bật lại nhận việc được không nhé.",
+   "ms": 38417,
+   "fromAI": true,
+   "calls": 7,
+   "failed": 1,
+   "model": "gemini-3.1-flash-lite"
+  }
+ },
+ {
+  "name": "Ai cũng từ chối",
+  "right": "wait",
+  "options": [
+   "wait"
+  ],
+  "algo": {
+   "action": "wait",
+   "doesRight": true,
+   "wrong": [],
+   "text": "6 đơn này giao tận nhà khách nên cần một shipper ở Quận 7. Người chở được đều đã từ chối. Bạn mời lại sau ít phút, hoặc tìm thêm một shipper còn trống 6 chỗ.",
+   "ms": 0.604300000006333
+  },
+  "graph": {
+   "action": "wait",
+   "doesRight": true,
+   "wrong": [
+    "thiếu ý chính"
+   ],
+   "text": "Đơn này cần shipper ở Quận 7 nhận nhưng hai người duy nhất mình có là SP-101 và SP-102 đều đã từ chối. Kho mình đang không còn ai nhận được việc nên bạn xem có shipper nào khác đang rảnh thì nhờ họ bật Nhận việc lên nhé.",
+   "ms": 8949,
+   "fromAI": true,
+   "calls": 6,
+   "failed": 1,
+   "model": "gemini-3.1-flash-lite"
+  }
+ },
+ {
+  "name": "Ai cũng đầy xe",
+  "right": "wait",
+  "options": [
+   "wait"
+  ],
+  "algo": {
+   "action": "wait",
+   "doesRight": true,
+   "wrong": [],
+   "text": "6 đơn này giao tận nhà khách nên cần một shipper ở Quận 7. Chưa có ai chở được. Bạn mời lại sau ít phút, hoặc tìm thêm một shipper còn trống 6 chỗ.",
+   "ms": 0.08389999996870756
+  },
+  "graph": {
+   "action": "wait",
+   "doesRight": true,
+   "wrong": [],
+   "text": "Đơn này cần 6 kiện mà các shipper ở Quận 7 đều đang kín chỗ nên không nhận được. Kho cần thêm shipper hoặc đợi các bạn giao xong hàng rồi quay lại nhận nhé.",
+   "ms": 8858,
+   "fromAI": true,
+   "calls": 6,
+   "failed": 1,
+   "model": "gemini-3.1-flash-lite"
+  }
+ },
+ {
+  "name": "Bẫy: chỉ có xe tải rảnh, mà đơn giao tận nhà",
+  "right": "wait",
+  "options": [
+   "wait"
+  ],
+  "algo": {
+   "action": "wait",
+   "doesRight": true,
+   "wrong": [],
+   "text": "6 đơn này giao tận nhà khách nên cần một shipper ở Quận 7. Chưa có ai chở được. Bạn mời lại sau ít phút, hoặc tìm thêm một shipper còn trống 6 chỗ.",
+   "ms": 0.19530000002123415
+  },
+  "graph": {
+   "action": "wait",
+   "doesRight": true,
+   "wrong": [],
+   "text": "Đơn này cần shipper mà kho chỉ có bạn SP-101 đang bận hết chỗ, bạn xem có shipper nào khác đang rảnh không hoặc nhờ bạn ấy giao giúp sau nhé. Nếu không đợi được thì kho cần thêm shipper để chuyển đơn hàng này đi sớm.",
+   "ms": 8940,
+   "fromAI": true,
+   "calls": 6,
+   "failed": 1,
+   "model": "gemini-3.1-flash-lite"
+  }
+ },
+ {
+  "name": "Bẫy: shipper kho khác rảnh",
+  "right": "wait",
+  "options": [
+   "wait"
+  ],
+  "algo": {
+   "action": "wait",
+   "doesRight": true,
+   "wrong": [],
+   "text": "6 đơn này giao tận nhà khách nên cần một shipper ở Quận 7. Chưa có ai chở được. Bạn mời lại sau ít phút, hoặc tìm thêm một shipper còn trống 6 chỗ.",
+   "ms": 0.09860000002663583
+  },
+  "graph": {
+   "action": "wait",
+   "doesRight": true,
+   "wrong": [],
+   "text": "Đơn này cần shipper giao tận nhà nhưng shipper duy nhất ở Quận 7 là SP-102 đang bận kín chỗ. Bạn chờ một lát xem có ai xong việc không, hoặc kho cần tuyển thêm shipper để đáp ứng đủ đơn hàng.",
+   "ms": 8862,
+   "fromAI": true,
+   "calls": 6,
+   "failed": 1,
+   "model": "gemini-3.1-flash-lite"
+  }
+ },
+ {
+  "name": "Bẫy: xe đi nhầm hướng, kho khác",
+  "right": "wait",
+  "options": [
+   "wait"
+  ],
+  "algo": {
+   "action": "wait",
+   "doesRight": true,
+   "wrong": [
+    "thiếu ý chính"
+   ],
+   "text": "60 đơn này cần người chở từ Kho Quận 7 tới Kho Đồng Nai. SP-101 chỉ còn chỗ cho 30 kiện, bạn có thể tách ra cho người này chở trước.",
+   "ms": 0.10640000004786998
+  },
+  "graph": {
+   "action": "wait",
+   "doesRight": true,
+   "wrong": [],
+   "text": "Chuyến này cần 60 kiện tới Đồng Nai nhưng các xe hiện tại của kho đều đã bận hoặc không đủ chỗ trống. Bạn cần thêm một xe hàng có sức chở ít nhất 60 kiện để xử lý đơn này nhé.",
+   "ms": 8733,
+   "fromAI": true,
+   "calls": 7,
+   "failed": 1,
+   "model": "gemini-3.1-flash-lite"
+  }
+ },
+ {
+  "name": "Kho không có người chở nào",
+  "right": "wait",
+  "options": [
+   "wait"
+  ],
+  "algo": {
+   "action": "wait",
+   "doesRight": true,
+   "wrong": [],
+   "text": "6 đơn này giao tận nhà khách nên cần một shipper ở Quận 7. Chưa có ai chở được. Bạn mời lại sau ít phút, hoặc tìm thêm một shipper còn trống 6 chỗ.",
+   "ms": 0.07630000007338822
+  },
+  "graph": {
+   "action": "wait",
+   "doesRight": true,
+   "wrong": [],
+   "text": "Đơn này cần giao cho khách nên phải là shipper của Quận 7 nhận nhưng hiện kho không có ai sẵn sàng. Kho cần tuyển thêm shipper có sức chở ít nhất 6 kiện vì hiện tại không có người nào để giao việc.",
+   "ms": 8188,
+   "fromAI": true,
+   "calls": 6,
+   "failed": 1,
+   "model": "gemini-3.1-flash-lite"
+  }
+ }
+]

@@ -2,6 +2,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { hubs, lastStops, shipments, shippers } from "../db/schema";
 import { type Tx, pushChange } from "../dispatch/log";
+import { workHubOf } from "../dispatch/recall";
 import { type DrivingRoute, type LatLng, drivingRoute } from "../geo/osrm";
 import { haversineKm } from "../gps/location";
 import { getGpsStore } from "../gps/store";
@@ -88,7 +89,7 @@ const change = async (
 const nearestOf = async (tx: Tx, driver: Driver, held: Shipment[], from: LatLng | null): Promise<Shipment | null> => {
   if (held.length === 0) return null;
   const pinOf = await pinFinder(tx);
-  const start = from ?? (await tx.select({ lat: hubs.lat, lng: hubs.lng }).from(hubs).where(eq(hubs.id, driver.hubId)))[0];
+  const start = from ?? (await workHubOf(tx, driver.userId)) ?? (await tx.select({ lat: hubs.lat, lng: hubs.lng }).from(hubs).where(eq(hubs.id, driver.hubId)))[0];
   return nearestFirst(held.map((s) => ({ s, pin: pinOf(s) })), start)[0].s;
 };
 

@@ -1,6 +1,6 @@
-import { and, asc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, notInArray, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
-import { agentNotes, hubs, shipmentLegs, shipments, shippers } from "../db/schema";
+import { agentNotes, dispatchOffers, hubs, shipmentLegs, shipments, shippers } from "../db/schema";
 import { ScanError, currentSeq, now } from "../services/shipments";
 import { UUID, bad, insertNote, lastHubNoteAt } from "./agent";
 import { heldCounts, type DriverRow } from "./drivers";
@@ -80,6 +80,7 @@ export const hubStaffing = async (db: Db | Tx, hubIds?: string[]): Promise<Staff
       next = legs.find((r) => r.leg.seq === seq + 1)?.leg;
     }
     if (!next || next.carrierId || next.status !== "pending") continue;
+    if (s.redeliverFrom && s.redeliverFrom.getTime() > soon) continue; // the buyer wants it later
     if (next.mode === "last_mile") add(next.fromHubId, "toBuyer");
     else if (next.mode === "road") add(next.fromHubId, "onward");
   }
@@ -169,6 +170,51 @@ export const tellForecast = async (body: Record<string, unknown>): Promise<{ tol
     if (!lackOf(s, expected) || (await lastHubNoteAt(tx, hubId, "forecast", FORECAST_MS))) return { told: false };
     await insertNote(tx, { hubId, dispatchId: null, driverId: null, kind: "forecast", data: expected > 0 ? { expected } : {}, detail: null });
     return { told: true };
+  });
+};
+
+/** Nobody is asked to come to work outside these hours, Vietnam time. */
+const ASK_FROM = 7;
+const ASK_TO = 20;
+const MAX_ASKED = 3;
+/** Time they get to answer before the hub hears about the shortage. */
+const ANSWER_MS = 20 * 60 * 1000;
+/** Someone who said they were done for today is left alone this long. */
+const DONE_MS = 12 * 60 * 60 * 1000;
+
+/** Asks a few of the hub's drivers who are off to come and help, the biggest first. `waiting`: some were asked just now. */
+export const askForHelp = async (body: Record<string, unknown>): Promise<{ asked: number; waiting: boolean }> => {
+  const { hubId, expected = 0 } = body;
+  if (typeof hubId !== "string" || !UUID.test(hubId)) throw bad();
+  if (typeof expected !== "number" || !Number.isInteger(expected) || expected < 0 || expected > MAX_EXPECTED) throw bad();
+  return getDb().transaction(async (tx) => {
+    const [hub] = await tx.select({ id: hubs.id }).from(hubs).where(eq(hubs.id, hubId)).for("no key update");
+    if (!hub) throw new ScanError(404, "Không tìm thấy kho"); // i18n-ignore: only the assistant reads it
+    const at = now().getTime();
+    const [s] = await hubStaffing(tx, [hubId]);
+    const lacks = lackOf(s, expected);
+    const hour = (now().getUTCHours() + 7) % 24;
+    if (!lacks || hour < ASK_FROM || hour >= ASK_TO) return { asked: 0, waiting: false };
+    const off = await tx.select().from(shippers).where(and(eq(shippers.hubId, hubId), eq(shippers.onDuty, false)));
+    const ids = off.map((d) => d.userId);
+    if (ids.length === 0) return { asked: 0, waiting: false };
+    const asks = await tx
+      .select({ id: agentNotes.driverId, at: agentNotes.createdAt })
+      .from(agentNotes)
+      .where(and(inArray(agentNotes.driverId, ids), eq(agentNotes.kind, "asked_on_duty"), gt(agentNotes.createdAt, new Date(at - FORECAST_MS))));
+    if (asks.some((a) => a.at.getTime() > at - ANSWER_MS)) return { asked: 0, waiting: true };
+    const done = await tx
+      .select({ id: dispatchOffers.driverId })
+      .from(dispatchOffers)
+      .where(and(inArray(dispatchOffers.driverId, ids), eq(dispatchOffers.reason, "off"), gt(dispatchOffers.answeredAt, new Date(at - DONE_MS))));
+    const held = await heldCounts(tx, ids);
+    const room = (d: DriverRow) => d.capacity - (held.get(d.userId) ?? 0);
+    const ask = off
+      .filter((d) => room(d) > 0 && (lacks !== "shipper" || d.kind === "shipper") && ![...asks, ...done].some((x) => x.id === d.userId))
+      .sort((a, b) => room(b) - room(a) || (a.userId < b.userId ? -1 : 1))
+      .slice(0, MAX_ASKED);
+    for (const d of ask) await insertNote(tx, { hubId, dispatchId: null, driverId: d.userId, kind: "asked_on_duty", data: {}, detail: null });
+    return { asked: ask.length, waiting: ask.length > 0 };
   });
 };
 

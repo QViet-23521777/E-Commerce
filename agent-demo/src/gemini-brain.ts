@@ -9,6 +9,7 @@
 import { ApiError, GoogleGenAI, type Content, type FunctionDeclaration, type Part } from "@google/genai";
 import { MAX_STEPS, SYSTEM, taskFor } from "./prompt.js";
 import { runTool, toolDefinitions } from "./tools.js";
+import { aiRest } from "./ai-rest.js";
 import { ruleBasedAnswer } from "./checks.js";
 
 // ---------- PHẦN 1: BỘ NÃO (khác bản Claude) ----------
@@ -75,6 +76,38 @@ async function withRetry<T>(deadline: number, call: () => Promise<T>): Promise<T
 /** Hết thời gian dành cho một lượt (xem askWithFallback). */
 class OutOfTime extends Error {
   name = "OutOfTime";
+}
+
+/** Lỗi thì nên thử mô hình khác, không phải dừng hẳn. */
+export const isSkippable = (err: unknown): boolean =>
+  err instanceof OutOfTime || isTemporary(err) || (err instanceof ApiError && err.status === 404);
+
+export type ModelRequest = {
+  contents: Content[];
+  model: string;
+  deadline: number;
+  system: string;
+  tools?: FunctionDeclaration[];
+  /** Bắt trả lời đúng khuôn JSON này. */
+  json?: unknown;
+};
+
+/** Gọi Gemini MỘT lần, dùng cho các bản LangGraph. */
+export async function callModel(r: ModelRequest): Promise<Content> {
+  const response = await withRetry(r.deadline, () => {
+    if (Date.now() >= r.deadline) throw new OutOfTime();
+    return ai.models.generateContent({
+      model: r.model,
+      contents: r.contents,
+      config: {
+        systemInstruction: r.system,
+        ...(r.tools ? { tools: [{ functionDeclarations: r.tools }] } : {}),
+        ...(r.json ? { responseMimeType: "application/json", responseJsonSchema: r.json } : {}),
+        abortSignal: AbortSignal.timeout(Math.max(1000, Math.min(REQUEST_TIMEOUT_MS, r.deadline - Date.now()))),
+      },
+    });
+  });
+  return response.candidates?.[0]?.content ?? { role: "model", parts: [] };
 }
 
 async function askAgent(task: string, MODEL: string, deadline: number): Promise<string> {
@@ -165,7 +198,9 @@ export async function askWithFallback(
     if (Date.now() >= deadline) break;
     console.log(`\n  🧠 Dùng mô hình ${model}`);
     try {
-      return { answer: await askAgent(taskFor(dispatchId, hubCode), model, deadline), fromAI: true };
+      const answer = await askAgent(taskFor(dispatchId, hubCode), model, deadline);
+      aiRest.worked();
+      return { answer, fromAI: true };
     } catch (err) {
       if (err instanceof OutOfTime) break;
       if (isTemporary(err)) console.log(`  ↪️  ${model} đang bận hoặc quá chậm, chuyển mô hình khác.`);
@@ -178,5 +213,6 @@ export async function askWithFallback(
       ? `\n  ↪️  Quá ${Math.round(budgetMs / 1000)} giây cho lượt này, dùng đề xuất theo luật.`
       : "\n  ↪️  Mọi mô hình đều không dùng được, chuyển sang đề xuất theo luật.",
   );
+  aiRest.failed();
   return { answer: ruleBasedAnswer(dispatchId), fromAI: false };
 }

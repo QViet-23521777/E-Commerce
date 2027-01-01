@@ -17,13 +17,14 @@ export function stateLabelKey(s: DriverState): "dispatch.state.off" | "dispatch.
 export type LogDesc = MsgDesc & { changes?: { field: string; from: unknown; to: unknown }[] };
 
 const LOG_PLAIN: Record<string, string> = {
-  offer_declined: "offerDeclined",
   offer_expired: "offerExpired",
   parcel_released: "parcelReleased",
   duty_on: "dutyOn",
   duty_off: "dutyOff",
   driver_assigned: "driverAssigned",
 };
+
+const WHY = new Set(["many", "far", "later", "direction", "off", "other"]);
 
 /**
  * One log line as message keys. Values: `who` is the driver code or "" (the
@@ -53,6 +54,9 @@ export function logDesc(e: { type: string; driverCode: string | null; data: Reco
       return withCount("offerSent", { who });
     case "offer_accepted":
       return withCount("offerAccepted", { who });
+    case "offer_declined":
+      if (!WHY.has(String(d.reason))) return k("offerDeclined", { who });
+      return k(`offerDeclinedWhy.${d.reason === "direction" ? String(d.area) : String(d.reason)}`, { who, ...(typeof d.value === "number" ? { count: d.value } : {}) });
     case "dispatch_waiting":
       return count !== null ? k("waiting", { count }) : k("waitingNoCount");
     case "dispatch_cancelled":

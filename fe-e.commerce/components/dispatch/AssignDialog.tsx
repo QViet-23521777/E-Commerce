@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { cancelDispatch, createDispatch, errorNotice, type DispatchView, type DriverCard } from "@/lib/dispatch";
 import { noticeText, type Notice } from "@/lib/i18nKeys";
+import { useSlotText } from "@/lib/useSlotText";
 import { DriverLine, StateBadge } from "./DriverBits";
 import Modal from "./Modal";
 import { PRIMARY, SECONDARY } from "./styles";
@@ -12,6 +13,7 @@ import { PRIMARY, SECONDARY } from "./styles";
 export default function AssignDialog({
   orderIds,
   route,
+  appointments = [],
   lastMile,
   drivers,
   initial,
@@ -22,6 +24,8 @@ export default function AssignDialog({
 }: {
   orderIds: string[];
   route: string;
+  /** Start of the times agreed on with buyers, for the parcels that have one. */
+  appointments?: string[];
   /** Only shippers may go to the buyer. */
   lastMile: boolean;
   drivers: DriverCard[];
@@ -34,6 +38,7 @@ export default function AssignDialog({
   onSent: (sent: DispatchView) => void;
 }) {
   const t = useTranslations();
+  const slotText = useSlotText();
   const able = drivers.filter((d) => d.onDuty && (!lastMile || d.kind === "shipper") && d.capacity - d.held >= orderIds.length);
   const [driverId, setDriverId] = useState(initial && able.some((d) => d.userId === initial) ? initial : "");
   const [ended, setEnded] = useState(false);
@@ -80,7 +85,13 @@ export default function AssignDialog({
 
   return (
     <Modal title={t("dispatch.assign.title", { count: orderIds.length })} onClose={onClose}>
-      <p className="text-sm text-on-surface-variant mb-4">{route}</p>
+      <p className="text-sm text-on-surface-variant">{route}</p>
+      {[...new Set(appointments)].sort().map((from) => (
+        <p key={from} className="text-sm font-semibold text-on-surface mt-1">
+          {t("redelivery.appointment", { slot: slotText(from) })}
+        </p>
+      ))}
+      <div className="mb-4" />
       <div className="space-y-2 max-h-[45vh] overflow-y-auto">
         {option(
           "",

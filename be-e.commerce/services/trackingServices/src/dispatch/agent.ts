@@ -5,7 +5,7 @@ import { getDb } from "../db/client";
 import { AGENT_NOTE_KINDS, agentNotes, dispatchItems, dispatches, hubStaff, hubs, shippers } from "../db/schema";
 import { ScanError, now } from "../services/shipments";
 import { retryDispatchAsAgent, type DispatchView } from "./engine";
-import { lateParcels } from "./late";
+import { lateParcels, stillLate } from "./late";
 import { forecastNow } from "./staffing";
 import { Db, Tx, pushChange, staffOf } from "./log";
 
@@ -99,8 +99,8 @@ export const insertNote = async (
 /** Stores one note and tells its readers; `{saved: false}` when the same driver was asked too lately. */
 export const addNote = async (input: NoteInput): Promise<{ saved: boolean }> => {
   const kind = input.kind as NoteKind;
-  // These are only ever written by the act itself (auto.ts, late.ts, staffing.ts).
-  if (!AGENT_NOTE_KINDS.includes(kind) || ["auto_sent", "grouped", "late", "forecast"].includes(kind)) throw bad();
+  // These are only ever written by the act itself (auto.ts, late.ts, staffing.ts, next.ts).
+  if (!AGENT_NOTE_KINDS.includes(kind) || ["auto_sent", "grouped", "late", "forecast", "borrowing", "lent", "hurry"].includes(kind)) throw bad();
   if (typeof input.hubId !== "string" || !UUID.test(input.hubId)) throw bad();
   const hubId = input.hubId;
   const dispatchId = input.dispatchId === undefined ? null : input.dispatchId;
@@ -302,13 +302,15 @@ export const askDriver = async (staffId: string, driverId: string, body: Record<
   });
 };
 
-export type DriverAsk = { id: string; hubCode: string; hubName: string; count: number | null; createdAt: string };
+export type DriverAsk = { id: string; hubCode: string; hubName: string; count: number | null; createdAt: string; /** About parcels they already have, not about taking work. */ late?: true };
 
-/** Hubs that asked this driver to start taking work lately; empty once they did. */
+/** Hubs that asked this driver to start taking work lately, until they do; and late parcels they were reminded of. */
 export const driverAsks = async (driverId: string): Promise<DriverAsk[]> => {
   const db = getDb();
   const [driver] = await db.select({ onDuty: shippers.onDuty }).from(shippers).where(eq(shippers.userId, driverId));
-  if (!driver || driver.onDuty) return [];
+  if (!driver) return [];
+  const late = await lateAsks(db, driverId);
+  if (driver.onDuty) return late;
   const rows = await db
     .select({ id: agentNotes.id, hubCode: hubs.code, hubName: hubs.name, data: agentNotes.data, createdAt: agentNotes.createdAt })
     .from(agentNotes)
@@ -324,11 +326,25 @@ export const driverAsks = async (driverId: string): Promise<DriverAsk[]> => {
     )
     .orderBy(desc(agentNotes.createdAt))
     .limit(5);
-  return rows.map((r) => ({
+  return [...late, ...rows.map((r) => ({
     id: r.id,
     hubCode: r.hubCode,
     hubName: r.hubName,
     count: typeof r.data.count === "number" ? r.data.count : null,
     createdAt: r.createdAt.toISOString(),
-  }));
+  }))];
+};
+
+/** One reminder for all of them, under the newest note. */
+const lateAsks = async (db: Db, driverId: string): Promise<DriverAsk[]> => {
+  const notes = await db
+    .select({ id: agentNotes.id, hubCode: hubs.code, hubName: hubs.name, data: agentNotes.data, createdAt: agentNotes.createdAt })
+    .from(agentNotes)
+    .innerJoin(hubs, eq(hubs.id, agentNotes.hubId))
+    .where(and(eq(agentNotes.driverId, driverId), eq(agentNotes.kind, "hurry"), gt(agentNotes.createdAt, new Date(now().getTime() - HUB_NOTES_MS))))
+    .orderBy(desc(agentNotes.createdAt));
+  const count = await stillLate(db, driverId, [...new Set(notes.flatMap((n) => n.data.orderIds as string[]))]);
+  if (count === 0) return [];
+  const { id, hubCode, hubName, createdAt } = notes[0];
+  return [{ id, hubCode, hubName, count, createdAt: createdAt.toISOString(), late: true }];
 };

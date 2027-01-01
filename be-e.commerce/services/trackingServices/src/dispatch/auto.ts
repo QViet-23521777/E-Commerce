@@ -1,19 +1,20 @@
 import { createHash } from "crypto";
-import { and, asc, eq, exists, inArray, isNull, ne, notExists, or, sql } from "drizzle-orm";
+import { and, asc, eq, exists, gte, inArray, isNull, lt, lte, ne, notExists, or, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { dispatchItems, dispatchLog, dispatches, shipmentLegs, shipments, shippers } from "../db/schema";
+import { LEAD_MS, MAX_FAILS } from "../routing/slots";
 import { ScanError, now } from "../services/shipments";
 import { pinFinder } from "../services/shippers";
 import { UUID, bad, insertNote, lastNoteAt, shortText, strings } from "./agent";
+import { MAX_CAPACITY } from "./config";
 import { heldLegs } from "./drivers";
-import { activeCount, loadCandidates, openDispatch, retryLocked, type DispatchView } from "./engine";
+import { AGENT, activeCount, loadCandidates, openDispatch, retryLocked, type DispatchView } from "./engine";
 import { Db, Tx, pushChange, staffOf } from "./log";
 import { LegKind, mayCarry } from "./rules";
 
 // Loads the dispatch assistant sends out by itself. It decides what goes together;
 // this file decides what it may see and touch.
 
-const AGENT = "agent";
 const MAX_LOAD = 30;
 const MAX_GROUP = 20;
 const GROUP_GAP_MS = 10 * 60 * 1000;
@@ -35,8 +36,10 @@ type Leg = typeof shipmentLegs.$inferSelect;
 
 const nextSeq = sql`CASE WHEN ${shipments.status} = 'created' THEN 1 ELSE ${shipments.currentLegSeq} + 1 END`;
 
-/** Parcels waiting for a carrier that no person has a say in: not taken back by the hub, not failed at the door. */
-const sendable = (db: Db | Tx, orderIds?: string[]) =>
+/**
+ * Parcels waiting for a carrier that no person has a say in: not taken back by the hub, and
+ * after a failed delivery only once the time agreed on with the buyer is near. */
+export const sendable = (db: Db | Tx, orderIds?: string[]) =>
   db
     .select({ s: shipments, leg: shipmentLegs })
     .from(shipments)
@@ -49,7 +52,11 @@ const sendable = (db: Db | Tx, orderIds?: string[]) =>
         inArray(shipmentLegs.mode, ["road", "last_mile"]),
         eq(shipmentLegs.status, "pending"),
         isNull(shipmentLegs.carrierId),
-        or(ne(shipmentLegs.mode, "last_mile"), eq(shipments.attempts, 0)),
+        or(
+          ne(shipmentLegs.mode, "last_mile"),
+          eq(shipments.attempts, 0),
+          and(lt(shipments.attempts, MAX_FAILS), lte(shipments.redeliverFrom, new Date(now().getTime() + LEAD_MS))),
+        ),
         notExists(
           db
             .select({ one: sql`1` })
@@ -65,7 +72,13 @@ const sendable = (db: Db | Tx, orderIds?: string[]) =>
                       db
                         .select({ one: sql`1` })
                         .from(dispatchLog)
-                        .where(and(eq(dispatchLog.dispatchId, dispatchItems.dispatchId), eq(dispatchLog.type, "dispatch_cancelled"))),
+                        .where(and(eq(dispatchLog.dispatchId, dispatchItems.dispatchId), eq(dispatchLog.type, "dispatch_cancelled"),
+                            // Taken back before the agreed time came near: that was an earlier try.
+                            or(
+                              isNull(shipments.redeliverFrom),
+                              gte(dispatchLog.createdAt, sql`${shipments.redeliverFrom} - ${LEAD_MS / 1000} * interval '1 second'`),
+                            ),
+                          )),
                     ),
                   ),
                 ),
@@ -152,7 +165,7 @@ export const agentQueue = async (): Promise<AgentQueue> => {
 export const agentSend = async (body: Record<string, unknown>): Promise<DispatchView> => {
   if (typeof body.hubId !== "string" || !UUID.test(body.hubId)) throw bad();
   const hubId = body.hubId;
-  const orderIds = strings(body.orderIds, 1, MAX_LOAD);
+  const orderIds = strings(body.orderIds, 1, MAX_CAPACITY);
   const preferred = shortText(body.preferredDriverId, 128);
   const why = shortText(body.detail, MAX_REASON) ?? null;
   return openDispatch({
@@ -193,6 +206,10 @@ export const agentGroup = async (body: Record<string, unknown>): Promise<Dispatc
     if (found.length !== ids.length || !found.every(alike)) {
       throw new ScanError(409, "Các lượt này không gom được với nhau"); // i18n-ignore: only the assistant reads it
     }
+    // Divided, or offered to other hubs, on purpose: joining them again would undo it.
+    if (found.some((d) => d.tries > 0 || d.borrow)) {
+      throw new ScanError(409, "Các lượt này vừa được chia"); // i18n-ignore: only the assistant reads it
+    }
     if (await lastNoteAt(tx, target.id, "grouped", GROUP_GAP_MS)) {
       throw new ScanError(429, "Lượt này vừa được gom"); // i18n-ignore: only the assistant reads it
     }
@@ -204,7 +221,7 @@ export const agentGroup = async (body: Record<string, unknown>): Promise<Dispatc
     if (size > MAX_LOAD) throw new ScanError(409, "Nhóm quá lớn"); // i18n-ignore: only the assistant reads it
     // Grouping must not turn loads someone could still carry into one nobody can.
     const fits = (await loadCandidates(tx, target)).some(
-      (c) => c.onDuty && mayCarry(target.legKind, c) && c.capacity - c.held >= size,
+      (c) => c.onDuty && !c.unsuited && mayCarry(target.legKind, c) && c.capacity - c.held >= size,
     );
     if (!fits) throw new ScanError(409, "Chưa ai đủ chỗ cho cả nhóm"); // i18n-ignore: only the assistant reads it
     await tx

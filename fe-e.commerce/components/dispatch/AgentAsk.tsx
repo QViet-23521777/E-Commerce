@@ -10,8 +10,9 @@ import { PRIMARY } from "./styles";
 import { useDispatchRefresh } from "./useDispatchRefresh";
 
 /**
- * A hub that needs this driver while their "Nhận việc" is off. Only the driver
- * turns it on: the assistant asks, it never decides for them.
+ * A hub that needs this driver while their "Nhận việc" is off, and late parcels
+ * they already have. Only the driver turns work on: the assistant asks, it never
+ * decides for them.
  */
 export default function AgentAsk({ onDuty, onChange }: { onDuty: boolean; onChange: () => void }) {
   const t = useTranslations();
@@ -29,8 +30,8 @@ export default function AgentAsk({ onDuty, onChange }: { onDuty: boolean; onChan
   useEffect(load, [load, onDuty]);
   useDispatchRefresh(load);
 
-  if (onDuty || asks.length === 0) return null;
-  const ask = asks[0];
+  const late = asks.find((a) => a.late);
+  const ask = onDuty ? undefined : asks.find((a) => !a.late);
 
   async function turnOn() {
     unlockSound();
@@ -47,7 +48,18 @@ export default function AgentAsk({ onDuty, onChange }: { onDuty: boolean; onChan
     }
   }
 
+  const hurry = late && (
+    <section role="alert" className="mb-6 border-2 border-orange-400 bg-orange-50 rounded-xl p-4">
+      <p className="flex items-start gap-2 text-sm text-on-surface">
+        <BellRing className="w-4 h-4 shrink-0 mt-0.5 text-orange-600" />
+        <span>{t("dispatch.agent.hurry", { count: late.count ?? 1 })}</span>
+      </p>
+    </section>
+  );
+  if (!ask) return hurry ?? null;
   return (
+    <>
+    {hurry}
     <section role="alert" className="mb-6 border-2 border-orange-400 bg-orange-50 rounded-xl p-4">
       <p className="flex items-start gap-2 text-sm text-on-surface">
         <BellRing className="w-4 h-4 shrink-0 mt-0.5 text-orange-600" />
@@ -65,5 +77,6 @@ export default function AgentAsk({ onDuty, onChange }: { onDuty: boolean; onChan
       </div>
       {error && <p className="text-sm text-error mt-2">{noticeText(t, error)}</p>}
     </section>
+    </>
   );
 }

@@ -40,6 +40,7 @@ test("no bearer -> 401 on every tracking route, service untouched", async () => 
     for (const [m, p] of [
       ["GET", "/api/tracking/orders/x"],
       ["GET", "/api/tracking/orders/x/way"],
+      ["PUT", "/api/tracking/orders/x/redelivery"],
       ["GET", "/api/tracking/orders/x/chat"],
       ["POST", "/api/tracking/orders/x/chat"],
       ["POST", "/api/tracking/orders/x/chat/read"],
@@ -51,6 +52,24 @@ test("no bearer -> 401 on every tracking route, service untouched", async () => 
       assert.equal(res.status, 401, `${m} ${p}`);
     }
     assert.equal(s.calls.length, 0);
+  } finally {
+    s.restore();
+  }
+});
+
+test("choosing a new delivery time reaches the service as that buyer", async () => {
+  const s = setup("user");
+  try {
+    const body = JSON.stringify({ from: "2027-03-11T01:00:00.000Z" });
+    const res = await req("/api/tracking/orders/ord1/redelivery", {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${s.token}`, "content-type": "application/json" },
+      body,
+    });
+    assert.equal(res.status, 200);
+    assert.equal(s.calls[0].url, "http://tracking-service/api/tracking/orders/ord1/redelivery");
+    assert.equal(s.calls[0].method, "PUT");
+    assert.equal(s.calls[0].headers["x-user-id"], "user_1");
   } finally {
     s.restore();
   }

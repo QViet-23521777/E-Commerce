@@ -24,6 +24,7 @@ import { noticeText, tDesc, type Notice } from "@/lib/i18nKeys";
 import { isLoggedIn } from "@/lib/auth";
 import { legPoints, toLatLng, type GeoPoint } from "@/lib/geo";
 import { shortOrderId } from "@/lib/orderCode";
+import { useSlotText } from "@/lib/useSlotText";
 import { distanceText, routeOrigin, routeTarget, straightMeters, targetKey } from "@/lib/shipperRoute";
 import {
   completeJob,
@@ -46,6 +47,7 @@ type Dialog = { orderId: string; kind: "delivered" | "failed" } | null;
 
 export default function ShipperPage() {
   const t = useTranslations();
+  const slotText = useSlotText();
   const locale = useLocale();
   const at = useWhen();
   const router = useRouter();
@@ -155,7 +157,8 @@ export default function ShipperPage() {
   }, [isShipper, activeId, moveTo]);
 
   const people = useMemo(() => (data ? buyersOf(data.jobs, data.parcels) : []), [data]);
-  const target = data ? routeTarget(data.jobs, pickedId, activeId, data.parcels, data.hub) : null;
+  const base = data ? (data.workHub ?? data.hub) : null;
+  const target = data && base ? routeTarget(data.jobs, pickedId, activeId, data.parcels, base) : null;
   const wayKey = targetKey(target);
   const wayOrder = target?.kind === "stop" ? target.orderId : undefined;
   useEffect(() => {
@@ -347,7 +350,8 @@ export default function ShipperPage() {
   }
 
   const jobs: ShipperJob[] = data.jobs;
-  const { lat: hubLat, lng: hubLng } = data.hub;
+  const workHub = data.workHub ?? data.hub;
+  const { lat: hubLat, lng: hubLng } = workHub;
   const hubAt = hubLat !== undefined && hubLng !== undefined ? { lat: hubLat, lng: hubLng } : null;
   // A straight line only once the road is known to be missing, so it never flashes first.
   const straight = answered && !route;
@@ -454,6 +458,11 @@ export default function ShipperPage() {
                             <span className="block text-sm text-on-surface mt-0.5 break-words">
                               {j.destAddress || t("shipper.noAddress")}
                             </span>
+                            {j.redeliver && (
+                              <span className="block text-xs font-semibold text-on-surface mt-1">
+                                {t("redelivery.appointment", { slot: slotText(j.redeliver.from) })}
+                              </span>
+                            )}
                             {!j.dest && (
                               <span className="block text-xs font-semibold text-error mt-1">{t("shipper.noPin")}</span>
                             )}
@@ -511,14 +520,14 @@ export default function ShipperPage() {
             )}
             {target?.kind === "hub" && me && (
               <p className="mb-3 text-sm text-on-surface">
-                <span className="font-semibold">{t("shipper.wayToHub", { hub: data.hub.name })}</span>
+                <span className="font-semibold">{t("shipper.wayToHub", { hub: workHub.name })}</span>
                 <span className="block">{wayText(target.at, wayKey)}</span>
               </p>
             )}
             <div className="h-[420px] lg:h-[calc(100vh-200px)] min-h-[360px] border-2 border-deep-navy rounded-xl overflow-hidden">
               <ShipperMap
                 jobs={jobs}
-                hub={hubAt && { name: data.hub.name, at: hubAt }}
+                hub={hubAt && { name: workHub.name, at: hubAt }}
                 me={me}
                 target={target?.at ?? null}
                 targetId={wayKey}

@@ -639,6 +639,35 @@
       "since": "Cập nhật lúc {time}"
     }
   },
+  "redelivery": {
+    "slot": {
+      "morning": "sáng {day}",
+      "afternoon": "chiều {day}",
+      "evening": "tối {day}"
+    },
+    "part": {
+      "morning": "Sáng",
+      "afternoon": "Chiều",
+      "evening": "Tối"
+    },
+    "choose": "Chọn lúc nhận lại hàng",
+    "chooseHint": "Shipper chưa giao được cho bạn. Nếu bạn chưa chọn trong 12 giờ, hệ thống sẽ hẹn vào buổi sáng gần nhất.",
+    "missed": "Đơn chưa giao được vào {slot}, bạn chọn buổi khác nhé.",
+    "waitingBuyer": "Đang chờ khách chọn lúc nhận lại hàng",
+    "booked": "Giao lại {slot}",
+    "hours": "Từ {from} đến {to}.",
+    "bySystem": "Bạn chưa chọn nên hệ thống hẹn giúp, bạn vẫn đổi được.",
+    "searching": "Đang tìm người giao",
+    "searchingHint": "Đơn chưa giao được vào {slot}. Bạn chờ thêm hoặc chọn buổi khác nhé.",
+    "accepted": "Shipper đã nhận đơn của bạn",
+    "contact": "Kho sẽ liên hệ với bạn",
+    "contactHint": "Đơn đã giao nhiều lần mà chưa được.",
+    "change": "Đổi giờ",
+    "saving": "Đang lưu",
+    "failed": "Chưa lưu được giờ hẹn, bạn thử lại nhé.",
+    "appointment": "Hẹn giao {slot}",
+    "offer": "{count} kiện hẹn giao {slot}"
+  },
   "profile": {
     "account": "Tài khoản",
     "personalTitle": "Thông tin cá nhân",
@@ -1751,6 +1780,17 @@
       "offerAccepted": "{who} đã nhận đơn {count} kiện",
       "offerAcceptedNoCount": "{who} đã nhận đơn",
       "offerDeclined": "{who} đã từ chối đơn",
+      "offerDeclinedWhy": {
+        "many": "{who} từ chối: nhiều quá, nhận được {count} kiện",
+        "far": "{who} từ chối: xa quá",
+        "later": "{who} từ chối: {count} phút nữa mới đi được",
+        "off": "{who} từ chối: nghỉ hôm nay",
+        "other": "{who} từ chối: lý do khác",
+        "N": "{who} từ chối: chỉ đi hướng Bắc",
+        "E": "{who} từ chối: chỉ đi hướng Đông",
+        "S": "{who} từ chối: chỉ đi hướng Nam",
+        "W": "{who} từ chối: chỉ đi hướng Tây"
+      },
       "offerExpired": "{who} không trả lời, đơn chuyển cho người khác",
       "waiting": "Chưa có ai nhận đơn {count} kiện, đang chờ người rảnh",
       "waitingNoCount": "Chưa có ai nhận đơn, đang chờ người rảnh",
@@ -1889,7 +1929,35 @@
       "decline": "Từ chối",
       "accept": "Nhận",
       "sending": "Đang gửi…",
-      "sendFailed": "Chưa gửi được câu trả lời, hãy thử lại."
+      "sendFailed": "Chưa gửi được câu trả lời, hãy thử lại.",
+      "helps": "Giúp {hub} giao đơn. Bạn tới kho đó lấy hàng.",
+      "why": {
+        "title": "Vì sao bạn từ chối?",
+        "many": "Bạn nhận được mấy kiện?",
+        "later": "Bao lâu nữa bạn đi được?",
+        "direction": "Bạn đi được hướng nào?",
+        "other": "Lý do khác",
+        "reason": {
+          "many": "Nhiều quá",
+          "far": "Xa quá",
+          "later": "Lát nữa",
+          "direction": "Chỉ đi một hướng",
+          "off": "Nghỉ hôm nay",
+          "other": "Lý do khác"
+        },
+        "area": {
+          "N": "Bắc",
+          "E": "Đông",
+          "S": "Nam",
+          "W": "Tây"
+        },
+        "parcels": "{count} kiện",
+        "minutes": "{count} phút",
+        "noDetails": "Đừng ghi tên, số điện thoại hay địa chỉ của khách.",
+        "send": "Gửi",
+        "back": "Quay lại",
+        "skip": "Không nói lý do"
+      }
     },
     "duty": {
       "takeJobs": "Nhận việc",
@@ -2001,6 +2069,7 @@
       "ask": "{hub} đang cần bạn chở hàng.",
       "askCount": "{hub} đang cần bạn chở {count} kiện.",
       "turnOn": "Bật nhận việc",
+      "hurry": "Bạn đang giữ {count} kiện đã quá ngày hẹn. Hãy lấy và giao sớm, hoặc nhắn kho nếu có vướng mắc.",
       "askHint": "Bạn tự quyết định; bỏ qua nếu đang nghỉ.",
       "loadTitle": "{codes} chưa có người chở",
       "loadTitleMany": "{count} kiện đi chung chưa có người chở",
@@ -2033,7 +2102,8 @@
         "asking": "Đang hỏi người chở, bạn đợi thêm chút.",
         "nobody": "Chưa ai nhận chở, bạn chọn cách xử lý nhé.",
         "unassigned": "Chưa giao cho ai, bạn bấm Giao đơn nhé.",
-        "failed": "Đã giao hụt {count} lần, bạn hẹn lại khách rồi giao lại nhé."
+        "failed": "Đã giao hụt {count} lần, khách đang chọn giờ nhận lại. Bạn giao sớm hơn cũng được.",
+        "failedOften": "Đã giao hụt {count} lần, bạn liên hệ khách để quyết định giao tiếp hay trả hàng."
       },
       "noShipper": "Kho không còn shipper nào, cần thêm người.",
       "noShipperHint": "Admin cũng thấy tin này để điều người tới.",
@@ -2045,7 +2115,9 @@
         "pickup": "{count} kiện lấy ở shop",
         "expected": "Sắp tới giờ cao điểm, dự kiến thêm {count} kiện",
         "nobody": "Không còn ai đang nghỉ mà chở được, kho cần thêm người."
-      }
+      },
+      "borrowing": "Chưa ai của kho nhận lượt {count} kiện, đang mời shipper rảnh của kho gần đây.",
+      "lent": "{code} của kho bạn đang rảnh và đã nhận giúp kho {hub} {count} kiện."
     },
     "area": {
       "title": "Xin đổi khu vực",
@@ -2141,8 +2213,11 @@
     "clearSelection": "Bỏ chọn",
     "leave": "Rời kho",
     "save": "Lưu",
+    "needsHub": "Cần kho xử lý",
     "row": {
       "select": "Chọn {id}",
+      "failed": "Giao hụt {count} lần",
+      "needsHub": "Bạn liên hệ khách để quyết định giao tiếp hay trả hàng.",
       "waitingNoOne": "Chưa có ai nhận, đang chờ người rảnh",
       "asking": "Đang hỏi {who}",
       "carrier": "Người chở: {who}",

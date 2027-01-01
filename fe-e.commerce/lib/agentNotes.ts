@@ -1,4 +1,5 @@
 import type { AgentNote, DriverCard, Lack } from "./dispatch";
+import { MAX_FAILS } from "./redelivery.ts";
 import type { HubShipment } from "./tracking";
 
 /** Message key and values of one note; the driver code and numbers come from the assistant. */
@@ -20,6 +21,10 @@ export const agentNoteText = (n: AgentNote): { key: string; values: Record<strin
       return { key: n.data.lacks === "shipper" ? "dispatch.agent.forecast.shipper" : "dispatch.agent.forecast.driver", values: {} };
     case "auto_sent":
       return { key: "dispatch.agent.autoSent", values: { count } };
+    case "borrowing":
+      return { key: "dispatch.agent.borrowing", values: { count } };
+    case "lent":
+      return { key: "dispatch.agent.lent", values: { count, code: n.data.driverCode ?? "?", hub: n.data.hubCode ?? "?" } };
     case "grouped":
       return { key: "dispatch.agent.grouped", values: { count } };
     default:
@@ -124,6 +129,8 @@ export const lateHint = (s: HubShipment): { key: string; values: Record<string, 
   if (s.nextLeg?.mode === "air" || s.nextLeg?.mode === "sea") return key("transport");
   if (s.dispatch?.status === "offering") return key("asking");
   if (s.dispatch?.status === "waiting") return key("nobody");
-  if (s.attempts) return { key: "dispatch.agent.lateHint.failed", values: { count: s.attempts } };
+  if (s.attempts) {
+    return { key: `dispatch.agent.lateHint.${s.attempts >= MAX_FAILS ? "failedOften" : "failed"}`, values: { count: s.attempts } };
+  }
   return key("unassigned");
 };

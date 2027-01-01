@@ -14,10 +14,13 @@ import {
 import { haversineKm } from "../gps/location";
 import { sellerAddress } from "../lookup/seller";
 import { UserProfile, userProfile } from "../lookup/users";
+import { slotPending, slotView } from "../routing/slots";
 import { ScanError, coarseAddress, currentSeq, now } from "../services/shipments";
+import { pinFinder } from "../services/shippers";
 import { dispatchConfig } from "./config";
 import { DriverRow, driverLocations, heldLegs } from "./drivers";
 import type { LogType } from "./log";
+import { Areas, areasOf } from "./refusals";
 import { DriverKind, DriverState, LegKind, driverState } from "./rules";
 
 const SELLER = "Người bán"; // i18n-ignore: data, the FE translates it
@@ -63,6 +66,12 @@ export type OfferView = {
   distanceKm: number | null;
   /** Cities only: the driver has not accepted yet. */
   addresses: string[];
+  /** How many parcels lie in which direction from the hub. */
+  areas: Areas;
+  /** The nearby hub that needs help, when it is not the driver's own. */
+  helps: string | null;
+  /** Times agreed on with buyers after a failed delivery. */
+  appointments: { from: string; to: string; count: number }[];
   expiresAt: string;
   serverNow: string;
 };
@@ -83,6 +92,8 @@ export type DriverParcel = {
   handedOver: boolean;
   /** The shop for a pickup, the buyer for the last mile, null between hubs. */
   address: string | null;
+  /** The time agreed on with the buyer after a failed delivery. */
+  redeliver: { from: string; to: string } | null;
   actions: ("picked_up" | "arrived")[];
 };
 export type LegRowView = {
@@ -313,15 +324,26 @@ export const driverParcels = async (driverId: string): Promise<DriverParcel[]> =
           : legKind === "pickup"
             ? (addresses.get(shipment.sellerIds[0]) ?? null)
             : null,
+      redeliver: legKind === "last_mile" ? slotView(shipment) : null,
       actions: legKind === "last_mile" ? [] : handedOver ? ["arrived"] : legKind === "pickup" ? ["picked_up"] : [],
     } satisfies DriverParcel;
   });
 };
 
+/** Times agreed on with buyers, earliest first, and how many parcels each. */
+const appointmentsOf = (parcels: { redeliverFrom: Date | null; redeliverTo: Date | null }[]): OfferView["appointments"] => {
+  const out = new Map<string, OfferView["appointments"][number]>();
+  for (const p of parcels) {
+    const slot = slotView(p)!;
+    out.set(slot.from, { ...slot, count: (out.get(slot.from)?.count ?? 0) + 1 });
+  }
+  return [...out.values()].sort((a, b) => (a.from < b.from ? -1 : 1));
+};
+
 /** The offer waiting for this driver's answer, or null. */
 export const currentOffer = async (driverId: string): Promise<OfferView | null> => {
   const db = getDb();
-  await driverRow(driverId);
+  const driver = await driverRow(driverId);
   const at = now();
   const [row] = await db
     .select({ offer: dispatchOffers, d: dispatches })
@@ -330,13 +352,15 @@ export const currentOffer = async (driverId: string): Promise<OfferView | null> 
     .where(and(eq(dispatchOffers.driverId, driverId), eq(dispatchOffers.status, "open"), gt(dispatchOffers.expiresAt, at)));
   if (!row) return null;
   const parcels = await db
-    .select({ address: shipments.destAddress })
+    .select({ address: shipments.destAddress, destLat: shipments.destLat, destLng: shipments.destLng, redeliverFrom: shipments.redeliverFrom, redeliverTo: shipments.redeliverTo })
     .from(dispatchItems)
     .innerJoin(shipments, eq(shipments.id, dispatchItems.shipmentId))
     .where(and(eq(dispatchItems.dispatchId, row.d.id), eq(dispatchItems.active, true)));
   const [hub] = await db.select().from(hubs).where(eq(hubs.id, row.d.hubId));
   const point = (await driverLocations([driverId])).get(driverId);
   const nameOf = await hubNames();
+  const pin = await pinFinder(db);
+  const toBuyer = row.d.legKind === "last_mile";
   return {
     id: row.offer.id,
     from: row.d.legKind === "pickup" ? SELLER : hub.name,
@@ -348,6 +372,9 @@ export const currentOffer = async (driverId: string): Promise<OfferView | null> 
       row.d.legKind === "last_mile"
         ? [...new Set(parcels.map((p) => coarseAddress(p.address)).filter((a): a is string => !!a))]
         : [],
+    areas: toBuyer ? areasOf(hub, parcels.flatMap((p) => (pin(p) ? [{ at: pin(p)! }] : []))) : {},
+    helps: toBuyer && driver.hubId !== row.d.hubId ? hub.name : null,
+    appointments: appointmentsOf(row.d.legKind === "last_mile" ? parcels.filter((p) => slotPending(p, at)) : []),
     expiresAt: row.offer.expiresAt.toISOString(),
     serverNow: at.toISOString(),
   };

@@ -118,3 +118,20 @@ Mỗi vòng, agent so số kiện cần chở trong 24 giờ tới của từng 
 
 - Bật: `AGENT_FORECAST=1` trong `.env`, rồi tạo lại container `watch`. Cần migration 0007.
 - Giờ cao điểm: `AGENT_PEAK_HOURS=1`, mặc định tắt. Chỉ chạy với kho có ít nhất 14 ngày có hàng và 200 kiện trong 28 ngày. Luật: `src/forecast.ts`.
+
+## Chia đơn bằng thuật toán, xử lý lượt kẹt bằng LangGraph (mặc định TẮT)
+Máy chủ tính sẵn vài phương án chia đơn cho cả kho, agent chỉ chọn và gửi đi. Địa chỉ khách không rời máy chủ, AI chỉ thấy mã người chở, số kiện, km, phút và số đơn trễ.
+
+- `AGENT_PLANNER=1`: chia theo phương án máy chủ. Máy chủ phải có `/internal/agent/plans`. Máy chủ không trả lời được thì agent tự quay về cách gom cũ.
+- `AGENT_PLANNER_AI=1`: AI chọn khi các phương án gần bằng nhau. Kết quả so sánh cho thấy gần như không lợi hơn, nên để tắt.
+- `AGENT_BRAIN=langgraph`: lượt kẹt chạy bằng `src/stuck-graph.ts`. Có thêm `AGENT_PLANNER=1` thì chia nhỏ được lượt kẹt.
+- Tắt: bỏ các dòng trên rồi tạo lại container `watch`.
+- So sánh các cách: `scripts/compare/`, kết quả ở `KET-QUA-SO-SANH.md`.
+
+## Shipper từ chối có lý do
+
+- `AGENT_NEXT=1` (cần `AGENT_AUTO_DISPATCH=1`, máy chủ có migration 0011): chuyến bị từ chối được chia theo hướng, giảm số kiện, chờ người hẹn lại, hoặc mời shipper rảnh của kho gần đây. Chỉ shipper đó cần đồng ý.
+- `AGENT_NEXT_READ=1`: AI đọc lý do gõ bằng chữ. `AGENT_NEXT_AI=1`: AI chọn bước. Bỏ trống cả hai thì không gọi AI.
+- Kho là bước cuối cùng với mọi agent: lượt kẹt thì chia, mời lại, nhắn người chở trước (`src/hub-last.ts`, chờ 15 phút); đơn muộn thì nhắc người đang giữ kiện trước, chờ theo quãng đường và số điểm họ còn phải ghé (`waitFor` trong `src/late.ts`); thiếu người thì mời người đang nghỉ trước 20 phút, chỉ từ 7 giờ tới 20 giờ. Máy chủ cần migration 0012.
+- AI không trả lời (hết lượt, quá tải) thì code làm thay ngay. Hỏng 2 lần liền thì nghỉ gọi AI 15 phút rồi tự thử lại: `src/ai-rest.ts`.
+- Code: `src/next-pass.ts` (vòng chạy), `src/next-graph.ts` (LangGraph). Kết quả so sánh: `KET-QUA-SO-SANH.md`.

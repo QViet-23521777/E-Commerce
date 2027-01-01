@@ -13,7 +13,8 @@ const lookup = (json: unknown, key: string) =>
 const logTypes: [string, string | null, Record<string, unknown>][] = [
   ["offer_sent", "a", { count: 1 }], ["offer_sent", "a", {}],
   ["offer_accepted", "a", { count: 1 }], ["offer_accepted", "a", {}],
-  ["offer_declined", "a", {}], ["offer_expired", "a", {}],
+  ["offer_declined", "a", {}], ["offer_declined", "a", { reason: "many", value: 3 }], ["offer_declined", "a", { reason: "far" }], ["offer_declined", "a", { reason: "later", value: 30 }],
+  ["offer_declined", "a", { reason: "direction", area: "N" }], ["offer_declined", "a", { reason: "off" }], ["offer_declined", "a", { reason: "other" }], ["offer_expired", "a", {}],
   ["dispatch_waiting", "a", { count: 1 }], ["dispatch_waiting", "a", {}],
   ["dispatch_cancelled", "a", {}], ["parcel_released", "a", {}],
   ["handed_over", "a", { count: 1 }], ["handed_over", "a", { orderId: "x" }],

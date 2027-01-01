@@ -6,6 +6,8 @@ import { useTranslations } from "next-intl";
 import { parcelActions } from "@/lib/dispatchView";
 import { shortOrderId } from "@/lib/orderCode";
 import { placeText, translateOr } from "@/lib/i18nKeys";
+import { needsHub } from "@/lib/redelivery";
+import { useSlotText } from "@/lib/useSlotText";
 import type { HubShipment, ScanType } from "@/lib/tracking";
 import { PRIMARY, SECONDARY } from "./styles";
 
@@ -51,6 +53,7 @@ export default function HubParcelRow({
   extra?: ReactNode;
 } & ParcelHandlers) {
   const t = useTranslations();
+  const slotText = useSlotText();
   const can = parcelActions(s);
   const nothing = !can.dispatch && !can.handOver && can.scans.length === 0;
   const d = s.dispatch;
@@ -90,6 +93,11 @@ export default function HubParcelRow({
               {t("hub.row.late", { count: s.daysLate })}
             </span>
           )}
+          {!!s.attempts && (
+            <span className="px-2 py-0.5 rounded-full border text-[11px] font-semibold bg-amber-50 text-amber-800 border-amber-200">
+              {t("hub.row.failed", { count: s.attempts })}
+            </span>
+          )}
         </div>
         {s.nextLeg && (
           <p className="text-xs font-semibold text-on-surface mt-0.5">
@@ -100,6 +108,12 @@ export default function HubParcelRow({
           <User className="w-3 h-3 shrink-0" />
           {[s.recipient, s.address].filter(Boolean).join(" · ") || t("hub.row.noRecipient")}
         </p>
+        {s.redeliver && (
+          <p className="text-xs font-semibold text-on-surface mt-0.5">
+            {t("redelivery.appointment", { slot: slotText(s.redeliver.from) })}
+          </p>
+        )}
+        {!hint && needsHub(s) && <p className="text-xs font-medium text-red-800 mt-0.5">{t("hub.row.needsHub")}</p>}
         {hint && <p className="text-xs font-medium text-red-800 mt-0.5">{hint}</p>}
         {note && <p className="text-xs text-violet-700 mt-0.5 tabular-nums">{note}</p>}
       </div>

@@ -3,12 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { answerOffer, errorNotice, fetchOffer, type OfferView } from "@/lib/dispatch";
+import { answerOffer, errorNotice, fetchOffer, type OfferView, type Refusal } from "@/lib/dispatch";
 import { noticeText, placeText, type Notice } from "@/lib/i18nKeys";
 import { useFormat } from "@/lib/useFormat";
+import { useSlotText } from "@/lib/useSlotText";
 import { clock, remainingMs } from "@/lib/dispatchView";
 import { isLoggedIn } from "@/lib/auth";
 import { useSocketConnected, useSocketEvent } from "@/lib/socket";
+import RefusalForm from "./RefusalForm";
 import { chime, soundReady, unlockSound } from "./chime";
 
 /** Fired on the window after the driver answered, so the page reloads at once. */
@@ -25,12 +27,15 @@ type Shown = { offer: OfferView; at: number };
 /** The new-offer popup of the driver portal: what, from where to where, and how long is left. */
 export default function OfferPopup() {
   const t = useTranslations();
+  const slotText = useSlotText();
   const f = useFormat();
   const pathname = usePathname();
   const active = pathname !== "/shipper/login";
   const [shown, setShown] = useState<Shown | null>(null);
   const [left, setLeft] = useState(0);
   const [busy, setBusy] = useState(false);
+  /** The offer they are about to decline, while they say why. */
+  const [saying, setSaying] = useState<string | null>(null);
   const [refused, setRefused] = useState<Notice | null>(null);
   const [muted, setMuted] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -122,14 +127,14 @@ export default function OfferPopup() {
     return () => clearTimeout(timer);
   }, [refused]);
 
-  async function answer(how: "accept" | "decline") {
+  async function answer(how: "accept" | "decline", why?: Refusal) {
     if (!shown || answering.current || performance.now() - appearedAt.current < SETTLE_MS) return;
     answering.current = true;
     round.current++;
     setBusy(true);
     let settled = true;
     try {
-      await answerOffer(shown.offer.id, how);
+      await answerOffer(shown.offer.id, how, why);
     } catch (e) {
       setRefused(errorNotice(e, "dispatch.offer.sendFailed"));
       // 409: the offer is gone. Anything else: it may still be theirs, so keep it up.
@@ -176,6 +181,7 @@ export default function OfferPopup() {
               <p id="offer-route" className="text-lg font-bold text-deep-navy">
                 {route}
               </p>
+              {shown.offer.helps && <p className="text-sm font-semibold text-on-surface mt-1">{t("dispatch.offer.helps", { hub: shown.offer.helps })}</p>}
               <p className="text-sm text-on-surface-variant mt-1">
                 {[
                   t("dispatch.offer.count", { count: shown.offer.count }),
@@ -187,13 +193,27 @@ export default function OfferPopup() {
                   .filter(Boolean)
                   .join(" · ")}
               </p>
-              {shown.offer.legKind === "last_mile" && (
+              {(shown.offer.appointments ?? []).map((a) => (
+                <p key={a.from} className="text-sm font-semibold text-on-surface mt-1">
+                  {t("redelivery.offer", { count: a.count, slot: slotText(a.from) })}
+                </p>
+              ))}
+              {shown.offer.legKind === "last_mile" && saying !== shown.offer.id && (
                 <p className="text-xs text-on-surface-variant mt-2">{t("dispatch.offer.fullAddress")}</p>
               )}
               {muted && <p className="text-xs text-on-surface-variant mt-2">{t("dispatch.offer.unmute")}</p>}
+              {saying === shown.offer.id ? (
+                <div className="mt-5">
+                  <RefusalForm offer={shown.offer} busy={busy} onSend={(why) => void answer("decline", why)} onBack={() => setSaying(null)} />
+                </div>
+              ) : (
               <div className="grid grid-cols-2 gap-3 mt-5">
                 <button
-                  onClick={() => void answer("decline")}
+                  onClick={() => {
+                    // An older server takes no reasons and sends no areas.
+                    if (shown.offer.areas) setSaying(shown.offer.id);
+                    else void answer("decline");
+                  }}
                   disabled={busy}
                   className="h-12 rounded-xl border-2 border-deep-navy/20 text-sm font-semibold text-deep-navy hover:border-deep-navy disabled:opacity-50"
                 >
@@ -207,6 +227,7 @@ export default function OfferPopup() {
                   {busy ? t("dispatch.offer.sending") : t("dispatch.offer.accept")}
                 </button>
               </div>
+              )}
             </div>
           </div>
         </div>
