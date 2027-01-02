@@ -138,7 +138,7 @@ export const loadCandidates = async (tx: Tx, d: DispatchRow): Promise<Candidate[
  */
 const unsuitedFor = async (tx: Tx, d: DispatchRow, ids: string[]): Promise<Set<string>> => {
   if (d.createdBy !== AGENT) return new Set();
-  const told = await toldBy(tx, ids);
+  const told = await toldBy(tx, ids, d.id);
   const when = now();
   const { facts, parcels } = told.size > 0 || d.tries > 0 ? await loadOf(tx, d, when) : { facts: null, parcels: [] };
   // Parcels already offered in another load: a "no" then still stands, unless the reason allows this one.

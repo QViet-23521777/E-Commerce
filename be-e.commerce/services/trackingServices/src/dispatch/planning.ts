@@ -267,7 +267,7 @@ export const splitPlan = async (dispatchId: string): Promise<SplitPlan | null> =
       .from(dispatchOffers)
       .where(and(eq(dispatchOffers.dispatchId, d.id), eq(dispatchOffers.status, "declined")));
     const people = (await loadPeople(tx, [d.hubId], d.toHubId ? [d.toHubId] : [])).filter((p) => !no.some((n) => n.id === p.row.userId));
-    const told = await toldBy(tx, people.map((p) => p.row.userId));
+    const told = await toldBy(tx, people.map((p) => p.row.userId), d.id);
     const codeOf = (id: string) => people.find((p) => p.row.userId === id)?.row.code ?? null;
     const [hub] = await tx.select().from(hubs).where(eq(hubs.id, d.hubId));
     let trips: { courierId: string; ids: string[] }[];

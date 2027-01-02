@@ -1,15 +1,15 @@
-import { and, asc, eq, gt, isNull, lte, or } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNull, lte, ne, or } from "drizzle-orm";
 import { getDb } from "../db/client";
-import { dispatchOffers, dispatches } from "../db/schema";
+import { dispatchItems, dispatchOffers, dispatches, shipments } from "../db/schema";
 import { ScanError, now } from "../services/shipments";
 import { pinFinder } from "../services/shippers";
 import { UUID, bad, insertNote, shortText } from "./agent";
 import { driverState, mayCarry } from "./rules";
 import { AGENT, borrowLocked, reasonCols, retryLocked, whyOf } from "./engine";
-import type { Tx } from "./log";
+import { pushChange, staffOf, type Tx } from "./log";
 import { couriersOf, loadPeople, lockParcels, replaceLoad, roomOf, withinLimits } from "./planning";
 import { fillVehicles, roadKm } from "./planner";
-import { lendersFor, loadOf, refusedThese, stopOf, toldBy } from "./recall";
+import { type Lender, lendersFor, loadOf, refusedThese, stopOf, toldBy } from "./recall";
 import { Areas, Fit, Person, Refusal, Verdict, fitLoads } from "./refusals";
 
 // What to do with a load nobody took: divide it by direction or into smaller
@@ -51,7 +51,8 @@ export const masked = (text: string): string => text.replace(/\d(?:[\s.\-]?\d){5
 const mine = (d: DispatchRow, when: Date) =>
   d.status === "waiting" && d.createdBy === AGENT && (!d.nextAt || d.nextAt <= when);
 
-const look = async (tx: Tx, d: DispatchRow) => {
+/** `joining`: others of this hub are being asked out anyway, so this one need not wait for its own people first. */
+const look = async (tx: Tx, d: DispatchRow, joining = false) => {
   const when = now();
   const at = when.getTime();
   const { hub, parcels, stops, facts } = await loadOf(tx, d, when);
@@ -62,7 +63,7 @@ const look = async (tx: Tx, d: DispatchRow) => {
   );
   const lenders = toBuyers ? await lendersFor(tx, hub.id) : [];
   const ids = [...new Set([...team, ...lenders].map((p) => p.row.userId))];
-  const told = await toldBy(tx, ids);
+  const told = await toldBy(tx, ids, d.id);
   const no = await refusedThese(tx, parcels.map((p) => p.id));
   // Said no without a reason we can meet: not asked about these parcels again.
   const willing = (id: string) => !no.has(id) || (told.has(id) && told.get(id)!.reason !== "other");
@@ -108,10 +109,14 @@ const look = async (tx: Tx, d: DispatchRow) => {
   const wait: Step[] = waitMin <= LATEST_MIN ? [{ kind: "wait", waitMin }] : [];
   if (waitMin <= SOON_MIN && due > waitMin + START_MIN) steps.push(...wait.splice(0));
   // One of their own who is nearly back is better than someone from elsewhere.
-  const mayAskOut = no.size > 0 || at - d.createdAt.getTime() >= PATIENCE_MS || !team.some((p) => p.row.kind === "shipper");
+  const mayAskOut = joining || no.size > 0 || at - d.createdAt.getTime() >= PATIENCE_MS || !team.some((p) => p.row.kind === "shipper" && !told.get(p.row.userId)?.limit.out);
   const freeHere = team.some((p) => p.row.kind === "shipper" && !p.asked && !no.has(p.row.userId) && !told.has(p.row.userId) &&
     p.row.capacity - p.held >= parcels.length && driverState({ onDuty: true, held: p.held, loadBase: p.row.loadBase }) === "free");
-  if (!d.borrow && lenders.length > 0 && mayAskOut && !freeHere) steps.push({ kind: "borrow", waitMin: null });
+  if (!d.borrow && lenders.length > 0 && mayAskOut && !freeHere) {
+    // A few parcels picked off a big load only leave more loads behind: first ask who could take it whole.
+    const crumbs = (s: Step) => s.fit !== undefined && s.fit.loads.reduce((n, l) => n + l.stops.length, 0) * 2 < parcels.length;
+    steps.splice(0, steps.length, ...steps.filter((s) => !crumbs(s)), { kind: "borrow", waitMin: null });
+  }
   steps.push(...wait);
   return { parcels, facts, told, no, lenders, steps, codes: new Map([...team, ...lenders].map((p) => [p.row.userId, p.row.code])) };
 };
@@ -146,7 +151,7 @@ const jobOf = async (tx: Tx, d: DispatchRow): Promise<NextJob | null> => {
   };
 };
 
-/** Loads that are stuck, oldest first, each with what could be done right now; `resting` wait for someone who said when. */
+/** Loads that are stuck, the biggest first, each with what could be done right now; `resting` wait for someone who said when. */
 export const nextJobs = async (): Promise<{ jobs: NextJob[]; resting: string[] }> => {
   const db = getDb();
   const open = await db
@@ -165,7 +170,44 @@ export const nextJobs = async (): Promise<{ jobs: NextJob[]; resting: string[] }
     .select({ id: dispatches.id })
     .from(dispatches)
     .where(and(eq(dispatches.status, "waiting"), eq(dispatches.createdBy, AGENT), gt(dispatches.nextAt, now())));
+  jobs.sort((a, b) => b.count - a.count);
   return { jobs, resting: resting.map((r) => r.id) };
+};
+
+/**
+ * Joins the hub's other loads that would be lent out too, as far as a lender has
+ * room, so that one person is asked once. Returns the parcels added. Skips what
+ * someone else is changing: we already hold a load and its parcels.
+ */
+const joinLent = async (tx: Tx, d: DispatchRow, lenders: Lender[], size: number): Promise<{ orderIds: string[]; tries: number }> => {
+  const orderIds: string[] = [];
+  let tries = d.tries;
+  let room = Math.max(...lenders.map((l) => l.row.capacity)) - size;
+  const waiting = room > 0
+    ? await tx
+        .select()
+        .from(dispatches)
+        .where(and(eq(dispatches.hubId, d.hubId), ne(dispatches.id, d.id), eq(dispatches.status, "waiting"), eq(dispatches.createdBy, AGENT), eq(dispatches.legKind, d.legKind), eq(dispatches.borrow, false)))
+        .orderBy(asc(dispatches.createdAt), asc(dispatches.id))
+        .limit(MAX_JOBS)
+        .for("update", { skipLocked: true })
+    : [];
+  for (const o of waiting) {
+    if (!mine(o, now())) continue;
+    const { parcels, steps, no } = await look(tx, o, true);
+    if (parcels.length === 0 || parcels.length > room || steps[0]?.kind !== "borrow" || lenders.some((l) => no.has(l.row.userId))) continue;
+    const held = await tx.select({ id: shipments.id }).from(shipments).where(inArray(shipments.id, parcels.map((p) => p.id))).orderBy(asc(shipments.orderId)).for("update", { skipLocked: true });
+    if (held.length !== parcels.length) continue;
+    const closed = await tx.update(dispatchItems).set({ active: false }).where(and(eq(dispatchItems.dispatchId, o.id), eq(dispatchItems.active, true))).returning({ id: dispatchItems.shipmentId });
+    // One taken back just before we held them is no longer ours to send.
+    const still = new Set(closed.map((c) => c.id));
+    await tx.update(dispatches).set({ status: "cancelled", closedAt: now() }).where(eq(dispatches.id, o.id));
+    await pushChange(tx, "agent_note", o.id, await staffOf(tx, [o.hubId]), o.id);
+    orderIds.push(...parcels.filter((p) => still.has(p.id)).map((p) => p.orderId));
+    tries = Math.max(tries, o.tries);
+    room -= parcels.length;
+  }
+  return { orderIds, tries };
 };
 
 /** Does one of the steps, worked out afresh: things may have changed since the assistant looked. */
@@ -184,9 +226,13 @@ export const agentNext = async (dispatchId: string, body: Record<string, unknown
       return { done: step.kind, dispatchIds: [d.id] };
     }
     if (step.kind === "borrow") {
-      await borrowLocked(tx, d);
-      await insertNote(tx, { hubId: d.hubId, dispatchId: d.id, driverId: null, kind: "borrowing", data: { count: seen.parcels.length }, detail: why });
-      return { done: step.kind, dispatchIds: [d.id] };
+      const more = await joinLent(tx, d, seen.lenders, seen.parcels.length);
+      const orderIds = [...seen.parcels.map((p) => p.orderId), ...more.orderIds];
+      let id = d.id;
+      if (more.orderIds.length === 0) await borrowLocked(tx, d);
+      else [id] = await replaceLoad(tx, { ...d, borrow: true, tries: more.tries }, [{ orderIds, rest: true }], why);
+      await insertNote(tx, { hubId: d.hubId, dispatchId: id, driverId: null, kind: "borrowing", data: { count: orderIds.length }, detail: why });
+      return { done: step.kind, dispatchIds: [id] };
     }
     const loads = step.fit!.loads.map((l) => ({ orderIds: l.stops.map((s) => s.id), preferred: l.driverId }));
     const sent = new Set(loads.flatMap((l) => l.orderIds));

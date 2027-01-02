@@ -323,6 +323,75 @@ test("the assistant leaves the hub's own loads alone, and those the hub sends ou
   assert.equal((await jobs()).length, 0);
 });
 
+test("what they said about these parcels counts, not what they said later about another one", async () => {
+  await makeDriver("a", "HCM-Q7", { km: 0 });
+  const id = await send(await homes("n", 10, 5, 0));
+  await decline(id, "a", no("many", { value: 5 }));
+  const single = await send(await homes("x", 1, 5, 0));
+  await decline(single, "a", no("far"));
+  const of = async () => (await jobs()).find((j) => j.dispatchId === id);
+  assert.deepEqual((await of()).options.map((o: any) => [o.kind, o.loads[0].count, o.left]), [["smaller", 5, 5]]);
+  const { data } = await step(id, "smaller");
+  assert.equal(await askedOf(data.dispatchIds[0]), "a");
+  assert.equal((await ordersOf(data.dispatchIds[0])).length, 5);
+});
+
+test("going off duty for today counts for every load, whatever was said before", async () => {
+  await makeDriver("a", "HCM-Q7", { km: 0 });
+  const id = await send(await homes("n", 10, 5, 0));
+  await decline(id, "a", no("many", { value: 5 }));
+  await decline(await send(await homes("x", 1, 5, 0)), "a", no("off"));
+  assert.equal((await jobs()).some((j) => j.options.length > 0), false);
+});
+
+test("one or two parcels are not picked off a big load while other hubs can still be asked", async () => {
+  await makeDriver("a", "HCM-Q7", { km: 0 });
+  await lender();
+  const id = await send(await homes("n", 10, 5, 0));
+  await decline(id, "a", no("many", { value: 2 }));
+  assert.deepEqual((await jobs())[0].options.map((o: any) => o.kind), ["borrow"]);
+  await step(id, "borrow");
+  assert.equal((await ordersOf(id)).length, 10);
+  await decline(id, "l", no("off"));
+  assert.deepEqual((await jobs())[0].options.map((o: any) => [o.kind, o.loads[0].count]), [["smaller", 2]], "nobody else is left to ask");
+});
+
+test("loads waiting for the same lenders go to them as one", async () => {
+  await makeDriver("a", "HCM-Q7", { km: 0 });
+  await lender();
+  const one = await send(await homes("x", 1, 5, 0));
+  await decline(one, "a", no("off"));
+  const many = await send(await homes("n", 9, 5, 0));
+  const own = await createDispatch(STAFF, await homes("h", 1, 5, 0));
+  await decline(own.id, "a");
+  assert.deepEqual((await jobs()).map((j) => [j.dispatchId, j.count]), [[many, 9], [one, 1]], "the biggest first");
+  const { status, data } = await step(one, "borrow");
+  assert.equal(status, 201);
+  assert.equal(data.dispatchIds.length, 1);
+  const [all] = data.dispatchIds;
+  assert.equal((await ordersOf(all)).length, 10);
+  assert.equal(await askedOf(all), "l");
+  assert.deepEqual(await ordersOf(own.id), ["h0"], "the hub's own load stays as it is");
+  assert.equal((await step(many, "borrow")).status, 409);
+  assert.deepEqual((await rows(`SELECT status FROM dispatches WHERE id IN ('${one}', '${many}')`)).map((r) => r.status), ["cancelled", "cancelled"]);
+  const [note] = (await hubNotes(STAFF)).filter((n) => n.kind === "borrowing");
+  assert.deepEqual([note.dispatchId, note.data.count], [all, 10]);
+  await accept(all, "l");
+});
+
+test("only as many loads are joined as a lender has room for", async () => {
+  await makeDriver("a", "HCM-Q7", { km: 0 });
+  await lender("l", { capacity: 7 });
+  const first = await send(await homes("n", 5, 5, 0));
+  await decline(first, "a", no("off"));
+  const big = await send(await homes("b", 4, 5, 0));
+  const small = await send(await homes("s", 2, 5, 0));
+  const { data } = await step(first, "borrow");
+  assert.equal((await ordersOf(data.dispatchIds[0])).length, 7);
+  assert.equal((await ordersOf(big)).length, 4);
+  assert.equal((await ordersOf(small)).length, 0);
+});
+
 test("divided loads are not joined again, and a divided one counts as a try", async () => {
   await makeDriver("a", "HCM-Q7", { km: 0 });
   const id = await send(await homes("n", 6, 5, 0));

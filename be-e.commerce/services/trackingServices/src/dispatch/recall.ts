@@ -81,8 +81,24 @@ export const judge = async (tx: Tx, d: DispatchRow, driver: DriverRow, r: Refusa
   return { ...facts, usual, verdict: checkReason(r, facts, usual, driver.capacity) };
 };
 
-/** The latest reason each of them gave, unless they came back on duty since. */
-export const toldBy = async (tx: Db | Tx, ids: string[]): Promise<Map<string, Told>> => {
+/** How many parcels of this load were also in those other loads, by load. */
+const sharedWith = async (tx: Db | Tx, dispatchId: string, others: string[]): Promise<{ size: number; shared: Map<string, number> }> => {
+  const ids = (await parcelsOf(tx, dispatchId)).map((p) => p.id);
+  if (ids.length === 0 || others.length === 0) return { size: ids.length, shared: new Map() };
+  const found = await tx
+    .select({ id: dispatchItems.dispatchId, n: sql<number>`count(DISTINCT ${dispatchItems.shipmentId})::int` })
+    .from(dispatchItems)
+    .where(and(inArray(dispatchItems.dispatchId, others), inArray(dispatchItems.shipmentId, ids)))
+    .groupBy(dispatchItems.dispatchId);
+  return { size: ids.length, shared: new Map(found.map((f) => [f.id, f.n])) };
+};
+
+/**
+ * The latest reason each of them gave, unless they came back on duty since.
+ * For a load, what they said about most of its parcels goes before what they
+ * said later about others; only being away counts for every load.
+ */
+export const toldBy = async (tx: Db | Tx, ids: string[], dispatchId?: string): Promise<Map<string, Told>> => {
   if (ids.length === 0) return new Map();
   const since = new Date(now().getTime() - RECALL_MS);
   const said = await tx
@@ -91,12 +107,20 @@ export const toldBy = async (tx: Db | Tx, ids: string[]): Promise<Map<string, To
     .where(and(inArray(dispatchOffers.driverId, ids), eq(dispatchOffers.status, "declined"), isNotNull(dispatchOffers.reason), gt(dispatchOffers.answeredAt, since)))
     .orderBy(asc(dispatchOffers.answeredAt));
   const back = await backOnDuty(tx, [...new Set(said.map((o) => o.driverId))]);
+  const about = dispatchId && said.length > 0 ? await sharedWith(tx, dispatchId, [...new Set(said.map((o) => o.dispatchId))]) : null;
   const out = new Map<string, Told>();
+  const most = new Map<string, number>();
   for (const o of said) {
     if (!o.reasonFacts || (back.get(o.driverId)?.getTime() ?? 0) > o.answeredAt!.getTime()) continue;
     const { verdict, usual } = o.reasonFacts;
     const r: Refusal = { reason: o.reason!, value: o.reasonValue, area: o.reasonArea, at: o.answeredAt!.getTime() };
-    out.set(o.driverId, { ...r, limit: limitOf(r, o.reasonFacts, verdict), verdict, usual, at: o.answeredAt! });
+    const limit = limitOf(r, o.reasonFacts, verdict);
+    const shared = about?.shared.get(o.dispatchId) ?? 0;
+    const same = about && shared * 2 >= about.size ? shared : 0;
+    const away = limit.out || (limit.from ?? 0) > now().getTime();
+    if (same < (most.get(o.driverId) ?? 0) && !away) continue;
+    most.set(o.driverId, same);
+    out.set(o.driverId, { ...r, limit, verdict, usual, at: o.answeredAt! });
   }
   return out;
 };
