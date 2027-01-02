@@ -22,6 +22,8 @@ export type Candidate = {
   ownHub: boolean;
   /** A free shipper of a nearby hub, asked because this load may borrow. */
   lent?: boolean;
+  /** Lent and already fetching parcels here: one trip can take more of them. */
+  helping?: boolean;
   /** Said something lately that rules this load out. */
   unsuited?: boolean;
   kind: DriverKind;
@@ -64,7 +66,7 @@ export const pickNext = (
   cfg: { maxBusy: number; freeRatio: number },
 ): { userId: string; wasBusy: boolean } | null => {
   // Someone from another hub is mid-trip by definition, so they count as busy, unless they are lent: those have nothing to do.
-  const isFree = (c: Candidate) => (c.ownHub || !!c.lent) && driverState(c, cfg.freeRatio) === "free";
+  const isFree = (c: Candidate) => (c.ownHub || !!c.lent) && (!!c.helping || driverState(c, cfg.freeRatio) === "free");
   const able = candidates.filter(
     (c) =>
       c.onDuty &&
@@ -78,7 +80,7 @@ export const pickNext = (
   const first = able.find((c) => c.userId === d.firstDriverId && c.past.length === 0);
   if (first) return { userId: first.userId, wasBusy: !isFree(first) };
 
-  const free = able.filter(isFree).sort((a, b) => Number(!!a.lent) - Number(!!b.lent) || nearestFirst(a, b))[0];
+  const free = able.filter(isFree).sort((a, b) => Number(!!a.lent) - Number(!!b.lent) || Number(!!b.helping) - Number(!!a.helping) || nearestFirst(a, b))[0];
   if (free) return { userId: free.userId, wasBusy: false };
 
   const busyAsked = candidates

@@ -14,6 +14,8 @@ export const dispatchConfig = () => ({
   freeRatio: num("DISPATCH_FREE_RATIO", 0.1),
   /** How far away a hub may be for its free shippers to be asked, by road. */
   borrowKm: num("DISPATCH_BORROW_KM", 15),
+  /** A hub taking in parcels one after another is left to finish: nothing new for this long. */
+  settleMs: num("DISPATCH_SETTLE_SEC", 20) * 1000,
   /** A sample driver (nobody behind the account) accepts after this long. */
   autoAcceptMs: num("DISPATCH_AUTO_ACCEPT_SEC", 10) * 1000,
   /** Road legs may not start without someone who accepted them. */

@@ -68,7 +68,7 @@ const look = async (tx: Tx, d: DispatchRow, joining = false) => {
     ...couriersOf(hub, team, pin, when).filter((c) => !c.second).map((courier) => ({ id: courier.id, courier })),
     ...(d.borrow ? lenders : []).map((l) => ({
       id: l.row.userId,
-      courier: { id: l.row.userId, room: l.row.capacity, backKm: l.hubKm, backMin: l.hubKm / (25 / 60), loaded: [], second: false },
+      courier: { id: l.row.userId, room: l.room, backKm: l.hubKm, backMin: l.hubKm / (25 / 60), loaded: [], second: false },
     })),
   ]
     .filter((p) => willing(p.id))
@@ -180,7 +180,7 @@ export const nextJobs = async (): Promise<{ jobs: NextJob[]; resting: string[] }
 const joinLent = async (tx: Tx, d: DispatchRow, lenders: Lender[], size: number): Promise<{ orderIds: string[]; tries: number }> => {
   const orderIds: string[] = [];
   let tries = d.tries;
-  let room = Math.max(...lenders.map((l) => l.row.capacity)) - size;
+  let room = Math.max(...lenders.map((l) => l.room)) - size;
   const waiting = room > 0
     ? await tx
         .select()
@@ -191,7 +191,6 @@ const joinLent = async (tx: Tx, d: DispatchRow, lenders: Lender[], size: number)
         .for("update", { skipLocked: true })
     : [];
   for (const o of waiting) {
-    if (!mine(o, now())) continue;
     const { parcels, steps, no } = await look(tx, o, true);
     if (parcels.length === 0 || parcels.length > room || steps[0]?.kind !== "borrow" || lenders.some((l) => no.has(l.row.userId))) continue;
     const held = await tx.select({ id: shipments.id }).from(shipments).where(inArray(shipments.id, parcels.map((p) => p.id))).orderBy(asc(shipments.orderId)).for("update", { skipLocked: true });

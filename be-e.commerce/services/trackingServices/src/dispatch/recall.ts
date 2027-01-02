@@ -147,12 +147,17 @@ export const refusedThese = async (tx: Db | Tx, shipmentIds: string[]): Promise<
   return new Set(found.filter((f) => (back.get(f.id)?.getTime() ?? 0) <= f.at!.getTime()).map((f) => f.id));
 };
 
-export type Lender = { row: DriverRow; hubKm: number };
+export type Lender = { row: DriverRow; hubKm: number; room: number; helping: boolean };
+
+/** All they have to do is fetch parcels of this hub for its buyers, and they have not left with them yet. */
+export const fetchesOnlyFor = (hubId: string, legs: { leg: { mode: string; status: string; fromHubId: string | null } }[]): boolean =>
+  legs.length > 0 && legs.every(({ leg }) => leg.mode === "last_mile" && leg.status === "pending" && leg.fromHubId === hubId);
 
 /**
  * Free shippers of nearby hubs whose own hub still has room for all its buyers'
  * parcels without them. Someone already out for another hub adds nothing to
- * theirs, and neither does someone who stopped for today.
+ * theirs, and neither does someone who stopped for today. Whoever is already
+ * fetching parcels at this hub may take more.
  */
 export const lendersFor = async (tx: Db | Tx, hubId: string): Promise<Lender[]> => {
   const all = await tx.select().from(hubs);
@@ -176,11 +181,13 @@ export const lendersFor = async (tx: Db | Tx, hubId: string): Promise<Lender[]> 
     return away || told.get(p.userId)?.limit.out ? 0 : Math.max(0, p.capacity - mine.length);
   };
   const need = new Map((await hubStaffing(tx, [...near.keys()])).map((h) => [h.hubId, h.toBuyer]));
+  const legsOf = (p: DriverRow) => held.filter((h) => h.leg.carrierId === p.userId);
+  const helping = (p: DriverRow) => fetchesOnlyFor(hubId, legsOf(p));
   return people
-    .filter((p) => !held.some((h) => h.leg.carrierId === p.userId) && !open.some((o) => o.id === p.userId) && !told.get(p.userId)?.limit.out)
-    .filter((p) => people.filter((o) => o.hubId === p.hubId && o !== p).reduce((n, o) => n + roomAtHome(o), 0) >= (need.get(p.hubId) ?? 0))
-    .map((row) => ({ row, hubKm: near.get(row.hubId)! }))
-    .sort((a, b) => a.hubKm - b.hubKm || (a.row.userId < b.row.userId ? -1 : 1));
+    .filter((p) => (legsOf(p).length === 0 || (helping(p) && legsOf(p).length < p.capacity)) && !open.some((o) => o.id === p.userId) && !told.get(p.userId)?.limit.out)
+    .filter((p) => helping(p) || people.filter((o) => o.hubId === p.hubId && o !== p).reduce((n, o) => n + roomAtHome(o), 0) >= (need.get(p.hubId) ?? 0))
+    .map((row) => ({ row, hubKm: near.get(row.hubId)!, room: row.capacity - legsOf(row).length, helping: helping(row) }))
+    .sort((a, b) => Number(b.helping) - Number(a.helping) || a.hubKm - b.hubKm || (a.row.userId < b.row.userId ? -1 : 1));
 };
 
 /** Kilometres from where they are to this hub, or from their own hub when nobody knows. */

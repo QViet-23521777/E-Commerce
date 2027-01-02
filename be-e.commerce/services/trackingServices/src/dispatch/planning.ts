@@ -6,7 +6,7 @@ import { haversineKm } from "../gps/location";
 import { ScanError, now } from "../services/shipments";
 import { pinFinder } from "../services/shippers";
 import { UUID, bad, insertNote, shortText, strings } from "./agent";
-import { sendable } from "./auto";
+import { settledParcels } from "./auto";
 import { MAX_CAPACITY, dispatchConfig } from "./config";
 import { driverLocations, heldLegs, type DriverRow } from "./drivers";
 import { activeCount, loadCandidates, openDispatchIn } from "./engine";
@@ -123,7 +123,7 @@ export const agentPlans = async (): Promise<{ jobs: PlanJob[] }> => {
   const db = getDb();
   const when = now();
   const pin = await pinFinder();
-  const ready = await sendable(db);
+  const ready = await settledParcels(db);
   if (ready.length === 0) return { jobs: [] };
   const hubRows = new Map((await db.select().from(hubs)).map((h) => [h.id, h]));
   const kindOf = (leg: Leg): LegKind => (leg.fromHubId === null ? "pickup" : leg.mode === "last_mile" ? "last_mile" : "transfer");

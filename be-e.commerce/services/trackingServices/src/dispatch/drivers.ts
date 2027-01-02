@@ -158,10 +158,11 @@ export const checkDriverChange = async (
 };
 
 /**
- * Loads waiting for someone who said when they can go: whoever turns up now may
- * take them, or be lent to them. Skips those being changed, as we hold a driver.
+ * Loads waiting for someone who said when they can go are looked at again: those
+ * of these hubs, and with `lendable` those of any hub that has not asked around
+ * yet. Skips those being changed, as the caller holds other locks.
  */
-const endWaits = async (tx: Tx, driver: DriverRow): Promise<void> => {
+export const endWaits = async (tx: Tx, hubIds: string[], lendable = false): Promise<void> => {
   const waiting = await tx
     .select({ id: dispatches.id })
     .from(dispatches)
@@ -169,7 +170,7 @@ const endWaits = async (tx: Tx, driver: DriverRow): Promise<void> => {
       and(
         eq(dispatches.status, "waiting"),
         gt(dispatches.nextAt, now()),
-        or(eq(dispatches.hubId, driver.hubId), eq(dispatches.toHubId, driver.hubId), and(eq(dispatches.legKind, "last_mile"), eq(dispatches.borrow, false))),
+        or(inArray(dispatches.hubId, hubIds), inArray(dispatches.toHubId, hubIds), and(lendable ? undefined : sql`false`, eq(dispatches.legKind, "last_mile"), eq(dispatches.borrow, false))),
       ),
     )
     .for("update", { skipLocked: true });
@@ -186,7 +187,7 @@ export const setDuty = (userId: string, on: boolean): Promise<DriverRow> =>
       .where(eq(shippers.userId, userId))
       .returning();
     if (driver.onDuty !== on) await addLog(tx, { type: on ? "duty_on" : "duty_off", hubId: driver.hubId, driverId: userId, at: now() });
-    if (driver.onDuty !== on && on) await endWaits(tx, driver);
+    if (driver.onDuty !== on && on) await endWaits(tx, [driver.hubId], true);
     return row;
   });
 

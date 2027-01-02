@@ -430,6 +430,72 @@ test("a wait ends when someone turns up: the one who said later, or a lender", a
   assert.equal(await askedOf(id), "a");
 });
 
+test("a hub taking in a delivery is left to finish, but not for ever", async () => {
+  await makeDriver("a", "HCM-Q7", { km: 0 });
+  process.env.DISPATCH_SETTLE_SEC = "20";
+  try {
+    let at = new Date();
+    setNow(() => at);
+    const came = async (id: string, secAgo: number) =>
+      getDb().execute(sql`UPDATE shipment_legs g SET arrived_at = ${new Date(at.getTime() - secAgo * 1000)} FROM shipments s WHERE s.id = g.shipment_id AND g.seq = s.current_leg_seq AND s.order_id = ${id}`);
+    const seen = async () => [(await agent("GET", "/queue")).data.parcels.length, (await agent("GET", "/plans")).data.jobs.reduce((n: number, j: any) => n + j.count, 0)];
+    const ids = await homes("n", 4, 5, 0);
+    await came("n0", 3600); // left over from this morning
+    for (const [i, id] of ids.slice(1).entries()) await came(id, 30 - i * 12); // 30, 18 and 6 seconds ago
+    assert.deepEqual(await seen(), [0, 0]);
+    at = new Date(at.getTime() + 15_000);
+    assert.deepEqual(await seen(), [4, 4], "nothing new for 21 seconds");
+    const more = await homes("m", 12, 5, 0);
+    for (const [i, id] of more.entries()) await came(id, 5 + i * 12);
+    assert.equal((await seen())[0], 16, "coming in for over two minutes");
+  } finally {
+    process.env.DISPATCH_SETTLE_SEC = "0";
+  }
+});
+
+test("loads left waiting while a lender answers are looked at again, and a lender already coming takes more", async () => {
+  await makeDriver("a", "HCM-Q7", { km: 0 });
+  await lender("l");
+  const first = await send(await homes("n", 4, 5, 0));
+  await decline(first, "a", no("later", { value: 60 }));
+  await step(first, "borrow");
+  const ids: string[] = [];
+  for (const o of ["x", "y"]) ids.push(await send(await homes(o, 2, 5, 0)));
+  for (const j of await jobs()) {
+    assert.deepEqual(j.options.map((o: any) => o.kind), ["wait"], "the only lender is busy answering");
+    await step(j.dispatchId, "wait");
+  }
+  assert.equal((await jobs()).length, 0);
+  await accept(first, "l");
+  const again = await jobs();
+  assert.deepEqual(again.map((j) => j.options[0].kind), ["borrow", "borrow"]);
+  const { data } = await step(ids[0], "borrow");
+  assert.equal((await ordersOf(data.dispatchIds[0])).length, 4, "both go along");
+  assert.equal(await askedOf(data.dispatchIds[0]), "l");
+  await accept(data.dispatchIds[0], "l");
+  assert.equal((await rows(`SELECT count(*)::int n FROM shipment_legs WHERE carrier_id = 'l'`))[0].n, 8);
+  assert.deepEqual((await handOver(STAFF, first, await ordersOf(first))).failed, []);
+  const late = await send(await homes("z", 1, 5, 0));
+  assert.deepEqual((await jobs()).find((j) => j.dispatchId === late).options.map((o: any) => o.kind), ["wait"], "gone with the first ones");
+});
+
+test("a lender with no room left is not asked for more", async () => {
+  await makeDriver("a", "HCM-Q7", { km: 0 });
+  await lender("l", { capacity: 4 });
+  const first = await send(await homes("n", 3, 5, 0));
+  await decline(first, "a", no("off"));
+  await step(first, "borrow");
+  await accept(first, "l");
+  const two = await send(await homes("x", 2, 5, 0));
+  await step(two, "borrow");
+  assert.equal(await askedOf(two), null);
+  const one = await send(await homes("y", 1, 5, 0));
+  await step(one, "borrow");
+  assert.equal(await askedOf(one), "l");
+  await accept(one, "l");
+  assert.equal((await jobs()).some((j) => j.options.some((o: any) => o.kind === "borrow")), false);
+});
+
 test("divided loads are not joined again, and a divided one counts as a try", async () => {
   await makeDriver("a", "HCM-Q7", { km: 0 });
   const id = await send(await homes("n", 6, 5, 0));

@@ -5,10 +5,10 @@ import { haversineKm } from "../gps/location";
 import { bookUnanswered } from "../services/redelivery";
 import { ScanError, now } from "../services/shipments";
 import { dispatchConfig } from "./config";
-import { driverLocations, driversHeadingTo, heldCounts, isUniqueViolation } from "./drivers";
+import { driverLocations, driversHeadingTo, endWaits, heldCounts, heldLegs, isUniqueViolation } from "./drivers";
 import { Db, Tx, addLog, changedWithin, pushChange } from "./log";
 import { insertNote } from "./agent";
-import { judge, lenderKm, lendersFor, loadOf, refusedThese, toldBy, type Told } from "./recall";
+import { fetchesOnlyFor, judge, lenderKm, lendersFor, loadOf, refusedThese, toldBy, type Told } from "./recall";
 import { AREAS, Area, LATER_MIN, REASONS, Reason, suits } from "./refusals";
 import { Candidate, LegKind, mayCarry, pickNext } from "./rules";
 
@@ -115,6 +115,7 @@ export const loadCandidates = async (tx: Tx, d: DispatchRow): Promise<Candidate[
       userId: r.userId,
       ownHub: r.hubId === d.hubId,
       lent: lentKm.has(r.userId),
+      helping: lenders.some((l) => l.helping && l.row.userId === r.userId),
       unsuited: unsuited.has(r.userId),
       kind: r.kind,
       onDuty: r.onDuty,
@@ -205,6 +206,11 @@ const offerNext = async (tx: Tx, d: DispatchRow): Promise<void> => {
     });
     return;
   }
+};
+
+/** While lenders were answering, other loads of this hub may have settled for waiting: look at those again. */
+const lenderAnswered = async (tx: Tx, d: DispatchRow): Promise<void> => {
+  if (d.borrow) await endWaits(tx, [d.hubId]);
 };
 
 const closeOffer = (tx: Tx, offerId: string, status: "declined" | "expired" | "cancelled") =>
@@ -338,6 +344,7 @@ export const acceptOffer = async (offerId: string, driverId: string): Promise<Di
     const pass = async (message: string) => {
       await closeOffer(tx, offerId, "cancelled");
       await offerNext(tx, d);
+      await lenderAnswered(tx, d);
       return new ScanError(409, message);
     };
     const lent = driver.hubId !== d.hubId;
@@ -358,8 +365,8 @@ export const acceptOffer = async (offerId: string, driverId: string): Promise<Di
       .where(and(eq(dispatchItems.dispatchId, d.id), eq(dispatchItems.active, true)));
     if (items.length === 0) return new ScanError(409, "Đơn này không còn nữa");
     const held = (await heldCounts(tx, [driverId])).get(driverId) ?? 0;
-    // Lent out only while they had nothing to do at home.
-    if (d.legKind === "last_mile" && lent && held > 0) return pass("Bạn vừa nhận việc khác nên không giúp được kho này");
+    // Lent out only while they had nothing to do at home; more from this same hub is fine.
+    if (d.legKind === "last_mile" && lent && held > 0 && !fetchesOnlyFor(d.hubId, await heldLegs(tx, [driverId]))) return pass("Bạn vừa nhận việc khác nên không giúp được kho này");
     if (held + items.length > driver.capacity) return pass("Bạn không còn đủ chỗ cho đơn này");
 
     // One dispatch means one leg number per parcel, but not the same number for all.
@@ -386,6 +393,7 @@ export const acceptOffer = async (offerId: string, driverId: string): Promise<Di
       data: { count: items.length },
     });
     await tellWaitingBuyers(tx, d.id, items.map((i) => i.shipmentId));
+    await lenderAnswered(tx, d);
     if (d.legKind === "last_mile" && lent) {
       const [to] = await tx.select({ code: hubs.code }).from(hubs).where(eq(hubs.id, d.hubId));
       // Without the load: it is not on their hub's list.
@@ -442,6 +450,7 @@ export const declineOffer = async (offerId: string, driverId: string, why?: Why)
     const data = cols ? Object.fromEntries(Object.entries({ reason: cols.reason, value: cols.reasonValue, area: cols.reasonArea }).filter(([, v]) => v !== null)) : {};
     await addLog(tx, { type: "offer_declined", hubId: d.hubId, driverId, dispatchId: d.id, data });
     await offerNext(tx, d);
+    await lenderAnswered(tx, d);
   });
 
 const lockOwnDispatch = async (tx: Tx, staffId: string, dispatchId: string): Promise<DispatchRow> => {
@@ -613,6 +622,7 @@ const tickOne = (id: string): Promise<OfferRow | null> =>
       await addLog(tx, { type: "offer_expired", hubId: d.hubId, driverId: offer.driverId, dispatchId: id });
     }
     await offerNext(tx, d);
+    if (offer) await lenderAnswered(tx, d);
     return null;
   });
 

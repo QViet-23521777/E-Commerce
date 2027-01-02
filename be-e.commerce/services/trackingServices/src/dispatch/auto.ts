@@ -6,7 +6,7 @@ import { LEAD_MS, MAX_FAILS } from "../routing/slots";
 import { ScanError, now } from "../services/shipments";
 import { pinFinder } from "../services/shippers";
 import { UUID, bad, insertNote, lastNoteAt, shortText, strings } from "./agent";
-import { MAX_CAPACITY } from "./config";
+import { MAX_CAPACITY, dispatchConfig } from "./config";
 import { heldLegs } from "./drivers";
 import { AGENT, activeCount, loadCandidates, openDispatch, retryLocked, type DispatchView } from "./engine";
 import { Db, Tx, pushChange, staffOf } from "./log";
@@ -20,6 +20,8 @@ const MAX_GROUP = 20;
 const GROUP_GAP_MS = 10 * 60 * 1000;
 const QUEUE_LIMIT = 500;
 const MAX_REASON = 500;
+/** Times the quiet time a hub's parcels are held at most, and one more to see where they began. */
+const MAX_SETTLE = 7;
 
 type Point = { lat: number; lng: number };
 /** Where a load goes, vague on purpose: a point rounded to about a kilometre, or a shop as a hash. */
@@ -90,6 +92,29 @@ export const sendable = (db: Db | Tx, orderIds?: string[]) =>
     .orderBy(asc(shipments.promisedAt), asc(shipments.createdAt), asc(shipments.id)) // late ones first
     .limit(QUEUE_LIMIT);
 
+/** Parcels ready to go, but not of a hub still taking in a delivery: those coming right after belong with them. */
+export const settledParcels = async (db: Db) => {
+  const ready = await sendable(db);
+  const { settleMs } = dispatchConfig();
+  const ids = ready.filter((r) => r.leg.fromHubId !== null).map((r) => r.s.id);
+  if (ids.length === 0 || settleMs === 0) return ready;
+  const at = now().getTime();
+  const came = await db
+    .select({ hubId: shipmentLegs.toHubId, at: shipmentLegs.arrivedAt })
+    .from(shipmentLegs)
+    .innerJoin(shipments, and(eq(shipments.id, shipmentLegs.shipmentId), eq(shipments.currentLegSeq, shipmentLegs.seq)))
+    .where(and(inArray(shipments.id, ids), gte(shipmentLegs.arrivedAt, new Date(at - MAX_SETTLE * settleMs))));
+  const busy = new Set<string>();
+  for (const group of groupBy(came, (c) => c.hubId ?? "")) {
+    const times = group.map((c) => c.at!.getTime()).sort((a, b) => b - a);
+    if (times[0] <= at - settleMs) continue;
+    // A hub that never stops does not hold its parcels for ever.
+    const start = times.find((t, i) => i === times.length - 1 || t - times[i + 1] > settleMs)!;
+    if (at - start < (MAX_SETTLE - 1) * settleMs) busy.add(group[0].hubId!);
+  }
+  return ready.filter((r) => r.leg.fromHubId === null || !busy.has(r.leg.fromHubId));
+};
+
 const vague = (n: number) => Math.round(n * 100) / 100;
 
 const headingOf = (s: Shipment, leg: Leg, pin: (s: Shipment) => Point | null): Heading => {
@@ -123,7 +148,7 @@ const groupBy = <T>(items: T[], key: (t: T) => string): T[][] => {
 export const agentQueue = async (): Promise<AgentQueue> => {
   const db = getDb();
   const pin = await pinFinder();
-  const ready = await sendable(db);
+  const ready = await settledParcels(db);
   const waiting = await db
     .select({ d: dispatches, s: shipments, leg: shipmentLegs })
     .from(dispatches)
