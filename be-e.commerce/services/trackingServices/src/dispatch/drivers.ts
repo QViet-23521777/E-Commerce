@@ -1,4 +1,4 @@
-import { and, asc, count, eq, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { getDb } from "../db/client";
 import { dispatchItems, dispatchOffers, dispatches, shipmentLegs, shipments, shippers } from "../db/schema";
 import { GpsPoint, GpsStore, getGpsStore } from "../gps/store";
@@ -157,6 +157,25 @@ export const checkDriverChange = async (
   }
 };
 
+/**
+ * Loads waiting for someone who said when they can go: whoever turns up now may
+ * take them, or be lent to them. Skips those being changed, as we hold a driver.
+ */
+const endWaits = async (tx: Tx, driver: DriverRow): Promise<void> => {
+  const waiting = await tx
+    .select({ id: dispatches.id })
+    .from(dispatches)
+    .where(
+      and(
+        eq(dispatches.status, "waiting"),
+        gt(dispatches.nextAt, now()),
+        or(eq(dispatches.hubId, driver.hubId), eq(dispatches.toHubId, driver.hubId), and(eq(dispatches.legKind, "last_mile"), eq(dispatches.borrow, false))),
+      ),
+    )
+    .for("update", { skipLocked: true });
+  if (waiting.length > 0) await tx.update(dispatches).set({ nextAt: null }).where(inArray(dispatches.id, waiting.map((d) => d.id)));
+};
+
 export const setDuty = (userId: string, on: boolean): Promise<DriverRow> =>
   lockDriver(userId, async (tx, driver) => {
     if (!on) await closeOffersOf(tx, userId);
@@ -167,6 +186,7 @@ export const setDuty = (userId: string, on: boolean): Promise<DriverRow> =>
       .where(eq(shippers.userId, userId))
       .returning();
     if (driver.onDuty !== on) await addLog(tx, { type: on ? "duty_on" : "duty_off", hubId: driver.hubId, driverId: userId, at: now() });
+    if (driver.onDuty !== on && on) await endWaits(tx, driver);
     return row;
   });
 

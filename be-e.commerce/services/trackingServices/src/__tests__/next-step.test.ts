@@ -392,6 +392,44 @@ test("only as many loads are joined as a lender has room for", async () => {
   assert.equal((await ordersOf(small)).length, 0);
 });
 
+test("rather than waiting for someone, other hubs are asked first; waiting is for when none of them takes it", async () => {
+  await makeDriver("a", "HCM-Q7", { km: 0 });
+  await lender();
+  for (const min of [15, 60]) {
+    const id = await send(await homes(`n${min}-`, 11, 5, 0));
+    await decline(id, "a", no("later", { value: min }));
+    const late = await send(await homes(`x${min}-`, 1, 5, 0)); // nobody was asked about this one
+    assert.deepEqual((await jobs()).map((j) => j.options.map((o: any) => o.kind)), [["borrow"], ["borrow"]], `${min} minutes`);
+    assert.equal((await step(id, "wait")).status, 409);
+    const { data } = await step(id, "borrow");
+    assert.equal((await ordersOf(data.dispatchIds[0])).length, 12);
+    assert.equal((await ordersOf(late)).length, 0);
+    await decline(data.dispatchIds[0], "l", no("many", { value: 1 }));
+    assert.equal((await jobs())[0].options.at(-1).kind, "wait");
+    await resetTables("shipments", "dispatch_log", "dispatches", "agent_notes");
+  }
+});
+
+test("a wait ends when someone turns up: the one who said later, or a lender", async () => {
+  await makeDriver("a", "HCM-Q7", { km: 0 });
+  await lender("l", { onDuty: false });
+  const id = await send(await homes("n", 3, 5, 0));
+  await decline(id, "a", no("later", { value: 60 }));
+  await step(id, "wait");
+  assert.equal((await jobs()).length, 0);
+  await setDuty("l", true);
+  assert.deepEqual((await jobs())[0].options.map((o: any) => o.kind), ["borrow"]);
+  await setDuty("l", false);
+  await step(id, "wait");
+  await setDuty("a", false);
+  assert.equal((await jobs()).length, 0, "going off changes nothing");
+  await setDuty("a", true);
+  const [job] = await jobs();
+  assert.deepEqual([job.options[0].kind, job.options[0].loads[0].count], ["smaller", 3]);
+  await step(id, "smaller");
+  assert.equal(await askedOf(id), "a");
+});
+
 test("divided loads are not joined again, and a divided one counts as a try", async () => {
   await makeDriver("a", "HCM-Q7", { km: 0 });
   const id = await send(await homes("n", 6, 5, 0));

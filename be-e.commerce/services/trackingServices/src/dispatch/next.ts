@@ -22,10 +22,7 @@ const MAX_TRIES = 3;
 const MAX_STOPS = 60;
 const MAX_REASON = 500;
 const MIN = 60_000;
-const SOON_MIN = 30;
 const LATEST_MIN = 60;
-/** Time it takes to get going after waiting; a parcel due before that cannot wait. */
-const START_MIN = 45;
 /** Without any "no", other hubs are asked only after this long: their own people may just be busy. */
 const PATIENCE_MS = 10 * MIN;
 const MAX_JOBS = 20;
@@ -105,19 +102,20 @@ const look = async (tx: Tx, d: DispatchRow, joining = false) => {
   const free = (id: string) => team.find((p) => p.row.userId === id);
   const from = [...told.entries()].flatMap(([id, t]) => (free(id) && t.limit.from && t.limit.from > at ? [Math.ceil((t.limit.from - at) / MIN)] : []));
   const waitMin = Math.min(...from);
-  const due = Math.min(...(toBuyers ? stops : parcels.map((p) => stopOf(p, hub, when))).map((s) => (s.due === null ? Infinity : (s.due - at) / MIN)));
-  const wait: Step[] = waitMin <= LATEST_MIN ? [{ kind: "wait", waitMin }] : [];
-  if (waitMin <= SOON_MIN && due > waitMin + START_MIN) steps.push(...wait.splice(0));
-  // One of their own who is nearly back is better than someone from elsewhere.
-  const mayAskOut = joining || no.size > 0 || at - d.createdAt.getTime() >= PATIENCE_MS || !team.some((p) => p.row.kind === "shipper" && !told.get(p.row.userId)?.limit.out);
+  const mayWait = waitMin <= LATEST_MIN;
+  // Their own people may just be busy, unless they stopped for today or said when they can go.
+  const away = (id: string) => !!told.get(id)?.limit.out || (told.get(id)?.limit.from ?? 0) > at;
+  const mayAskOut = joining || no.size > 0 || at - d.createdAt.getTime() >= PATIENCE_MS || !team.some((p) => p.row.kind === "shipper" && !away(p.row.userId));
   const freeHere = team.some((p) => p.row.kind === "shipper" && !p.asked && !no.has(p.row.userId) && !told.has(p.row.userId) &&
     p.row.capacity - p.held >= parcels.length && driverState({ onDuty: true, held: p.held, loadBase: p.row.loadBase }) === "free");
   if (!d.borrow && lenders.length > 0 && mayAskOut && !freeHere) {
     // A few parcels picked off a big load only leave more loads behind: first ask who could take it whole.
     const crumbs = (s: Step) => s.fit !== undefined && s.fit.loads.reduce((n, l) => n + l.stops.length, 0) * 2 < parcels.length;
     steps.splice(0, steps.length, ...steps.filter((s) => !crumbs(s)), { kind: "borrow", waitMin: null });
+  } else if (mayWait) {
+    // Waiting comes last: never while someone from elsewhere could still be asked.
+    steps.push({ kind: "wait", waitMin });
   }
-  steps.push(...wait);
   return { parcels, facts, told, no, lenders, steps, codes: new Map([...team, ...lenders].map((p) => [p.row.userId, p.row.code])) };
 };
 
